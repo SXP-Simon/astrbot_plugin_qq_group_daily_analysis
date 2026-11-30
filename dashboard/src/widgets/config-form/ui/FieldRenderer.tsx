@@ -40,6 +40,7 @@ import { SearchSelect } from "@/shared/ui/search-select";
 import { cn } from "@/shared/lib/cn";
 import { TemplateCdnProbe } from "@/features/test-template-cdn/ui/TemplateCdnProbe";
 import { TemplateListRenderer } from "./TemplateListRenderer";
+import { ReportTemplatePool } from "./ReportTemplatePool";
 import { TemplateSelectorRenderer } from "./TemplateSelectorRenderer";
 import { ConfigFileField } from "./ConfigFileField";
 import { AnalysisPromptField } from "./AnalysisPromptField";
@@ -362,7 +363,17 @@ export function FieldRenderer({
         </div>
       );
     }
-    if (fieldKey.includes("report_template"))
+    if (fieldKey === "report_template_pool")
+      return (
+        <ReportTemplatePool
+          id={id}
+          title={title}
+          requirements={templateRequirements}
+          value={current}
+          onChange={onChange}
+        />
+      );
+    if (fieldKey === "report_template")
       return (
         <TemplateSelectorRenderer
           cdnBaseUrl={templateCdnBaseUrl}

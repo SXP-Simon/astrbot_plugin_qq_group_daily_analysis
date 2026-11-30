@@ -349,7 +349,7 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
     return Object.entries(groupItems)
       .filter(([fieldKey, item]) => {
         // 过滤 schema 中声明为不可见或当前不满足 condition 的字段
-        if (!isFieldVisible(item, formData)) return false;
+        if (!isFieldVisible(item, formData, fieldKey)) return false;
         if (
           fieldKey === "comic_style_scope" &&
           (formData.daily_comic?.comic_style_mode ?? "fixed") === "fixed"
