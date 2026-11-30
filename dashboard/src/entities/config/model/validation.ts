@@ -183,6 +183,8 @@ export function buildFieldZodSchema(
                     message: issue.message,
                   });
             }
+          } else if (fieldKey === "report_template_pool" && typeof item !== "string") {
+            ctx.addIssue({ code: "custom", message: "随机报告模板必须使用模板名称" });
           } else if (fieldKey === "auto_analysis_time") {
             const time = typeof item === "string" ? item.trim().replace(/：/g, ":") : "";
             const parts = /^(\d{1,2}):(\d{1,2})$/.exec(time);
@@ -294,7 +296,7 @@ export function validateConfigWithZod(
     const groupItems = group.items || {};
 
     Object.entries(groupItems).forEach(([fieldKey, field]) => {
-      if (field.hidden || !isFieldVisible(field, formData)) return;
+      if (field.hidden || !isFieldVisible(field, formData, fieldKey)) return;
 
       const value = groupData[fieldKey] !== undefined ? groupData[fieldKey] : field.default;
       for (const [path, message] of Object.entries(

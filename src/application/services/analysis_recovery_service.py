@@ -288,6 +288,9 @@ class AnalysisRecoveryService:
         trace.metadata["checkpoint_trace_id"] = checkpoint_trace_id
         trace.metadata["analysis_date"] = date_str
 
+        self.config_manager.select_report_template(
+            self.config_manager.get_output_format() or ["image"]
+        )
         topic_enabled = self.config_manager.get_topic_analysis_enabled()
         user_title_enabled = self.config_manager.get_user_title_analysis_enabled()
         golden_quote_enabled = self.config_manager.get_golden_quote_analysis_enabled()

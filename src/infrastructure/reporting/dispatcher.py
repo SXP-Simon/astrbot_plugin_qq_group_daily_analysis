@@ -6,6 +6,7 @@ import tempfile
 import time
 from contextlib import nullcontext
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
@@ -94,9 +95,14 @@ class ReportDispatcher:
             f"[{trace_id}] 正在分发群 {group_id} 的报告 (格式: {', '.join(output_formats)})"
         )
 
+        theme = (
+            self.config_manager.select_report_template(output_formats)
+            if {"image", "html"}.intersection(output_formats)
+            else None
+        )
         dispatch_map = {
-            "image": self._dispatch_image,
-            "html": self._dispatch_html,
+            "image": partial(self._dispatch_image, template_theme=theme),
+            "html": partial(self._dispatch_html, template_theme=theme),
             "text": self._dispatch_text,
         }
         sent_any = False
@@ -131,6 +137,8 @@ class ReportDispatcher:
         group_id: str,
         analysis_result: AnalysisResultPayload,
         platform_id: str | None,
+        *,
+        template_theme: str | None = None,
     ) -> bool:
         trace_id = TraceContext.get()
         trace_ctx = TraceContext.current()
@@ -169,8 +177,9 @@ class ReportDispatcher:
                 if trace
                 else ""
             )
-            template_theme: str = (
-                override_theme
+            template_theme = (
+                template_theme
+                or override_theme
                 or self.config_manager.get_report_template()
                 or "scrapbook"
             )
@@ -350,6 +359,8 @@ class ReportDispatcher:
         group_id: str,
         analysis_result: AnalysisResultPayload,
         platform_id: str | None,
+        *,
+        template_theme: str | None = None,
     ) -> bool:
         trace_id = TraceContext.get()
         trace_ctx = TraceContext.current()
@@ -376,8 +387,9 @@ class ReportDispatcher:
                 if trace
                 else ""
             )
-            template_theme: str = (
-                override_theme
+            template_theme = (
+                template_theme
+                or override_theme
                 or self.config_manager.get_report_template()
                 or "scrapbook"
             )

@@ -21,6 +21,7 @@ from ...shared.constants import (
     GITHUB_REPO_OWNER,
     PLUGIN_NAME,
 )
+from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .config_migrator import ConfigMigrator, UpgradeProtectionState
@@ -35,7 +36,7 @@ from .rendering_config import (
 from .rendering_schema import sync_rendering_schema_options
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from astrbot.api import AstrBotConfig
@@ -1079,6 +1080,48 @@ class ConfigManager:
         if not val:
             val = cast("dict[str, object]", self.config).get("report_template")
         return str(val).strip() if val else "HatsuneMiku"
+
+    def select_report_template(self, formats: Sequence[str]) -> str:
+        """为本次报告选择模板，并在当前任务中复用抽取结果。
+
+        Args:
+            formats: 本次报告需要支持的输出格式。
+
+        Returns:
+            显式指定的模板、随机选中的模板或配置中的固定模板。
+        """
+        trace = TraceContext.current()
+        if trace:
+            for key in ("override_template_name", "selected_report_template"):
+                name = trace.metadata.get(key)
+                if isinstance(name, str) and name.strip():
+                    return name.strip()
+
+        fixed = self.get_report_template()
+        raw_pool = self.get_group("basic").get("report_template_pool")
+        if not is_object_list(raw_pool) or not {"image", "html"}.intersection(formats):
+            return fixed
+        pool = {
+            name.strip() for name in raw_pool if isinstance(name, str) and name.strip()
+        }
+        if not pool:
+            return fixed
+
+        from ..reporting.templates import HTMLTemplates
+
+        try:
+            compatible = [
+                item["id"]
+                for item in HTMLTemplates(self).get_available_templates(formats)
+                if item["id"] in pool
+            ]
+        except OSError as exc:
+            logger.warning("读取随机报告模板失败，将使用固定模板: %s", exc)
+            compatible = []
+        selected = random.choice(compatible) if compatible else fixed
+        if trace:
+            trace.metadata["selected_report_template"] = selected
+        return selected
 
     def set_report_template(self, template_name: str):
         """设置报告模板名称"""

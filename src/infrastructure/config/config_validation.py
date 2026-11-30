@@ -214,10 +214,14 @@ def _validate_field(
                     ),
                     None,
                 )
-            if is_object_list(expected):
-                if actual not in expected:
-                    return
-            elif actual != expected:
+            allowed = expected if is_object_list(expected) else [expected]
+            pool = scope.get("report_template_pool")
+            if actual not in allowed and not (
+                path == "basic.report_language"
+                and key == "report_template"
+                and is_object_list(pool)
+                and any(name in allowed for name in pool)
+            ):
                 return
     label = f"{field.get('description') or path}（{path}）"
     kind = field.get("type")
@@ -307,6 +311,10 @@ def _validate_field(
     elif kind in ("list", "template_list"):
         if not is_object_list(value):
             raise ValueError(f"{label}必须是列表")
+        if path == "basic.report_template_pool" and not all(
+            isinstance(name, str) for name in value
+        ):
+            raise ValueError(f"{label}必须使用模板名称")
         templates = field.get("templates")
         comic_style_names: set[str] = set()
         prompt_key = {

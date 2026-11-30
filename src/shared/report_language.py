@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 #: 简繁判定用的字表 / 词表（OpenCC 生成，见 scripts/gen_zh_variant_tables.py）
 from ..utils.logger import logger
+from .trace_context import TraceContext
 from .zh_variant_tables import (
     SIMP_SIDE_WORDS,
     TRAD_SIDE_WORDS,
@@ -335,6 +336,13 @@ def current_report_template(config_manager: object) -> str | None:
     Returns:
         模板名；读取失败或为空时返回 ``None``，表示未知（不做语言门禁）。
     """
+    trace = TraceContext.current()
+    if trace:
+        for key in ("override_template_name", "selected_report_template"):
+            selected = trace.metadata.get(key)
+            if isinstance(selected, str) and selected.strip():
+                return selected.strip()
+
     getter = getattr(config_manager, "get_report_template", None)
     if not callable(getter):
         return None

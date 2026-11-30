@@ -27,15 +27,21 @@ export function resolveDependencyValue(
 export function isFieldVisible(
   item: SchemaFieldItem,
   formData: Record<string, Record<string, unknown>>,
+  fieldKey?: string,
 ): boolean {
   if (item.invisible) return false;
   const condition = item.condition;
   if (!condition || typeof condition !== "object") return true;
   return Object.entries(condition).every(([key, expected]) => {
     const value = resolveDependencyValue(formData, key);
-    if (Array.isArray(expected)) {
-      return expected.some((candidate) => String(candidate) === String(value));
-    }
-    return String(expected) === String(value);
+    const allowed = Array.isArray(expected) ? expected : [expected];
+    if (allowed.some((candidate) => String(candidate) === String(value))) return true;
+    const pool = formData.basic?.report_template_pool;
+    return (
+      fieldKey === "report_language" &&
+      key === "report_template" &&
+      Array.isArray(pool) &&
+      pool.some((name) => allowed.includes(name))
+    );
   });
 }

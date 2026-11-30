@@ -15,9 +15,17 @@ from src.domain.value_objects.unified_message import (
 )
 from src.infrastructure.analysis.utils import llm_utils
 from src.infrastructure.analysis.utils.llm_utils import call_provider_with_retry
+from src.infrastructure.config.config_manager import ConfigManager
 from src.domain.value_objects.task_event import TaskEvent
 from src.shared.trace_context import TraceContext
 from src.utils.resilience import GlobalRateLimiter
+
+
+class DailyAnalysisConfig(ConfigManager):
+    """使用真实报告配置默认值，跳过与测试无关的宿主迁移。"""
+
+    def __init__(self):
+        self.config = {}
 
 
 def _reset_global_limiter():
@@ -101,7 +109,7 @@ def test_daily_analysis_stage_distinguishes_manual_and_scheduled():
         def save_checkpoint(self, **kwargs: object) -> None:
             saved_checkpoints.append(kwargs)
 
-    class FakeConfig:
+    class FakeConfig(DailyAnalysisConfig):
         def get_llm_max_concurrent(self):
             return 1
 
@@ -360,7 +368,7 @@ def test_call_provider_with_retry_logs_stage_area_and_slow_block_point(caplog, c
 def test_daily_analysis_aborts_when_all_enabled_llm_tasks_fail():
     """当开启了 LLM 分析且所有子任务均失败时，任务必须立即中断并返回失败。"""
 
-    class FakeConfig:
+    class FakeConfig(DailyAnalysisConfig):
         def get_llm_max_concurrent(self):
             return 1
 
@@ -483,7 +491,7 @@ def test_daily_analysis_aborts_when_all_enabled_llm_tasks_fail():
 def test_daily_analysis_warns_when_partial_llm_tasks_fail():
     """当开启了多个 LLM 任务且部分成功时，任务应继续执行并标记为 warning。"""
 
-    class FakeConfig:
+    class FakeConfig(DailyAnalysisConfig):
         def get_llm_max_concurrent(self):
             return 1
 
@@ -617,7 +625,7 @@ def test_daily_analysis_warns_when_partial_llm_tasks_fail():
 def test_daily_analysis_succeeds_when_all_llm_disabled():
     """当 4 个 LLM 分析全部未开启时，算正常运行，整体判定为 succeeded。"""
 
-    class FakeConfig:
+    class FakeConfig(DailyAnalysisConfig):
         def get_llm_max_concurrent(self):
             return 1
 

@@ -62,25 +62,32 @@ async def test_font_download_rejects_url_credentials(probe, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("engine,output,expected", [
-    ("typst", "image", ["native", "both"]),
-    ("astrbot", "image", ["web", "both"]),
-    ("typst", "html", ["web", "both"]),
+    ("typst", "image", ["both", "native"]),
+    ("astrbot", "image", ["both", "web"]),
+    ("typst", "html", ["both", "web"]),
     ("typst", "configured", ["both"]),
-    ("typst", "all", ["web", "native", "both"]),
+    ("typst", "all", ["both", "native", "web"]),
 ])
-async def test_template_list_filters_actual_capabilities(monkeypatch, engine, output, expected):
+async def test_template_list_filters_actual_capabilities(monkeypatch, tmp_path, engine, output, expected):
     from unittest.mock import MagicMock
+    from src.infrastructure.reporting.templates import HTMLTemplates
     from src.infrastructure.webui.routes import template_routes
 
     service = MagicMock()
     service.config_manager.get_output_format.return_value = ["image", "html"]
-    service.config_manager.get_t2i_rendering_strategies.return_value = [{"render_service": engine}]
-    manager = MagicMock()
-    manager.get_available_templates.return_value = [
-        {"id": "web", "has_image": True, "has_html": True, "has_typst": False},
-        {"id": "native", "has_image": False, "has_html": False, "has_typst": True},
-        {"id": "both", "has_image": True, "has_html": True, "has_typst": True},
-    ]
+    service.config_manager.get_t2i_rendering_strategy_config.return_value = [{"render_service": engine}]
+    service.config_manager.get_custom_report_template_dir.return_value = None
+    manager = HTMLTemplates(service.config_manager)
+    manager.base_dir = str(tmp_path)
+    for name, entries in {
+        "web": ("image_template.html", "html_template.html"),
+        "native": ("report.typ",),
+        "both": ("image_template.html", "html_template.html", "report.typ"),
+    }.items():
+        directory = tmp_path / name
+        directory.mkdir()
+        for entry in entries:
+            (directory / entry).touch()
     routes = template_routes.TemplateRoutes(service)
     monkeypatch.setattr(routes, "_get_html_templates", lambda: manager)
     monkeypatch.setattr(template_routes, "request", MagicMock(query={"render_format": output}))
