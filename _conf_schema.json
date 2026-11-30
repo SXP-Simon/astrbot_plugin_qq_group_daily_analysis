@@ -124,6 +124,15 @@
                 "default": "HatsuneMiku",
                 "hint": "分析报告使用的HTML模板名称，QQ 端可以使用 `/设置模板` 查看使用指南，使用`/查看模板` 命令查看模板样式效果。其他平台不支持合并转发，可以到 [模板](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/tree/main/assets) 文件夹中查看模板样式效果"
             },
+            "report_template_pool": {
+                "type": "list",
+                "description": "随机报告模板",
+                "default": [],
+                "items": {
+                    "type": "string"
+                },
+                "hint": "每次生成报告时，从勾选且兼容所选输出格式和主渲染引擎的模板中随机抽取一个。留空或没有可用候选时，使用上方的报告模板。"
+            },
             "report_language": {
                 "type": "string",
                 "description": "报告语言",
