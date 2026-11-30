@@ -446,6 +446,10 @@ class AnalysisApplicationService:
             )
             analysis_stage = "full_manual" if manual else "full_scheduled"
 
+            # 在生成解说文案前选定模板，使语言设置与最终样式一致。
+            self.config_manager.select_report_template(
+                self.config_manager.get_output_format() or ["image"]
+            )
             llm_result = await self._run_llm_analysis_stage(
                 pipeline,
                 group_id,

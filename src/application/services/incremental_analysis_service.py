@@ -577,6 +577,9 @@ class IncrementalAnalysisService:
             except Exception as e:
                 logger.warning(f"检查群 {group_id} 禁言状态时出错: {e}")
 
+            self.config_manager.select_report_template(
+                self.config_manager.get_output_format() or ["image"]
+            )
             user_titles = []
             user_title_enabled = self.config_manager.get_user_title_analysis_enabled()
             unified_msg_origin = (
