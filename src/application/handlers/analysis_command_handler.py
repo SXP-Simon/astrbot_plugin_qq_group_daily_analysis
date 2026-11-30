@@ -547,8 +547,13 @@ class AnalysisCommandHandler:
             return None
 
         trace = TraceContext.current()
-        override_theme = trace.metadata.get("override_template_name") if trace else None
-        raw_theme = override_theme or self.config_manager.get_report_template()
+        task_theme = (
+            trace.metadata.get("override_template_name")
+            or trace.metadata.get("selected_report_template")
+            if trace
+            else None
+        )
+        raw_theme = task_theme or self.config_manager.get_report_template()
         template_theme = str(raw_theme) if raw_theme else "default"
 
         if output_format == "image":
