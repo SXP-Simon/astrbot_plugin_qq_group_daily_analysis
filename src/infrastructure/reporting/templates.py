@@ -23,6 +23,8 @@ from .template_installer import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from ..config.config_manager import ConfigManager
 
 
@@ -150,8 +152,13 @@ class HTMLTemplates:
 
         return env
 
-    def get_available_templates(self) -> list[ReportTemplateInfo]:
+    def get_available_templates(
+        self, formats: Sequence[str] = ()
+    ) -> list[ReportTemplateInfo]:
         """扫描模板的真实入口，内置目录优先于同名的用户目录。
+
+        Args:
+            formats: 要同时支持的输出格式；留空时返回全部模板。
 
         Returns:
             带 HTML 图片、HTML 网页和 Typst 能力标记的模板列表。
@@ -212,8 +219,25 @@ class HTMLTemplates:
                     "tag_color": meta.get("tag_color", ""),
                     "can_uninstall": is_custom,
                 }
+        candidates = found.values()
+        native = (
+            "image" in formats
+            and self.config_manager.get_t2i_rendering_strategy_config()[0][
+                "render_service"
+            ]
+            == "typst"
+        )
         return sorted(
-            found.values(), key=lambda item: (item["id"] != "HatsuneMiku", item["id"])
+            (
+                item
+                for item in candidates
+                if ("html" not in formats or item["has_html"] or item["has_image"])
+                and (
+                    "image" not in formats
+                    or (item["has_typst"] if native else item["has_image"])
+                )
+            ),
+            key=lambda item: (item["id"] != "HatsuneMiku", item["id"]),
         )
 
     @staticmethod
