@@ -79,29 +79,17 @@ class TemplateRoutes:
                 from ...reporting.templates import HTMLTemplates
 
                 html_tpls = HTMLTemplates(cfg_mgr)
-            templates = html_tpls.get_available_templates()
             output = request.query.get("render_format", "all")
             if output not in ("all", "configured", "image", "html"):
                 return error_response("不支持的模板输出格式", status_code=400)
+            formats: list[str] = []
             if output != "all":
                 if not cfg_mgr:
                     return error_response("配置管理器未初始化", status_code=500)
                 formats = (
                     cfg_mgr.get_output_format() if output == "configured" else [output]
                 )
-                strategies = cfg_mgr.get_t2i_rendering_strategies()
-                native = bool(
-                    strategies and strategies[0].get("render_service") == "typst"
-                )
-                templates = [
-                    item
-                    for item in templates
-                    if ("html" not in formats or item["has_html"] or item["has_image"])
-                    and (
-                        "image" not in formats
-                        or (item["has_typst"] if native else item["has_image"])
-                    )
-                ]
+            templates = html_tpls.get_available_templates(formats)
             return json_response({"status": "ok", "data": templates})
         except Exception as e:
             logger.error(f"获取模板列表异常: {e}", exc_info=True)
