@@ -10,6 +10,7 @@ from ...domain.value_objects import TokenUsage
 from ...domain.value_objects.extension_module import (
     MAX_EXTENSION_SAMPLE,
     ExtensionModuleRunError,
+    extension_applies,
     parse_extension_definition,
     parse_extension_definitions,
 )
@@ -120,6 +121,8 @@ class ExtensionModuleService:
         messages: list[UnifiedMessage],
         umo: str,
         token_usage: TokenUsage,
+        *,
+        platform: str = "",
     ) -> list[ExtensionModuleResult]:
         """在不改变内置分析行为的情况下追加模块产物。
 
@@ -128,12 +131,17 @@ class ExtensionModuleService:
             messages: 已清洗的群消息，取尾部至多 100 条纯文本。
             umo: 选取模型配置用的群上下文标识。
             token_usage: 日报累计用量，加入已有响应的统计。
+            platform: 已解析的机器人实例标识。
 
         Returns:
             校验成功的模块结果，其余模块不阻止日报。
         """
         try:
-            modules = [module for module in self.list() if module["enabled"]]
+            modules = [
+                module
+                for module in self.list()
+                if extension_applies(module, platform, pipeline.group_id)
+            ]
         except (OSError, ValueError):
             logger.warning("无法读取自定义分析模块配置，内置日报继续生成。")
             async with pipeline.step(AnalysisStage.EXTENSION_MODULE_ANALYSIS) as step:

@@ -530,6 +530,7 @@ class AnalysisApplicationService:
                     unified_messages,
                     unified_msg_origin,
                     llm_result.token_usage,
+                    platform=str(actual_platform),
                 )
                 if extension_results:
                     analysis_result["extension_modules"] = extension_results
