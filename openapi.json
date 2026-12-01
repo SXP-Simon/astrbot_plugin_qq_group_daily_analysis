@@ -6,6 +6,104 @@
     "description": "REST API and data contract specification for AstrBot QQ Group Daily Analysis Dashboard"
   },
   "paths": {
+    "/config/analysis-modules/catalog": {
+      "get": {
+        "summary": "获取主题样张与可选位置",
+        "operationId": "getModuleCatalog",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ModuleCatalog"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config/analysis-modules/render": {
+      "post": {
+        "summary": "不调用模型地重绘样例",
+        "operationId": "renderModulePreview",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "result",
+                  "theme",
+                  "presentation"
+                ],
+                "properties": {
+                  "result": {
+                    "$ref": "#/components/schemas/ModuleResult"
+                  },
+                  "theme": {
+                    "type": "string"
+                  },
+                  "presentation": {
+                    "$ref": "#/components/schemas/ModulePresentation"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ModuleReportPreview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求格式或内容不正确"
+          },
+          "409": {
+            "description": "样张正在渲染"
+          },
+          "502": {
+            "description": "本主题未生成可用 HTML"
+          },
+          "503": {
+            "description": "分析服务尚未启动"
+          }
+        }
+      }
+    },
     "/config/analysis-modules": {
       "get": {
         "summary": "读取自定义分析模块",
@@ -2921,6 +3019,23 @@
                 }
               }
             }
+          },
+          "output": {
+            "type": "string",
+            "enum": [
+              "fields",
+              "table"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/ModuleGroup"
+            }
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/ModulePresentation"
           }
         }
       },
@@ -2951,53 +3066,195 @@
         ],
         "properties": {
           "result": {
+            "$ref": "#/components/schemas/ModuleResult"
+          }
+        }
+      },
+      "ModulePresentation": {
+        "type": "object",
+        "required": [
+          "layout",
+          "placement"
+        ],
+        "properties": {
+          "layout": {
+            "type": "string",
+            "enum": [
+              "table",
+              "cards"
+            ]
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "before_footer",
+              "after_topics"
+            ]
+          }
+        }
+      },
+      "ModuleGroup": {
+        "type": "object",
+        "required": [
+          "platform",
+          "group_id"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "group_id": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "ModuleResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,39}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "fields": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "value"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/ModulePresentation"
+          },
+          "table": {
             "type": "object",
             "required": [
-              "id",
-              "title",
-              "fields"
+              "columns",
+              "rows"
             ],
             "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_-]{0,39}$"
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 40
-              },
-              "fields": {
+              "columns": {
                 "type": "array",
+                "minItems": 2,
+                "maxItems": 6,
                 "items": {
-                  "type": "object",
-                  "required": [
-                    "label",
-                    "value"
-                  ],
-                  "properties": {
-                    "label": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 40
-                    },
-                    "value": {
-                      "oneOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        }
-                      ]
-                    }
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                }
+              },
+              "rows": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 120
                   }
                 }
               }
             }
+          }
+        }
+      },
+      "ModuleCatalog": {
+        "type": "object",
+        "required": [
+          "themes"
+        ],
+        "properties": {
+          "themes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "after_topics"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "after_topics": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ModuleReportPreview": {
+        "type": "object",
+        "required": [
+          "html",
+          "typst_data_url",
+          "typst_error",
+          "placement"
+        ],
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "typst_data_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "typst_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "before_footer",
+              "after_topics"
+            ]
           }
         }
       },

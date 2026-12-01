@@ -8,15 +8,22 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from ....domain.value_objects.extension_module import ExtensionModuleRunError
+from ....domain.value_objects.extension_module import (
+    ExtensionModuleRunError,
+    parse_extension_results,
+    parse_presentation,
+)
 from ....shared.type_guards import is_string_mapping
 from ....utils.logger import logger
+from ...reporting.module_layout import MODULE_THEMES, TOPIC_MODULE_THEMES
+from ...reporting.module_preview import render_module_preview
 from ..web_compat import WebApiResponse, error_response, json_response, request
 
 if TYPE_CHECKING:
     from ....application.services.analysis_application_service import (
         AnalysisApplicationService,
     )
+    from ...reporting.generators import ReportGenerator
 
 
 def _revision(modules: object) -> str:
@@ -28,9 +35,69 @@ def _revision(modules: object) -> str:
 class AnalysisModuleRoutes:
     """让管理员读取、编辑和试跑数据型扩展模块。"""
 
-    def __init__(self, analysis_service: AnalysisApplicationService | None) -> None:
+    def __init__(
+        self,
+        analysis_service: AnalysisApplicationService | None,
+        generator: ReportGenerator | None = None,
+    ) -> None:
         self._service = analysis_service
+        self._generator = generator
         self._preview_lock = asyncio.Lock()
+        self._render_lock = asyncio.Lock()
+
+    async def api_catalog(self) -> WebApiResponse:
+        """返回平台支持的主题和跨格式位置，不承诺所有主题功能相同。"""
+        return json_response(
+            {
+                "status": "ok",
+                "data": {
+                    "themes": [
+                        {
+                            "id": key,
+                            "label": title,
+                            "after_topics": key in TOPIC_MODULE_THEMES,
+                        }
+                        for key, title in MODULE_THEMES.items()
+                    ]
+                },
+            }
+        )
+
+    async def api_render(self) -> WebApiResponse:
+        """只重绘已完成的样例，不读取群数据、不调用模型、不保存报告。"""
+        if self._generator is None:
+            return error_response("报告服务尚未启动", status_code=503)
+        try:
+            body: object = await request.json()
+        except ValueError:
+            return error_response("请求不是有效的 JSON", status_code=400)
+        if not is_string_mapping(body):
+            return error_response("报告预览请求必须是对象", status_code=400)
+        theme = body.get("theme")
+        if not isinstance(theme, str) or theme not in MODULE_THEMES:
+            return error_response("请选择支持预览的内置主题", status_code=400)
+        results = parse_extension_results([body.get("result")])
+        if len(results) != 1:
+            return error_response("请先试跑得到有效的样例结果", status_code=400)
+        try:
+            results[0]["presentation"] = parse_presentation(body.get("presentation"))
+        except ValueError as error:
+            return error_response(str(error), status_code=400)
+        if self._render_lock.locked():
+            return error_response("已有样张正在渲染，请稍后再试", status_code=409)
+        async with self._render_lock:
+            try:
+                preview = await render_module_preview(
+                    self._generator, results[0], theme
+                )
+            except (ValueError, RuntimeError, OSError, TimeoutError) as error:
+                logger.warning(f"自定义模块报告预览失败：{type(error).__name__}")
+                return error_response(
+                    "本主题暂不能生成样张，请重试或切换主题", status_code=502
+                )
+        return json_response(
+            {"status": "ok", "data": preview}, headers={"Cache-Control": "no-store"}
+        )
 
     async def api_list(self) -> WebApiResponse:
         """读取带版本标识的模块列表。"""

@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/config/analysis-modules/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取主题样张与可选位置 */
+        get: operations["getModuleCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/analysis-modules/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 不调用模型地重绘样例 */
+        post: operations["renderModulePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/analysis-modules": {
         parameters: {
             query?: never;
@@ -911,20 +945,54 @@ export interface components {
                 /** @enum {string} */
                 kind: "text" | "list";
             }[];
+            /** @enum {string} */
+            output?: "fields" | "table";
+            groups?: components["schemas"]["ModuleGroup"][];
+            presentation?: components["schemas"]["ModulePresentation"];
         };
         AnalysisModuleList: {
             modules: components["schemas"]["AnalysisModule"][];
             revision: string;
         };
         AnalysisModulePreview: {
-            result: {
-                id: string;
-                title: string;
-                fields: {
-                    label: string;
-                    value: string | string[];
-                }[];
+            result: components["schemas"]["ModuleResult"];
+        };
+        ModulePresentation: {
+            /** @enum {string} */
+            layout: "table" | "cards";
+            /** @enum {string} */
+            placement: "before_footer" | "after_topics";
+        };
+        ModuleGroup: {
+            platform: string;
+            group_id: string;
+        };
+        ModuleResult: {
+            id: string;
+            title: string;
+            fields: {
+                label: string;
+                value: string | string[];
+            }[];
+            presentation?: components["schemas"]["ModulePresentation"];
+            table?: {
+                columns: string[];
+                rows: string[][];
             };
+        };
+        ModuleCatalog: {
+            themes: {
+                id: string;
+                label: string;
+                after_topics: boolean;
+            }[];
+        };
+        ModuleReportPreview: {
+            html: string;
+            typst_data_url: string | null;
+            typst_error: string | null;
+            /** @enum {string} */
+            placement: "before_footer" | "after_topics";
         };
         ManagedFileGroup: {
             directory: string;
@@ -1487,6 +1555,90 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getModuleCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 操作成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "ok";
+                        data: components["schemas"]["ModuleCatalog"];
+                    };
+                };
+            };
+        };
+    };
+    renderModulePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    result: components["schemas"]["ModuleResult"];
+                    theme: string;
+                    presentation: components["schemas"]["ModulePresentation"];
+                };
+            };
+        };
+        responses: {
+            /** @description 操作成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "ok";
+                        data: components["schemas"]["ModuleReportPreview"];
+                    };
+                };
+            };
+            /** @description 请求格式或内容不正确 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 样张正在渲染 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 本主题未生成可用 HTML */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 分析服务尚未启动 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getAnalysisModules: {
         parameters: {
             query?: never;
