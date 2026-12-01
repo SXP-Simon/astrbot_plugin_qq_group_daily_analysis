@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from ...shared.type_guards import is_object_list, is_string_mapping
 
@@ -14,6 +14,8 @@ MAX_EXTENSION_MODULES = 5
 MAX_EXTENSION_FIELDS = 6
 MAX_EXTENSION_SAMPLE = 4000
 _MAX_LIST_ITEMS = 8
+MAX_TABLE_ROWS = 8
+MAX_TABLE_CELL = 120
 _MAX_VALUE_LENGTH = 500
 _IDENTIFIER_RE = re.compile(r"[a-z][a-z0-9_-]{0,39}", re.ASCII)
 _UNSAFE_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]")
@@ -41,6 +43,31 @@ class ExtensionFieldDefinition(TypedDict):
     kind: Literal["text", "list"]
 
 
+type ModuleLayout = Literal["table", "cards"]
+type ModulePlacement = Literal["after_topics", "before_footer"]
+
+
+class ExtensionGroup(TypedDict):
+    """群与机器人实例的组合，不将不同平台上的同群号混用。"""
+
+    platform: str
+    group_id: str
+
+
+class ExtensionPresentation(TypedDict):
+    """不依赖特定模板实现的摆放与样式选择。"""
+
+    layout: ModuleLayout
+    placement: ModulePlacement
+
+
+class ExtensionTable(TypedDict):
+    """保留行对应关系的表格快照。"""
+
+    columns: list[str]
+    rows: list[list[str]]
+
+
 class ExtensionModuleDefinition(TypedDict):
     """管理员提交的版本一声明，不包含模板代码。"""
 
@@ -49,6 +76,9 @@ class ExtensionModuleDefinition(TypedDict):
     instructions: str
     enabled: bool
     fields: list[ExtensionFieldDefinition]
+    output: NotRequired[Literal["fields", "table"]]
+    groups: NotRequired[list[ExtensionGroup]]
+    presentation: NotRequired[ExtensionPresentation]
 
 
 class ExtensionFieldResult(TypedDict):
@@ -64,6 +94,8 @@ class ExtensionModuleResult(TypedDict):
     id: str
     title: str
     fields: list[ExtensionFieldResult]
+    table: NotRequired[ExtensionTable]
+    presentation: NotRequired[ExtensionPresentation]
 
 
 def _bounded_text(raw: object, name: str, limit: int) -> str:
@@ -105,6 +137,68 @@ def _identifier(raw: object, name: str) -> str:
             f"{name}须以小写英文字母开头，最多 40 个小写字母、数字、横线或下划线。"
         )
     return raw
+
+
+def parse_presentation(raw: object) -> ExtensionPresentation:
+    """验证布局和位置，兼容未记录样式的旧快照。"""
+    if raw is None:
+        return {"layout": "table", "placement": "before_footer"}
+    if not is_string_mapping(raw):
+        raise ValueError("展示设置须为对象。")
+    layout = raw.get("layout")
+    placement = raw.get("placement")
+    if layout not in ("table", "cards") or placement not in (
+        "before_footer",
+        "after_topics",
+    ):
+        raise ValueError("展示方式或栏目位置无效。")
+    return {
+        "layout": "cards" if layout == "cards" else "table",
+        "placement": "after_topics" if placement == "after_topics" else "before_footer",
+    }
+
+
+def _table_cell(raw: object) -> str:
+    """空白代表聊天原文未提供，非空单元格限长且只当作文字。"""
+    if (
+        not isinstance(raw, str)
+        or len(raw) > MAX_TABLE_CELL
+        or _UNSAFE_CHAR_RE.search(raw)
+    ):
+        raise ValueError("表格单元格为空字符串或至多 120 字的文本。")
+    return raw.strip()
+
+
+def _parse_groups(raw: object) -> list[ExtensionGroup]:
+    """校验范围只允许明确的机器人实例和群编号。"""
+    if not is_object_list(raw) or len(raw) > 20:
+        raise ValueError("最多选择 20 个群会话。")
+    selected: list[ExtensionGroup] = []
+    seen: set[tuple[str, str]] = set()
+    for item in raw:
+        if not is_string_mapping(item):
+            raise ValueError("群会话格式无效。")
+        platform = _bounded_text(item.get("platform"), "机器人实例", 128)
+        group_id = _bounded_text(item.get("group_id"), "群编号", 128)
+        identity = (platform, group_id)
+        if identity in seen:
+            raise ValueError("同一群会话不能重复选择。")
+        seen.add(identity)
+        selected.append({"platform": platform, "group_id": group_id})
+    return selected
+
+
+def extension_applies(
+    module: ExtensionModuleDefinition, platform: str, group_id: str
+) -> bool:
+    """启用模块仅进入选中的会话；无范围字段的旧模块保持原行为。"""
+    return module["enabled"] and (
+        "groups" not in module
+        or any(
+            group["platform"] == platform and group["group_id"] == group_id
+            for group in module["groups"]
+        )
+    )
 
 
 def parse_extension_definition(raw: object) -> ExtensionModuleDefinition:
@@ -159,13 +253,30 @@ def parse_extension_definition(raw: object) -> ExtensionModuleDefinition:
                 "kind": field_kind,
             }
         )
-    return {
+    result: ExtensionModuleDefinition = {
         "id": _identifier(raw.get("id"), "模块标识"),
         "title": _bounded_text(raw.get("title"), "模块名称", 40),
         "instructions": _bounded_text(raw.get("instructions"), "分析要求", 1000),
         "enabled": enabled,
         "fields": fields,
     }
+
+    if "output" in raw:
+        if raw["output"] not in ("table", "fields"):
+            raise ValueError("输出结构只能是字段或表格。")
+        result["output"] = "table" if raw["output"] == "table" else "fields"
+    if result.get("output") == "table" and (
+        len(fields) < 2 or any(field["kind"] != "text" for field in fields)
+    ):
+        raise ValueError("表格需要 2～6 个文本列。")
+    if "groups" in raw:
+        groups = _parse_groups(raw["groups"])
+        if enabled and not groups:
+            raise ValueError("启用前至少选一个群，或改用全部全量日报。")
+        result["groups"] = groups
+    if "presentation" in raw:
+        result["presentation"] = parse_presentation(raw["presentation"])
+    return result
 
 
 def parse_extension_definitions(raw: object) -> list[ExtensionModuleDefinition]:
@@ -206,6 +317,34 @@ def build_extension_result(
     if not is_string_mapping(raw):
         raise ExtensionModuleRunError("模型未返回结构化结果，请调整分析要求后重试。")
     fields: list[ExtensionFieldResult] = []
+    result: ExtensionModuleResult = {
+        "id": module["id"],
+        "title": module["title"],
+        "fields": fields,
+    }
+    if "presentation" in module:
+        result["presentation"] = module["presentation"]
+    if module.get("output") == "table":
+        rows = raw.get("rows")
+        if not is_object_list(rows) or len(rows) > MAX_TABLE_ROWS:
+            raise ExtensionModuleRunError("表格结果须返回 rows 数组，最多 8 行。")
+        parsed_rows: list[list[str]] = []
+        try:
+            for row in rows:
+                if not is_string_mapping(row):
+                    raise ValueError
+                parsed_rows.append(
+                    [_table_cell(row.get(field["key"])) for field in module["fields"]]
+                )
+        except ValueError as exc:
+            raise ExtensionModuleRunError(
+                "表格出现缺列或过长单元格，请调整分析要求。"
+            ) from exc
+        result["table"] = {
+            "columns": [f["label"] for f in module["fields"]],
+            "rows": parsed_rows,
+        }
+        return result
     try:
         for field in module["fields"]:
             value = raw.get(field["key"])
@@ -226,7 +365,7 @@ def build_extension_result(
         raise ExtensionModuleRunError(
             "模型结果缺少字段、类型不符或内容过长，请调整分析要求后重试。"
         ) from exc
-    return {"id": module["id"], "title": module["title"], "fields": fields}
+    return result
 
 
 def parse_extension_results(raw: object) -> list[ExtensionModuleResult]:
@@ -248,10 +387,7 @@ def parse_extension_results(raw: object) -> list[ExtensionModuleResult]:
             module_id = _identifier(entry.get("id"), "模块标识")
             title = _bounded_text(entry.get("title"), "模块名称", 40)
             raw_fields = entry.get("fields")
-            if (
-                not is_object_list(raw_fields)
-                or not 1 <= len(raw_fields) <= MAX_EXTENSION_FIELDS
-            ):
+            if not is_object_list(raw_fields) or len(raw_fields) > MAX_EXTENSION_FIELDS:
                 continue
             fields: list[ExtensionFieldResult] = []
             for item in raw_fields:
@@ -277,7 +413,34 @@ def parse_extension_results(raw: object) -> list[ExtensionModuleResult]:
                     )
                 else:
                     raise ValueError
+            snapshot: ExtensionModuleResult = {
+                "id": module_id,
+                "title": title,
+                "fields": fields,
+            }
+            if "presentation" in entry:
+                snapshot["presentation"] = parse_presentation(entry["presentation"])
+            if "table" in entry:
+                table = entry["table"]
+                if not is_string_mapping(table):
+                    continue
+                columns, rows = table.get("columns"), table.get("rows")
+                if (
+                    not is_object_list(columns)
+                    or not 2 <= len(columns) <= MAX_EXTENSION_FIELDS
+                    or not is_object_list(rows)
+                    or len(rows) > MAX_TABLE_ROWS
+                ):
+                    continue
+                labels = [_bounded_text(column, "表头", 40) for column in columns]
+                clean_rows: list[list[str]] = []
+                for row in rows:
+                    if not is_object_list(row) or len(row) != len(labels):
+                        raise ValueError
+                    clean_rows.append([_table_cell(value) for value in row])
+                snapshot["table"] = {"columns": labels, "rows": clean_rows}
+            if fields or "table" in snapshot:
+                results.append(snapshot)
         except ValueError:
             continue
-        results.append({"id": module_id, "title": title, "fields": fields})
     return results

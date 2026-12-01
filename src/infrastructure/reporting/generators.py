@@ -363,6 +363,23 @@ class ReportGenerator(IReportGenerator):
             pass
         return True, "", image_size, dimensions
 
+    async def render_typst_preview(
+        self,
+        result: AnalysisResultPayload,
+        theme: str,
+    ) -> bytes:
+        """绕过发布与外部 T2I，仅以原生渲染器生成私有样张。"""
+        renderer = TypstReportRenderer(
+            self.config_manager,
+            self.data_dir,
+            self._avatar_service,
+            self._profile_asset_manifest,
+        )
+        async with self._render_semaphore:
+            return await renderer.render(
+                result, theme, {"type": "png", "timeout": 15000}
+            )
+
     async def generate_image_report(
         self,
         analysis_result: AnalysisResultPayload,

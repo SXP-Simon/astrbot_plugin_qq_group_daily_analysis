@@ -70,6 +70,16 @@
   #for module in d.at("extension_modules", default: ()) {
     text(size:20*u,weight:"bold",module.title)
     parbreak()
+    if "table" in module {
+      let columns = module.table.columns
+      for row in module.table.rows {
+        for (index, cell) in row.enumerate() {
+          [#text(weight:"bold",columns.at(index))：#if cell == "" { "—" } else { cell }]
+          linebreak()
+        }
+        parbreak()
+      }
+    }
     for field in module.fields {
       text(weight:"bold",field.label)
       parbreak()

@@ -1,4 +1,5 @@
 {% if extension_modules %}
+{% set module_empty = {'en': 'No matching entries', 'ja': '該当する項目はありません', 'zh-Hant': '沒有符合的項目'}.get(report_language, '没有符合的条目') %}
 {% include 'analysis_modules_styles.html' %}
 <section class="analysis-modules analysis-modules--{{ analysis_modules_theme }}" data-analysis-modules>
     <h2 class="analysis-modules__heading{% if analysis_modules_theme == 'spring_festival' %} sf-section-title{% endif %}">
@@ -14,6 +15,27 @@
         {% for module in extension_modules %}
         <article class="analysis-modules__card" data-analysis-module-id="{{ module.id | forceescape }}">
             <h3 class="analysis-modules__title">{{ module.title | forceescape }}</h3>
+            {% if module.table is defined %}
+              {% if not module.table.rows %}
+                <p class="analysis-modules__empty">{{ module_empty }}</p>
+              {% elif module.presentation is defined and module.presentation.layout == 'cards' %}
+                <div class="analysis-modules__row-cards">
+                 {% for row in module.table.rows %}
+                    <dl>
+                    {% for value in row %}
+                        <div><dt>{{ module.table.columns[loop.index0] | forceescape }}</dt>
+                        <dd>{{ value | forceescape if value else '—' }}</dd></div>
+                    {% endfor %}
+                    </dl>
+                 {% endfor %}
+                </div>
+              {% else %}
+                <table class="analysis-modules__table">
+                    <thead><tr>{% for column in module.table.columns %}<th scope="col">{{ column | forceescape }}</th>{% endfor %}</tr></thead>
+                    <tbody>{% for row in module.table.rows %}<tr>{% for value in row %}<td>{{ value | forceescape if value else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+                </table>
+              {% endif %}
+            {% else %}
             <dl class="analysis-modules__fields">
                 {% for field in module.fields %}
                 <div class="analysis-modules__field">
@@ -32,6 +54,7 @@
                 </div>
                 {% endfor %}
             </dl>
+            {% endif %}
         </article>
         {% endfor %}
     </div>

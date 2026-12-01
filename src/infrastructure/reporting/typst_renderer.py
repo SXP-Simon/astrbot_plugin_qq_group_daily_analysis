@@ -138,6 +138,8 @@ class TypstReportRenderer:
         theme: str,
         options: RenderingStrategyOptions,
         identity: TypstIdentityOptions | None = None,
+        *,
+        allow_recovery: bool = True,
     ) -> bytes:
         """按阶段分别限时准备、编译、恢复并导出静态报告。
 
@@ -146,6 +148,7 @@ class TypstReportRenderer:
             theme: 内置或已安装的主题名。
             options: 本轮输出和网络方案，不含动态版心参数。
             identity: 身份展示与平台回调，均不进入模板代码。
+            allow_recovery: 样张预览可拒绝用基础排版冒充选定主题。
 
         Returns:
             PNG 或 JPEG 字节。
@@ -184,6 +187,7 @@ class TypstReportRenderer:
                         options.get("timeout", 30000) / 1000,
                         template.parent.name,
                         options.get("raster_ppi", 144),
+                        allow_recovery=allow_recovery,
                     )
                     async with _span(
                         "TYPST_ENCODE", {"format": options.get("type", "png")}
@@ -362,7 +366,13 @@ class TypstReportRenderer:
                 trace.metadata["typst_network_budget_exhausted"] = True
 
     async def _compile(
-        self, job: Path, timeout_seconds: float, theme: str, raster_ppi: int
+        self,
+        job: Path,
+        timeout_seconds: float,
+        theme: str,
+        raster_ppi: int,
+        *,
+        allow_recovery: bool = True,
     ) -> None:
         """主题与基础恢复分别使用同一个编译时限。
 
@@ -371,6 +381,7 @@ class TypstReportRenderer:
             timeout_seconds: 主题编译的独立时限，不含输入准备、排队和恢复。
             theme: 本轮主题，用于诊断记录。
             raster_ppi: 原方案请求的导出密度。
+            allow_recovery: 是否允许降级为基础排版。
 
         Raises:
             RuntimeError: 主题和基础排版均编译失败。
@@ -400,6 +411,8 @@ class TypstReportRenderer:
                 and error.metrics
             ):
                 compile_span["payload"].update(error.metrics)
+            if not allow_recovery:
+                raise
             reason = str(error).strip() or (
                 f"主题编译超过 {theme_budget:.2f} 秒预算（请求 {raster_ppi} PPI）"
                 if isinstance(error, TimeoutError)

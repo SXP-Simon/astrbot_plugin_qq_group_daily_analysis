@@ -50,8 +50,10 @@
 }
 
 // 统一纯文本、换行与列表语义；外层交还给主题自己的排版组件。
-#let extensions(t, d, wrap: none, wrap-group: none, label-color: none, gap: 24) = {
-  let modules = d.at("extension_modules", default: ())
+#let extensions(t, d, wrap: none, wrap-group: none, label-color: none, gap: 24, position: none) = {
+  let modules = d.at("extension_modules", default: ()).filter(m => {
+    position == none or m.at("presentation", default: (:)).at("placement", default: "before_footer") == position
+  })
   if modules.len() == 0 { return }
   let draw = if wrap != none { wrap } else { (title, body) => block(
     width: 100%, inset: 16*t.u, stroke: 1*t.u + rgb("cccccc"),
@@ -64,6 +66,33 @@
       if wrap-group == none or index > 0 { v(gap*t.u) }
       draw(module.title, block(width: 100%)[
         #set par(leading: 6*t.u, spacing: 0pt)
+        #if "table" in module {
+          let columns = module.table.columns
+          let rows = module.table.rows
+          let missing = ("en": "No matching entries", "ja": "該当する項目はありません", "zh-Hant": "沒有符合的項目").at(d.at("language", default: ""), default: "没有符合的条目")
+          // 窄列也能折开长编号；只动展示文字，不修改历史快照。
+          let wrap-cell(s) = s.replace(regex("[!-~]{10}"), m => m.text + "\u{200b}")
+          let label(s) = if label-color == none { text(weight: "bold", wrap-cell(s)) } else { text(weight: "bold", fill: label-color, wrap-cell(s)) }
+          let val(s) = text(if s == "" { "—" } else { wrap-cell(s) })
+          if rows.len() == 0 {
+            text(missing)
+          } else if module.at("presentation", default: (:)).at("layout", default: "table") == "cards" {
+            let cards = rows.map(row => block(width: 100%, inset: 9*t.u, stroke: .5*t.u + gray)[
+              #for (index, cell) in row.enumerate() {
+                if index > 0 { v(6*t.u) }
+                block(width: 100%, label(columns.at(index)))
+                v(4*t.u)
+                block(width: 100%, val(cell))
+              }
+            ])
+            if cards.len() > 1 { grid(columns: (1fr, 1fr), gutter: 9*t.u, ..cards) } else { cards.first() }
+          } else {
+            grid(
+              columns: (1fr,) * columns.len(), row-gutter: 9*t.u, column-gutter: 12*t.u,
+              ..columns.map(label), ..rows.flatten().map(val),
+            )
+          }
+        }
         #for (index, field) in module.fields.enumerate() {
           if index > 0 { v(15*t.u) }
           let label = if label-color == none {

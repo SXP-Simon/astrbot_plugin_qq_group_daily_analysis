@@ -104,7 +104,10 @@ class PluginPageWebUIBridge:
             report_dispatcher=self.report_dispatcher,
             report_output_dir=self.report_output_dir,
         )
-        self.analysis_module_routes = AnalysisModuleRoutes(self.analysis_service)
+        self.analysis_module_routes = AnalysisModuleRoutes(
+            self.analysis_service,
+            self.report_dispatcher.report_generator if self.report_dispatcher else None,
+        )
         self.downloads = DownloadControl()
         self.template_resource_routes = TemplateResourceRoutes(self.downloads)
         self.template_routes = TemplateRoutes(
@@ -340,6 +343,18 @@ class PluginPageWebUIBridge:
                 self.analysis_module_routes.api_save,
                 ["POST"],
                 "保存自定义分析模块",
+            ),
+            (
+                f"/{PLUGIN_NAME}/config/analysis-modules/catalog",
+                self.analysis_module_routes.api_catalog,
+                ["GET"],
+                "读取分析模块模板能力",
+            ),
+            (
+                f"/{PLUGIN_NAME}/config/analysis-modules/render",
+                self.analysis_module_routes.api_render,
+                ["POST"],
+                "不调用模型地重绘样例报告",
             ),
             (
                 f"/{PLUGIN_NAME}/config/analysis-modules/preview",
