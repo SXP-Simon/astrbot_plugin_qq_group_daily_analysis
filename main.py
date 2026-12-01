@@ -51,6 +51,7 @@ from .src.infrastructure.persistence.checkpoint_store import CheckpointStore
 from .src.infrastructure.persistence.event_deduplication_store import (
     EventDeduplicationStore,
 )
+from .src.infrastructure.persistence.extension_module_store import ExtensionModuleStore
 from .src.infrastructure.persistence.history_manager import HistoryManager
 from .src.infrastructure.persistence.incremental_store import IncrementalStore
 from .src.infrastructure.persistence.platform_group_registry import (
@@ -184,6 +185,7 @@ class GroupDailyAnalysis(Star):
             incremental_merge_service=self.incremental_merge_service,
             checkpoint_store=self.checkpoint_store,
             html_render=cast("HostHtmlRenderer", self).html_render,
+            extension_module_store=ExtensionModuleStore(plugin_data_dir),
         )
         self.drawing_client = DrawingClient(self.config_manager)
         self.comic_service = ComicApplicationService(

@@ -17,6 +17,7 @@ from ...domain.value_objects import (
     SummaryTopic,
     UserTitle,
 )
+from ...domain.value_objects.extension_module import parse_extension_results
 from ...shared.type_guards import (
     is_object_collection,
     is_object_list,
@@ -73,7 +74,11 @@ class AnalysisResultSerializer:
         Returns:
             JSON 友好的序列化字典。
         """
+        extension_results = parse_extension_results(
+            analysis_result.get("extension_modules")
+        )
         return {
+            **({"extension_modules": extension_results} if extension_results else {}),
             "statistics": cls.to_json_friendly(analysis_result.get("statistics")),
             "topics": cls.to_json_friendly(analysis_result.get("topics", [])),
             "user_titles": cls.to_json_friendly(analysis_result.get("user_titles", [])),
@@ -142,10 +147,14 @@ class AnalysisResultSerializer:
             raw_user_analysis if is_string_mapping(raw_user_analysis) else {}
         )
 
-        return {
+        result: AnalysisResultPayload = {
             "statistics": stats,
             "topics": topics,
             "user_titles": user_titles,
             "user_analysis": user_analysis,
             "chat_quality_review": quality_review,
         }
+        extension_results = parse_extension_results(data.get("extension_modules"))
+        if extension_results:
+            result["extension_modules"] = extension_results
+        return result
