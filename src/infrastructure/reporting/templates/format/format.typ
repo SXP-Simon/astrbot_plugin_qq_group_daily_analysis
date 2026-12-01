@@ -1,5 +1,5 @@
 // Format 沿用原版编辑排版、横向小时条和蓝色质量分析区，不更改各模块配色。
-#import "common.typ":shadow
+#import "common.typ":shadow, extensions
 #let ink=rgb("111111")
 #let muted=rgb("666666")
 #let border=rgb("e0e0e0")
@@ -211,7 +211,7 @@
       #v(1*u)
     ]
     #block(width:100%,inset:(x:30*u,y:40*u))[
-      #statistics(t,d)#activity(t,d)#quality(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)
+      #statistics(t,d)#activity(t,d)#quality(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#extensions(t,d)
     ]
     #block(width:100%,inset:(x:30*u,top:31*u,bottom:30*u),stroke:(top:1*u+border),outset:(top:-.5*u))[
       #align(center)[

@@ -1,5 +1,5 @@
 // ATRI 使用独立的海景、玻璃卡片、贴纸与聊天气泡布局。
-#import "common.typ": shadow
+#import "common.typ": shadow, extensions
 #let ink=rgb("5e5358")
 #let muted=rgb("8d818a")
 #let deep=rgb("5a4c5a")
@@ -336,7 +336,7 @@
     #if d.portraits.len()>0 {portraits(t,d);v(24*t.u)}
     #if d.quotes.len()>0 {quotes(t,d);v(24*t.u)}
     #if d.review!=none {quality(t,d);v(24*t.u)}
-    #energy(t,d)#v(24*t.u)#footer(t,d)
+    #energy(t,d)#extensions(t,d)#v(24*t.u)#footer(t,d)
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]
 }

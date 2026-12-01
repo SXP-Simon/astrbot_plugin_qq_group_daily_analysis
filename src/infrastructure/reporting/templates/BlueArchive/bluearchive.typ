@@ -1,5 +1,5 @@
 // 阿洛娜作战报告保留独立信息卡、双色对话气泡和原版图表配色。
-#import "common.typ":shadow
+#import "common.typ":shadow, extensions
 #let blue=rgb("3593f3")
 #let cyan=rgb("58c3e5")
 #let pale=rgb("b3e5fc")
@@ -292,6 +292,7 @@
     #if d.portraits.len() > 0 {v(28*u);portraits(t,d)}
     #if d.quotes.len() > 0 {v(28*u);quotes(t,d)}
     #if d.review!=none {v(28*u);quality(t,d)}
+    #extensions(t,d)
     #footer(t,d)
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]

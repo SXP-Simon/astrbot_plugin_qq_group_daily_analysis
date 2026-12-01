@@ -17,7 +17,7 @@ import json
 import re
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from markupsafe import Markup
 
@@ -44,6 +44,7 @@ if TYPE_CHECKING:
         SummaryTopic,
         UserTitle,
     )
+    from ...domain.value_objects.extension_module import ExtensionModuleResult
     from ..config.config_manager import ConfigManager
     from ..config.rendering_config import FontMode, RenderingResourceConfig
     from ..visualization.activity_charts import ActivityVisualizer
@@ -83,6 +84,7 @@ class RenderTemplateContext(TemplateResourceContext):
     quotes_html: str
     hourly_chart_html: str
     chat_quality_html: str
+    extension_modules: NotRequired[list[ExtensionModuleResult]]
     total_tokens: int
     prompt_tokens: int
     completion_tokens: int
@@ -154,6 +156,8 @@ class RenderDataPreparer:
             raw_sanitized if is_string_mapping(raw_sanitized) else {}
         )
         sanitized["user_analysis"] = {}
+        # 自定义模型输出无法保证匿名，不写入脱敏附档。
+        sanitized.pop("extension_modules", None)
         topics = sanitized.get("topics")
         if is_object_list(topics):
             for topic in topics:
@@ -702,6 +706,10 @@ class RenderDataPreparer:
             "avatar_reuse_aliases": avatar_reuse_aliases,
         }
 
+        if not hide_user_names and (
+            modules := analysis_result.get("extension_modules")
+        ):
+            render_data["extension_modules"] = modules
         logger.debug(f"渲染数据准备完成，包含 {len(render_data)} 个字段")
         return render_data
 

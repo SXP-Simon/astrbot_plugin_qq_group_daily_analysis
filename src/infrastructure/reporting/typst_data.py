@@ -100,7 +100,7 @@ class TypstDataPreparer:
         explicit_language = resolve_report_language(config)
         language = explicit_language or "zh-Hans"
         hourly = stats.activity_visualization.hourly_activity
-        return {
+        data: TypstReportData = {
             "language": language,
             "font_language": language,
             "date": format_report_date(explicit_language, datetime.now()),
@@ -122,6 +122,11 @@ class TypstDataPreparer:
             ],
             "decorations": [],
         }
+        if not self.identity.hide_names and (
+            modules := result.get("extension_modules")
+        ):
+            data["extension_modules"] = modules
+        return data
 
     async def _prepare_portraits(
         self,

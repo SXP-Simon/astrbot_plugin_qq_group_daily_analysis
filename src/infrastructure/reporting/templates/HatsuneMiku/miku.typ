@@ -1,5 +1,5 @@
 // Miku 长图的独立布局：逐项保留原版的尺寸、层级、图标、底纹和气泡关系。
-#import "common.typ": words, shadow
+#import "common.typ": words, shadow, extensions
 #let base = rgb("39c5bb")
 #let dark = rgb("2a9d95")
 #let light = rgb("a7e7e3")
@@ -266,7 +266,7 @@
       #place(top+right,dx:60*t.u,skew(ax:-12deg,copy(t,"01",size:256,weight:900,fill:base.transparentize(96%),font:"Outfit",lh:1)))
       #place(bottom+left,dx:-80*t.u,dy:-159*t.u,skew(ax:-12deg,copy(t,"39",size:352,weight:900,fill:base.transparentize(97%),font:"Outfit",lh:1)))
       #place(top+left,dx:-10*t.u,dy:140*t.u,copy(t,text(tracking:2*t.u)[[ SYSTEM_VOCALOID_INITIALIZED ]#linebreak()HATSUNE MIKU v4X],fill:dark.transparentize(90%),font:"Outfit",lh:1.25))
-      #heading(t,d)#stats(t,d)#peak(t,d)#activity(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#quality(t,d)#footer(t,d)
+      #heading(t,d)#stats(t,d)#peak(t,d)#activity(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#quality(t,d)#extensions(t,d)#footer(t,d)
     ])
   ]
   content

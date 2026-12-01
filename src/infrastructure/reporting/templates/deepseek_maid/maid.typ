@@ -1,5 +1,5 @@
 // 角色图层、闭眼线条及铁盆裁切沿用 inline_assets.html；美术来源见 SOURCE-NOTICE.md。
-#import "common.typ": shadow
+#import "common.typ": shadow, extensions
 #let ink=rgb("233858")
 #let muted=rgb("71839c")
 #let blue=rgb("477ac9")
@@ -272,7 +272,7 @@
       #if d.portraits.len()>0 {v(20*t.u);portraits(t,d)}
       #if d.quotes.len()>0 {v(20*t.u);quotes(t,d)}
       #if d.review!=none {v(20*t.u);quality(t,d)}
-      #handover(t,d)#footer(t,d)
+      #handover(t,d)#extensions(t,d)#footer(t,d)
     ]
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]

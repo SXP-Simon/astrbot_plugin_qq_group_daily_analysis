@@ -48,3 +48,32 @@
     }
   }
 }
+
+// 自定义模块沿用主题的字体与文本颜色；字符串只用于显示，不作为 Typst 源码求值。
+#let extensions(t, d) = {
+  for module in d.at("extension_modules", default: ()) {
+    v(16*t.u)
+    block(width: 100%, inset: 14*t.u, radius: 6*t.u, stroke: .5*t.u + gray)[
+      #set par(leading: 5*t.u, spacing: 0pt)
+      #block(width: 100%, text(size: 22*t.u, weight: "bold", module.title))
+      #for field in module.fields {
+        v(9*t.u)
+        block(width: 100%, text(weight: "bold", field.label))
+        v(4*t.u)
+        let is-list = type(field.value) == array
+        let values = if is-list { field.value } else { (field.value,) }
+        for (i, value) in values.enumerate() {
+          if i > 0 { v(4*t.u) }
+          let lines = value.split("\n")
+          block(width: 100%)[
+            #if is-list { text("• ") }
+            #for (j, line) in lines.enumerate() {
+              if j > 0 { linebreak() }
+              text(line)
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

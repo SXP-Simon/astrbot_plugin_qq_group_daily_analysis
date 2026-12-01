@@ -149,6 +149,43 @@ async def test_real_compilation_accepts_report_content(compiler, monkeypatch, th
     assert not list((generator.data_dir / "typst/jobs").iterdir())
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("theme", ["HatsuneMiku", "simple", "hack", "maria", "ATRI", "deepseek_maid", "art_nouveau", "scrapbook", "format", "spring_festival", "retro_futurism", "BlueArchive"])
+async def test_real_report_renders_extension_card_without_typst_evaluation(compiler, monkeypatch, theme):
+    _, generator, _ = compiler
+    run_worker = typst_renderer.run_typst_worker
+    job_inputs = []
+
+    async def record_worker(job, *args):
+        job_inputs.append(json.loads((job / "data.json").read_text()))
+        return await run_worker(job, *args)
+
+    monkeypatch.setattr(typst_renderer, "run_typst_worker", record_worker)
+    data = create_analysis_result(empty=True)
+    host = AsyncMock(side_effect=AssertionError("原生编译不应调用宿主"))
+    blank, _ = await generator.generate_image_report(data, "test", host, template_theme=theme)
+    data["extension_modules"] = [{
+        "id": "followup",
+        "title": "后续事项 Extension",
+        "fields": [
+            {"label": "结论", "value": '#panic("as literal text")'},
+            {"label": "待办", "value": ["第一条", "第二条"]},
+        ],
+    }]
+    shown, _ = await generator.generate_image_report(data, "test", host, template_theme=theme)
+    assert blank and shown
+    assert len(job_inputs) == 2  # 两份报告均无基础排版回退。
+    assert "extension_modules" not in job_inputs[0]
+    assert job_inputs[1]["extension_modules"] == data["extension_modules"]
+    with (
+        Image.open(BytesIO(base64.b64decode(blank.removeprefix("base64://")))) as baseline,
+        Image.open(BytesIO(base64.b64decode(shown.removeprefix("base64://")))) as extended,
+    ):
+        assert extended.width == baseline.width
+        assert extended.height > baseline.height
+    host.assert_not_called()
+
+
 @pytest.mark.parametrize("pose,expected", [
     ("open", (0, 0, 0)), ("sleep", (255, 255, 255)),
     ("basin", (255, 0, 0)), ("missing", (255, 255, 255)),
@@ -238,6 +275,7 @@ def test_retro_avatars_keep_css_grayscale_contrast_and_transparency(tmp_path):
     import typst
 
     templates = Path(__file__).parents[1] / "src/infrastructure/reporting/templates"
+    shutil.copyfile(templates / "common.typ", tmp_path / "common.typ")
     shutil.copyfile(templates / "retro_futurism/retro.typ", tmp_path / "retro.typ")
     pixels = Image.new("RGBA", (40, 40), (57, 197, 187, 255))
     ImageDraw.Draw(pixels).rectangle((20, 0, 39, 39), fill=(0, 0, 0, 0))
