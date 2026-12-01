@@ -20,6 +20,7 @@ from markupsafe import Markup
 from ...domain.value_objects.extension_module import parse_extension_results
 from ...shared.type_guards import is_string_mapping
 from ...utils.logger import logger
+from .module_layout import module_placement
 from .template_installer import (
     template_dir_has_symlink_entries,
     validate_template_name,
@@ -28,6 +29,7 @@ from .template_installer import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from ...domain.value_objects.extension_module import ExtensionModuleResult
     from ..config.config_manager import ConfigManager
 
 
@@ -351,40 +353,58 @@ class HTMLTemplates:
             )
             if not extension_modules:
                 return template.render(**kwargs)
+
             # 组件中的用户和模型文字由 Jinja 转义，只有渲染好的组件 HTML 可进主模板。
-            panel_context = {
-                "extension_modules": extension_modules,
-                "analysis_modules_theme": theme,
-                "report_language": kwargs.get("report_language"),
-            }
-            try:
-                panel = env.get_template(_MODULE_COMPONENT).render(**panel_context)
-            except Exception as error:
-                logger.warning(
-                    f"扩展栏目模板失效，尝试内置组件：{type(error).__name__}"
-                )
-                # 彻底绕过主题 loader，防止同名损坏组件或样式再被加载。
-                shared_env = env.overlay(
-                    loader=FileSystemLoader(os.path.join(self.base_dir, "_shared"))
-                )
+            def render_panel(modules: list[ExtensionModuleResult]) -> str:
+                if not modules:
+                    return ""
+                panel_context = {
+                    "extension_modules": modules,
+                    "analysis_modules_theme": theme,
+                    "report_language": kwargs.get("report_language"),
+                }
                 try:
-                    panel = shared_env.get_template(_MODULE_COMPONENT).render(
-                        **panel_context
-                    )
-                except Exception as fallback_error:
+                    return env.get_template(_MODULE_COMPONENT).render(**panel_context)
+                except Exception as error:
                     logger.warning(
-                        f"内置扩展栏目失效，保留日报正文：{type(fallback_error).__name__}"
+                        f"扩展栏目模板失效，尝试内置组件：{type(error).__name__}"
                     )
-                    panel = ""
+                    shared_env = env.overlay(
+                        loader=FileSystemLoader(os.path.join(self.base_dir, "_shared"))
+                    )
+                    try:
+                        return shared_env.get_template(_MODULE_COMPONENT).render(
+                            **panel_context
+                        )
+                    except Exception as fallback_error:
+                        logger.warning(
+                            f"内置扩展栏目失效，保留日报正文：{type(fallback_error).__name__}"
+                        )
+                        return ""
+
+            after = [
+                module
+                for module in extension_modules
+                if module_placement(theme, module) == "after_topics"
+            ]
+            panel = render_panel(
+                [module for module in extension_modules if module not in after]
+            )
+            after_panel = render_panel(after)
             kwargs["extension_modules"] = extension_modules
             kwargs["analysis_modules_html"] = Markup(panel)
+            kwargs["analysis_modules_after_topics_html"] = Markup(after_panel)
             content = template.render(**kwargs)
-            if (
-                not content
-                or not panel.strip()
-                or panel in content
-                or _MODULE_SECTION_PATTERN.search(content)
-            ):
+            if not content:
+                return content
+            if _MODULE_SECTION_PATTERN.search(content) and not after:
+                return content
+            panel = "".join(
+                part
+                for part in (panel, after_panel)
+                if part.strip() and part not in content
+            )
+            if not panel:
                 return content
             # 未声明放置点的旧主题保留展示；新主题应在报告正文显式放置组件。
             footer = _FOOTER_PATTERN.search(content)

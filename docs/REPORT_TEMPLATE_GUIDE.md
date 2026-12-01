@@ -103,11 +103,14 @@ Linux/macOS 可使用 `TYPST_TEST_FONTS="<插件数据目录>/typst/fonts" uv ru
 ### 2.2 自定义分析栏目：数据与样式分开
 
 管理员在 WebUI 填写分析要求与结果字段，不必编辑模板。每份日报保存一份可选的 `extension_modules`：
-每项有模块标识 `id`、标题 `title`、有序 `fields`；字段的 `label` 是显示名称，`value` 是纯文本或文本列表。标题和字段来自历史快照，所以切换主题重绘时不需要重新分析。未启用模块、没有结果或隐藏身份时，不输出栏目。
+每项有模块标识 `id`、标题 `title`、有序 `fields`；字段的 `label` 是显示名称，`value` 是纯文本或文本列表。
+表格结果额外带 `table.columns` 和按相同顺序保存的 `table.rows`，必须按行读取；其 `fields` 为空。
+可选 `presentation` 保存用户选择：`layout` 为 `table` 或 `cards`；`placement` 为 `after_topics` 或 `before_footer`。标题和字段来自历史快照，所以切换主题重绘时不需要重新分析。未启用模块、没有结果或隐藏身份时，不输出栏目。
 
 **HTML**：在 `image_template.html` 与 `html_template.html` 的正文中放入
 `{{ analysis_modules_html | default('') }}`。位置由主题决定，不限于页脚前。
-默认组件提供标题、文本和列表；可用 `--am-card`、`--am-accent`、`--am-radius`、`--am-card-columns` 等 CSS 变量调样式，
+想正式支持“话题后”，需在 HTML 两个入口都放 `analysis_modules_after_topics_html`，并为 Typst 调用位置过滤，才在 `module_layout.py` 中登记。未登记主题在默认位置显示，并在工作台提前告知。
+默认组件提供标题、文本、列表和表格／记录卡；可用 `--am-card`、`--am-accent`、`--am-radius`、`--am-card-columns` 等 CSS 变量调样式，
 也可在主题目录提供自己的 `analysis_modules_component.html`，或使用 `extension_modules` 直接布局。
 直接布局时，在外层 `<section>` 声明 `data-analysis-modules`，避免旧版兼容逻辑重复插入。
 旧 HTML 模板不声明放置点时使用默认组件，尝试放在页脚前，无页脚时放在页面末尾。
@@ -117,7 +120,7 @@ Linux/macOS 可使用 `TYPST_TEST_FONTS="<插件数据目录>/typst/fonts" uv ru
 春节使用红金标题、Hack 沿用终端标题。第三方模板可在报告中读
 `d.at("extension_modules", default: ())` 自己布局，或从 `common.typ` 导入 `extensions`，
 调用 `extensions(t, d, wrap: (title, body) => …)`，只定制外观。
-若要为多个模块共用一个栏头，可再提供 `wrap-group: body => …`。
+若要为多个模块共用一个栏头，可再提供 `wrap-group: body => …`；支持分区的主题分别调用 `position: "after_topics"` 和 `position: "before_footer"`。
 旧第三方 Typst 模板不改仍可编译，但不会自动加入可选栏目，避免在不知模板画布与排版的情况下强行拼接。
 请把字段当作文本显示，不做 Typst 源码求值。
 

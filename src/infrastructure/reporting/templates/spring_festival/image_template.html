@@ -650,7 +650,7 @@
                     {{topics_html | safe}}
                 </div>
             </div>
-            {% endif %}
+            {% endif %}{{ analysis_modules_after_topics_html | default('') }}
  
             <!-- 2. Chart: Full Width with SF window -->
             <div class="sf-section-box">
