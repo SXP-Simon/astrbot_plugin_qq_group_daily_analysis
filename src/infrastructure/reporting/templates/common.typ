@@ -49,31 +49,53 @@
   }
 }
 
-// 自定义模块沿用主题的字体与文本颜色；字符串只用于显示，不作为 Typst 源码求值。
-#let extensions(t, d) = {
-  for module in d.at("extension_modules", default: ()) {
-    v(16*t.u)
-    block(width: 100%, inset: 14*t.u, radius: 6*t.u, stroke: .5*t.u + gray)[
-      #set par(leading: 5*t.u, spacing: 0pt)
-      #block(width: 100%, text(size: 22*t.u, weight: "bold", module.title))
-      #for field in module.fields {
-        v(9*t.u)
-        block(width: 100%, text(weight: "bold", field.label))
-        v(4*t.u)
-        let is-list = type(field.value) == array
-        let values = if is-list { field.value } else { (field.value,) }
-        for (i, value) in values.enumerate() {
-          if i > 0 { v(4*t.u) }
-          let lines = value.split("\n")
-          block(width: 100%)[
-            #if is-list { text("• ") }
-            #for (j, line) in lines.enumerate() {
-              if j > 0 { linebreak() }
-              text(line)
+// 统一纯文本、换行与列表语义；外层交还给主题自己的排版组件。
+#let extensions(t, d, wrap: none, wrap-group: none, label-color: none, gap: 24) = {
+  let modules = d.at("extension_modules", default: ())
+  if modules.len() == 0 { return }
+  let draw = if wrap != none { wrap } else { (title, body) => block(
+    width: 100%, inset: 16*t.u, stroke: 1*t.u + rgb("cccccc"),
+  )[
+    #block(width: 100%, text(size: 22*t.u, weight: "bold", title))
+    #v(14*t.u)#body
+  ] }
+  let contents = {
+    for (index, module) in modules.enumerate() {
+      if wrap-group == none or index > 0 { v(gap*t.u) }
+      draw(module.title, block(width: 100%)[
+        #set par(leading: 6*t.u, spacing: 0pt)
+        #for (index, field) in module.fields.enumerate() {
+          if index > 0 { v(15*t.u) }
+          let label = if label-color == none {
+            text(weight: "bold", field.label)
+          } else {
+            text(weight: "bold", fill: label-color, field.label)
+          }
+          block(width: 100%, label)
+          v(7*t.u)
+          let list-field = type(field.value) == array
+          let values = if list-field { field.value } else { (field.value,) }
+          for (i, value) in values.enumerate() {
+            if i > 0 { v(6*t.u) }
+            let lines = value.split("\n")
+            let content = [
+              #for (j, line) in lines.enumerate() {
+                if j > 0 { linebreak() }
+                text(line)
+              }
+            ]
+            if list-field {
+              grid(columns: (14*t.u, 1fr), align: top, text("•"), content)
+            } else {
+              block(width: 100%, content)
             }
-          ]
+          }
         }
-      }
-    ]
+      ])
+    }
   }
+  if wrap-group != none {
+    v(gap*t.u)
+    wrap-group(contents)
+  } else { contents }
 }

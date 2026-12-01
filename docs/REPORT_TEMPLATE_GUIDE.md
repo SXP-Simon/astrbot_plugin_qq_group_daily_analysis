@@ -100,6 +100,27 @@ Linux/macOS 可使用 `TYPST_TEST_FONTS="<插件数据目录>/typst/fonts" uv ru
 
 测试不仅验证失败，也验证恢复后生成真实 PNG、经过图片发送接口并保存历史副本。恢复仍失败时才尝试明确配置的其他渲染策略；最终图片无法生成或发送时，由分发器沿用文本报告兜底。编译器仍在输出 PNG 前检查像素预算，不因恢复而取消资源限制。聊天内容通过 JSON 作为文字传入，隔离 Typst 代码解释，但超长或异常数据仍可能影响布局与资源消耗；编译成功也不能证明视觉一致，调整版式仍须与相同数据的 HTML 样张逐项对照。
 
+### 2.2 自定义分析栏目：数据与样式分开
+
+管理员在 WebUI 填写分析要求与结果字段，不必编辑模板。每份日报保存一份可选的 `extension_modules`：
+每项有模块标识 `id`、标题 `title`、有序 `fields`；字段的 `label` 是显示名称，`value` 是纯文本或文本列表。标题和字段来自历史快照，所以切换主题重绘时不需要重新分析。未启用模块、没有结果或隐藏身份时，不输出栏目。
+
+**HTML**：在 `image_template.html` 与 `html_template.html` 的正文中放入
+`{{ analysis_modules_html | default('') }}`。位置由主题决定，不限于页脚前。
+默认组件提供标题、文本和列表；可用 `--am-card`、`--am-accent`、`--am-radius`、`--am-card-columns` 等 CSS 变量调样式，
+也可在主题目录提供自己的 `analysis_modules_component.html`，或使用 `extension_modules` 直接布局。
+直接布局时，在外层 `<section>` 声明 `data-analysis-modules`，避免旧版兼容逻辑重复插入。
+旧 HTML 模板不声明放置点时使用默认组件，尝试放在页脚前，无页脚时放在页面末尾。
+无论用哪种方式，都不得对用户和模型生成的字段使用 `|safe`。
+
+**Typst**：内置主题共用文字和列表的排版逻辑，但各自包一层主题的栏目，例如极简复用原有分区、
+春节使用红金标题、Hack 沿用终端标题。第三方模板可在报告中读
+`d.at("extension_modules", default: ())` 自己布局，或从 `common.typ` 导入 `extensions`，
+调用 `extensions(t, d, wrap: (title, body) => …)`，只定制外观。
+若要为多个模块共用一个栏头，可再提供 `wrap-group: body => …`。
+旧第三方 Typst 模板不改仍可编译，但不会自动加入可选栏目，避免在不知模板画布与排版的情况下强行拼接。
+请把字段当作文本显示，不做 Typst 源码求值。
+
 ## 3. 渲染变量契约
 
 ### 3.1 主骨架（`image_template.html` / `html_template.html`）

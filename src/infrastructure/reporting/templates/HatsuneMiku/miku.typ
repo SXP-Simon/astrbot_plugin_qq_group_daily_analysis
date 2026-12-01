@@ -266,7 +266,10 @@
       #place(top+right,dx:60*t.u,skew(ax:-12deg,copy(t,"01",size:256,weight:900,fill:base.transparentize(96%),font:"Outfit",lh:1)))
       #place(bottom+left,dx:-80*t.u,dy:-159*t.u,skew(ax:-12deg,copy(t,"39",size:352,weight:900,fill:base.transparentize(97%),font:"Outfit",lh:1)))
       #place(top+left,dx:-10*t.u,dy:140*t.u,copy(t,text(tracking:2*t.u)[[ SYSTEM_VOCALOID_INITIALIZED ]#linebreak()HATSUNE MIKU v4X],fill:dark.transparentize(90%),font:"Outfit",lh:1.25))
-      #heading(t,d)#stats(t,d)#peak(t,d)#activity(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#quality(t,d)#extensions(t,d)#footer(t,d)
+      #heading(t,d)#stats(t,d)#peak(t,d)#activity(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#quality(t,d)#extensions(t,d,label-color:ink,wrap:(title,body)=>[
+      #section(t,title,"message-square",pink-bar:true,gap:18)
+      #frame(t,body,inset:24,fill:soft)#v(30*t.u)
+    ])#footer(t,d)
     ])
   ]
   content

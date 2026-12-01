@@ -285,7 +285,12 @@
     #activity(t,d)
     #if d.portraits.len()>0 {v(90*u);portraits(t,d)}
     #if d.quotes.len()>0 {v(90*u);quotes(t,d)}
-    #extensions(t,d)
+    #extensions(t,d,label-color:red,gap:36,
+      wrap-group: cards => [#heading(t,"🏮","增录")#cards],
+      wrap: (title,body) => frame(t,hard:true,dx:8,dy:8,[
+        #copy(t,title,size:26,weight:700,font:"heading",fill:red)#v(18*t.u)#body
+      ]),
+    )
     #v(100*u)#rect(width:100%,height:2*u,fill:gold,stroke:none)#v(30*u)
     #align(center)[
       #copy(t,"宜 · 总结分析 // "+d.generated_at,font:"heading",fill:red,lh:1)#v(8*u)

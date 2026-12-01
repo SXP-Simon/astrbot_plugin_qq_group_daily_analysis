@@ -292,7 +292,9 @@
     #if d.portraits.len() > 0 {v(28*u);portraits(t,d)}
     #if d.quotes.len() > 0 {v(28*u);quotes(t,d)}
     #if d.review!=none {v(28*u);quality(t,d)}
-    #extensions(t,d)
+    #extensions(t,d,label-color:ink,wrap:(title,body)=>panel(t,[
+      #heading(t,"topics",title)#body
+    ]))
     #footer(t,d)
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]

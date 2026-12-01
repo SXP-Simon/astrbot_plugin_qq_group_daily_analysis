@@ -211,7 +211,10 @@
       #v(1*u)
     ]
     #block(width:100%,inset:(x:30*u,y:40*u))[
-      #statistics(t,d)#activity(t,d)#quality(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#extensions(t,d)
+      #statistics(t,d)#activity(t,d)#quality(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)#extensions(t,d,label-color:ink,wrap:(title,body)=>[
+        #heading(t,title)
+        #block(width:100%,inset:25*t.u,radius:12*t.u,fill:soft,stroke:1*t.u+border)[#body]
+      ])
     ]
     #block(width:100%,inset:(x:30*u,top:31*u,bottom:30*u),stroke:(top:1*u+border),outset:(top:-.5*u))[
       #align(center)[

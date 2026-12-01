@@ -300,7 +300,13 @@
     #if d.portraits.len()>0 {v(28*t.u);portraits(t,d)}
     #if d.quotes.len()>0 {v(28*t.u);quotes(t,d)}
     #if d.review!=none {v(28*t.u);quality(t,d)}
-    #extensions(t,d)
+    #extensions(t,d,label-color:primary,
+      wrap-group: cards => section(t,"茶会拾遗","YAMAYURIKAI NOTES","NOTES SUPPLÉMENTAIRES",cards),
+      wrap: (title,body) => frame(t,corners:true,[
+        #copy(t,title,size:18.4,weight:700,fill:primary,font:"display")#v(14*t.u)
+        #line(length:100%,stroke:(paint:thin,thickness:1*t.u,dash:"dashed"))#v(14*t.u)#body
+      ]),
+    )
     #v(28*t.u)#receipt(t,d)#v(28*t.u)#footer(t,d)
   ]
   let body=block(width:940*t.u,inset:(x:18*t.u,y:36*t.u))[

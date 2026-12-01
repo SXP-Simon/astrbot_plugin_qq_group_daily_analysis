@@ -272,7 +272,9 @@
       #if d.portraits.len()>0 {v(20*t.u);portraits(t,d)}
       #if d.quotes.len()>0 {v(20*t.u);quotes(t,d)}
       #if d.review!=none {v(20*t.u);quality(t,d)}
-      #handover(t,d)#extensions(t,d)#footer(t,d)
+      #handover(t,d)#extensions(t,d,label-color:ink,wrap:(title,body)=>section(
+        t,title,"EXTRA NOTES","EX",body,
+      ))#footer(t,d)
     ]
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]

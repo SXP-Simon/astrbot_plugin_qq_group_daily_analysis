@@ -313,7 +313,12 @@
     #if d.topics.len()>0 {v(28*u);topics(t,d)}
     #if d.portraits.len()>0 {v(28*u);portraits(t,d)}
     #if d.quotes.len()>0 {v(28*u);quotes(t,d)}
-    #extensions(t,d)
+    #extensions(t,d,label-color:primary,
+      wrap-group: cards => section(t,"自定义分析","SUPPLEMENTARY NOTES",cards),
+      wrap: (title,body) => frame(t,accent:gold,left-width:4,[
+        #copy(t,title,size:19.2,weight:700,fill:primary,font:"display")#v(16*t.u)#body
+      ]),
+    )
     #v(28*u)#footer(t,d)
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]

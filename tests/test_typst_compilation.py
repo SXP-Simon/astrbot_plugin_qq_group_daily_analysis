@@ -186,6 +186,35 @@ async def test_real_report_renders_extension_card_without_typst_evaluation(compi
     host.assert_not_called()
 
 
+def test_custom_typst_template_can_wrap_modules_with_its_own_layout(tmp_path):
+    """第三方主题可接管外观；旧报告没有模块字段时不插入内容。"""
+    shutil.copyfile(typst_renderer.REPORT_TEMPLATES / "common.typ", tmp_path / "common.typ")
+    source = tmp_path / "report.typ"
+    source.write_text(
+        '#import "common.typ": extensions\n'
+        '#let d = json("data.json")\n'
+        '#show regex("Summary|Tasks"): it => [#metadata(it.text)<field-label>#it]\n'
+        '#extensions((u: .5pt), d, gap: 0, label-color: navy, '
+        'wrap-group: cards => [#metadata(true)<native-group>#cards], '
+        'wrap: (title, body) => [#metadata(title)<native-heading>#heading(title)#body])\n',
+        encoding="utf-8",
+    )
+    data = tmp_path / "data.json"
+    data.write_text("{}", encoding="utf-8")
+    assert json.loads(typst.query(source, "<native-heading>", field="value")) == []
+    assert json.loads(typst.query(source, "<native-group>", field="value")) == []
+    modules = [
+        {"title": "Action items", "fields": [{"label": "Summary", "value": '#panic("literal")'}]},
+        {"title": "Next steps", "fields": [{"label": "Tasks", "value": ["First", "Second"]}]},
+    ]
+    data.write_text(json.dumps({"extension_modules": modules}), encoding="utf-8")
+    assert json.loads(typst.query(source, "<native-heading>", field="value")) == [
+        "Action items", "Next steps"
+    ]
+    assert json.loads(typst.query(source, "<field-label>", field="value")) == ["Summary", "Tasks"]
+    assert json.loads(typst.query(source, "<native-group>", field="value")) == [True]
+
+
 @pytest.mark.parametrize("pose,expected", [
     ("open", (0, 0, 0)), ("sleep", (255, 255, 255)),
     ("basin", (255, 0, 0)), ("missing", (255, 255, 255)),

@@ -321,7 +321,11 @@
     #if d.portraits.len()>0 {v((30+25.6+30+20)*u);portraits(t,d)}
     #if d.quotes.len()>0 {v((30+25.6+30+20)*u);quotes(t,d)}
     #if d.review!=none {v((30+40)*u);quality(t,d)}
-    #extensions(t,d)
+    #extensions(t,d,label-color:ink,wrap:(title,body)=>paper(t,padx:30,pady:24,radius:0,stroke:1,color:rgb("dddddd"),holes:true,[
+      #block(inset:(left:20*t.u))[
+        #heading(t,"topics",title)#body
+      ]
+    ]))
     #v(50*u)#footer(t,d)
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]
