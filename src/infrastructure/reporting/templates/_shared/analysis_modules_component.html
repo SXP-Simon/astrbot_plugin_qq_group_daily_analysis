@@ -1,0 +1,39 @@
+{% if extension_modules %}
+{% include 'analysis_modules_styles.html' %}
+<section class="analysis-modules analysis-modules--{{ analysis_modules_theme }}" data-analysis-modules>
+    <h2 class="analysis-modules__heading{% if analysis_modules_theme == 'spring_festival' %} sf-section-title{% endif %}">
+        {% if analysis_modules_theme == 'spring_festival' %}<span aria-hidden="true">📜</span>{% endif %}
+        {{ {
+            'zh-Hans': '补充分析',
+            'zh-Hant': '補充分析',
+            'en': 'Additional analysis',
+            'ja': '補足分析',
+        }.get(report_language, '补充分析') }}
+    </h2>
+    <div class="analysis-modules__cards">
+        {% for module in extension_modules %}
+        <article class="analysis-modules__card" data-analysis-module-id="{{ module.id | forceescape }}">
+            <h3 class="analysis-modules__title">{{ module.title | forceescape }}</h3>
+            <dl class="analysis-modules__fields">
+                {% for field in module.fields %}
+                <div class="analysis-modules__field">
+                    <dt>{{ field.label | forceescape }}</dt>
+                    <dd>
+                        {% if field.value is string %}
+                        <span class="analysis-modules__text">{{ field.value | forceescape }}</span>
+                        {% else %}
+                        <ul>
+                            {% for item in field.value %}
+                            <li>{{ item | forceescape }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                    </dd>
+                </div>
+                {% endfor %}
+            </dl>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

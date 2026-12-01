@@ -1571,7 +1571,7 @@
         {{ quotes_html | safe }}
 
         <!-- 9. Footer: 艺术印章与资源消耗 -->
-        <footer class="an-footer-grid avoid-break">
+        {{ analysis_modules_html | default('') }}<footer class="an-footer-grid avoid-break">
             <div class="an-footer-seal">
                 <div class="an-footer-seal-title">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

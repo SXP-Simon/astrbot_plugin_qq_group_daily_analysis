@@ -66,9 +66,6 @@ _TRACE_META_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _HTML_HEAD_PATTERN = re.compile(r"<head(?:\s[^>]*)?>", re.IGNORECASE)
-_REPORT_FOOTER_PATTERN = re.compile(
-    r"""^[ \t]*<(?:footer\b|div\s+class=["']footer["'])""", re.IGNORECASE | re.MULTILINE
-)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -280,42 +277,6 @@ class ReportGenerator(IReportGenerator):
         content = self.html_templates.render_template(
             template_file, template_theme=template_theme, **payload
         )
-        if content and (modules := payload.get("extension_modules")):
-            # 同一组卡片用于网页和截图，模型输出全部作为文本转义。
-            cards: list[str] = []
-            for module in modules:
-                rows: list[str] = []
-                for field in module["fields"]:
-                    value = field["value"]
-                    if isinstance(value, str):
-                        body = html_module.escape(value)
-                    else:
-                        items = "".join(
-                            f"<li>{html_module.escape(item)}</li>" for item in value
-                        )
-                        body = f"<ul>{items}</ul>"
-                    rows.append(
-                        f'<dt style="font-weight:600">{html_module.escape(field["label"])}</dt>'
-                        f'<dd style="margin:0 0 .7em;white-space:pre-wrap">{body}</dd>'
-                    )
-                title = html_module.escape(module["title"])
-                cards.append(
-                    '<article style="padding:1em 1.25em;margin:0 0 1em;'
-                    'border:1px solid currentColor;border-radius:.65em">'
-                    f'<h2 style="margin:0 0 .5em;font-size:1.2em">{title}</h2>'
-                    f'<dl style="margin:0">{"".join(rows)}</dl></article>'
-                )
-            panel = (
-                '<section data-analysis-modules style="box-sizing:border-box;'
-                'width:100%;max-width:900px;margin:20px auto;overflow-wrap:anywhere">'
-                f"{''.join(cards)}</section>"
-            )
-            # 内置主题的页脚位于主容器里；把卡片放在它前方，避免排版跑到画布外侧。
-            footer = _REPORT_FOOTER_PATTERN.search(content)
-            insert_at = footer.start() if footer else content.lower().rfind("</body>")
-            if insert_at == -1:
-                insert_at = len(content)
-            content = content[:insert_at] + panel + content[insert_at:]
         return self._reuse_avatars_in_final_html(
             content,
             payload.get("avatar_reuse_registry"),
