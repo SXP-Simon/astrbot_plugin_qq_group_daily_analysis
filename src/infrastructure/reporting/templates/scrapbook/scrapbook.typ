@@ -1,5 +1,5 @@
 // 手账模板独立保留贴纸、装订线、瀑布流与对话气泡；角色图使用 CDN 缓存。
-#import "common.typ":shadow
+#import "common.typ":shadow, extensions
 #let ink=rgb("5d4037")
 #let muted=rgb("8d6e63")
 #let bg=rgb("fdfbf7")
@@ -321,6 +321,11 @@
     #if d.portraits.len()>0 {v((30+25.6+30+20)*u);portraits(t,d)}
     #if d.quotes.len()>0 {v((30+25.6+30+20)*u);quotes(t,d)}
     #if d.review!=none {v((30+40)*u);quality(t,d)}
+    #extensions(t,d,label-color:ink,wrap:(title,body)=>paper(t,padx:30,pady:24,radius:0,stroke:1,color:rgb("dddddd"),holes:true,[
+      #block(inset:(left:20*t.u))[
+        #heading(t,"topics",title)#body
+      ]
+    ]))
     #v(50*u)#footer(t,d)
   ]
   context [#metadata((height:here().position().y/1pt))<report-size>]

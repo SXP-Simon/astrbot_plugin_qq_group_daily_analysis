@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from ...domain.value_objects.extension_module import ExtensionModuleResult
+
 
 class TextRun(TypedDict):
     """普通文本或带本地头像的用户引用。"""
@@ -74,6 +76,7 @@ class TypstReportData(TypedDict):
     review: TypstReview | None
     tokens: list[int]
     decorations: list[str]
+    extension_modules: NotRequired[list[ExtensionModuleResult]]
     miku_title_font: NotRequired[Literal["Miku AllSeto Title", "cjkFonts"] | None]
 
 

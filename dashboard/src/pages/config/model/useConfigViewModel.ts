@@ -1,3 +1,4 @@
+import { useAnalysisModulesViewModel } from "@/features/manage-analysis-modules/model/useAnalysisModulesViewModel";
 import { renderingRuntimeSchema } from "@/entities/config/model/renderingConfig";
 import { pluginConfigSaveSchema } from "@/entities/config/model/configContract";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
@@ -16,7 +17,10 @@ import { validateConfigWithZod, validateFieldIssues } from "@/entities/config/mo
 import { isFieldVisible } from "@/entities/config/model/visibility";
 export { isFieldVisible, resolveDependencyValue } from "@/entities/config/model/visibility";
 
+const moduleSearchTerms = "自定义分析模块 行动事项 结果字段 样例试跑";
+
 export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
+  const analysisModules = useAnalysisModulesViewModel();
   const [loading, setLoading] = useState(false);
   const [configLoaded, setConfigLoaded] = useState(false);
   const [revision, setRevision] = useState<string>();
@@ -299,7 +303,14 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
             (formData.daily_comic?.comic_style_mode ?? "fixed") !== "fixed"),
       );
 
-      let matchCount = 0;
+      const matchingModulePanel =
+        key === "analysis_features" &&
+        (!q ||
+          moduleSearchTerms.includes(q) ||
+          groupDesc.toLowerCase().includes(q) ||
+          key.toLowerCase().includes(q) ||
+          (group.hint ?? "").toLowerCase().includes(q));
+      let matchCount = matchingModulePanel ? 1 : 0;
       if (q) {
         if (
           key.toLowerCase().includes(q) ||
@@ -322,7 +333,7 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
         key,
         label: groupDesc,
         hint: group.hint || "",
-        totalFields: visibleItems.length,
+        totalFields: visibleItems.length + (key === "analysis_features" ? 1 : 0),
         matchCount: q ? matchCount : undefined,
       };
     });
@@ -380,7 +391,20 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
       : ["image"],
   };
 
+  const moduleGroupMeta = schema.analysis_features;
+  const moduleQuery = searchQuery.trim().toLowerCase();
+  const showAnalysisModules =
+    displayedCategory === "analysis_features" &&
+    configLoaded &&
+    (!moduleQuery ||
+      moduleSearchTerms.includes(moduleQuery) ||
+      "analysis_features".includes(moduleQuery) ||
+      (moduleGroupMeta?.description ?? "").toLowerCase().includes(moduleQuery) ||
+      (moduleGroupMeta?.hint ?? "").toLowerCase().includes(moduleQuery));
+
   return {
+    analysisModules,
+    showAnalysisModules,
     templateRequirements,
     templateCdnBaseUrl: renderingConfig.success ? renderingConfig.data.t2i_cdn_base_url : null,
     loading,

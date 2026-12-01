@@ -17,6 +17,7 @@ from ...domain.value_objects import (
     SummaryTopic,
     UserTitle,
 )
+from ...domain.value_objects.extension_module import parse_extension_results
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
@@ -150,7 +151,15 @@ class HistoryManager:
             trace = TraceContext.current()
             if platform_id:
                 key += f"_{uuid.uuid4().hex}"
+            extension_results = parse_extension_results(
+                analysis_result.get("extension_modules")
+            )
             snapshot = {
+                **(
+                    {"extension_modules": extension_results}
+                    if extension_results
+                    else {}
+                ),
                 "trace_id": trace.trace_id if trace else "",
                 "statistics": stats.to_dict()
                 if isinstance(stats, GroupStatistics)

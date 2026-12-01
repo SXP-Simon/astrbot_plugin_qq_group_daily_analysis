@@ -61,6 +61,7 @@ export function formatStageName(stage?: string): string {
     INCREMENTAL_AGGREGATION: "增量聚类聚合",
     STATS_ANALYSIS: "基础统计分析",
     LLM_ANALYSIS: "大模型分析",
+    EXTENSION_MODULE_ANALYSIS: "自定义模块分析",
     SAVE_SUMMARY: "历史记录持久化",
     REPORT_RENDERING: "报告长图渲染",
     RENDER_REPORT: "报告长图渲染与生成",

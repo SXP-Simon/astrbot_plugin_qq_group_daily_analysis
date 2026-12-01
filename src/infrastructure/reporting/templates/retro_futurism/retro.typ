@@ -1,3 +1,4 @@
+#import "common.typ": extensions
 // 独立保留复古工业版面、CRT 扫描线与原始图表配色。
 #let ink=rgb("1a1a1a")
 #let paper=rgb("f8f4e8")
@@ -314,6 +315,12 @@
   ])))
   block(width:1400*u,inset:(left:80*u,right:84*u,top:100*u,bottom:117*u))[
     #header(t,d)#statistics(t,d)#console(t,d)#activity(t,d)#quality(t,d)#topics(t,d)#portraits(t,d)#quotes(t,d)
+    #extensions(t,d,label-color:navy,gap:40,
+      wrap-group: cards => [#heading(t,"EXTRA LOG","CUSTOM_MODULE")#cards],
+      wrap: (title,body) => frame(t,padx:30,pady:26,top-width:6,top-color:rust,fill:paper,[
+        #copy(t,title,size:28,weight:700,font:"display")#v(22*t.u)#body
+      ]),
+    )
     #v(100*u)#rect(width:100%,height:8*u,fill:ink,stroke:none)#v(60*u)
     #grid(columns:(1fr,auto),align:horizon,gutter:20*u,
       copy(t,"CRT_EXPORT_CHANNEL // AstrBot 群日常分析插件",size:14.4,font:"mono"),

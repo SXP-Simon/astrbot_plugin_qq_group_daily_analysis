@@ -23,6 +23,7 @@ from ...shared.trace_context import TraceContext
 from ...utils.logger import logger
 from .analysis_recovery_service import AnalysisRecoveryService
 from .analysis_serializer import AnalysisResultSerializer
+from .extension_module_service import ExtensionModuleService
 from .incremental_analysis_service import IncrementalAnalysisService
 from .incremental_batch_builder import (
     compute_hourly_counts,
@@ -58,12 +59,17 @@ if TYPE_CHECKING:
         UserActivityRanking,
         UserTitle,
     )
+    from ...domain.value_objects.extension_module import (
+        ExtensionModuleDefinition,
+        ExtensionModuleResult,
+    )
     from ...domain.value_objects.unified_message import (
         UnifiedMessage,
     )
     from ...infrastructure.config.config_manager import ConfigManager
     from ...infrastructure.persistence.history_manager import HistoryManager
     from ...infrastructure.platform.bot_manager import BotManager
+    from .extension_module_service import ExtensionModuleRepository
 
 __all__ = ["AnalysisApplicationService", "DuplicateGroupTaskError"]
 
@@ -117,6 +123,7 @@ class AnalysisApplicationService:
     llm_semaphore: asyncio.Semaphore
     _incremental_service: IncrementalAnalysisService
     _recovery_service: AnalysisRecoveryService
+    _extension_service: ExtensionModuleService
 
     def __init__(
         self,
@@ -131,6 +138,7 @@ class AnalysisApplicationService:
         incremental_merge_service: IncrementalMergeService | None = None,
         checkpoint_store: ICheckpointStore | None = None,
         html_render: Callable[..., Awaitable[str | bytes | None]] | None = None,
+        extension_module_store: ExtensionModuleRepository | None = None,
     ) -> None:
         """初始化分析应用服务。
 
@@ -146,6 +154,7 @@ class AnalysisApplicationService:
             incremental_merge_service: 增量合并领域服务。
             checkpoint_store: 检查点持久化仓储。
             html_render: HTML 渲染函数。
+            extension_module_store: 自定义模块配置仓储。
         """
         self.config_manager = config_manager
         self.bot_manager = bot_manager
@@ -162,6 +171,9 @@ class AnalysisApplicationService:
         max_concurrent = max(1, int(self.config_manager.get_llm_max_concurrent()))
         self._task_guard = TaskGuard(max_concurrent)
         self.llm_semaphore = self._task_guard.llm_semaphore
+        self._extension_service = ExtensionModuleService(
+            self.llm_analyzer, self._task_guard, extension_module_store
+        )
 
         self._incremental_service = IncrementalAnalysisService(
             config_manager=self.config_manager,
@@ -186,6 +198,39 @@ class AnalysisApplicationService:
             checkpoint_store=self.checkpoint_store,
             html_render=self.html_render,
         )
+
+    def list_extension_modules(self) -> list[ExtensionModuleDefinition]:
+        """读取已保存的自定义模块。
+
+        Returns:
+            按配置顺序排列的已验证模块。
+        """
+        return self._extension_service.list()
+
+    def save_extension_modules(self, raw: object) -> list[ExtensionModuleDefinition]:
+        """整体校验并保存自定义模块。
+
+        Args:
+            raw: 未校验的管理员声明列表。
+
+        Returns:
+            已经持久化的模块。
+        """
+        return self._extension_service.save(raw)
+
+    async def preview_extension_module(
+        self, raw: object, sample_text: str
+    ) -> ExtensionModuleResult:
+        """使用粘贴文本试跑声明，不保存或发送任何内容。
+
+        Args:
+            raw: 未校验的模块声明。
+            sample_text: 仅用于本次模型请求的样本文本。
+
+        Returns:
+            结构化模块产物。
+        """
+        return await self._extension_service.preview(raw, sample_text)
 
     @property
     def _active_tasks(self):
@@ -478,6 +523,16 @@ class AnalysisApplicationService:
                 "user_analysis": user_activity,
                 "chat_quality_review": llm_result.chat_quality_review,
             }
+
+            if analysis_sections is None:
+                extension_results = await self._extension_service.run_daily(
+                    pipeline,
+                    unified_messages,
+                    unified_msg_origin,
+                    llm_result.token_usage,
+                )
+                if extension_results:
+                    analysis_result["extension_modules"] = extension_results
 
             await self._persist_daily_analysis_summary(
                 pipeline=pipeline,

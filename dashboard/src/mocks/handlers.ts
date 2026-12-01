@@ -1,3 +1,4 @@
+import { analysisModuleMockHandlers } from "./data/analysisModules";
 import { managedRecordMockHandlers } from "./data/managedRecords";
 import { managedMockFiles, putManagedMockFile, managedFileMockHandlers } from "./data/managedFiles";
 import { mockTemplateResources, mockTypstFonts } from "./data/templateResources";
@@ -49,6 +50,7 @@ const mockUploads = new Map<
 const cancelledUploads = new Set<string>();
 
 export const mockHandlers = {
+  ...analysisModuleMockHandlers,
   "POST plugin-data/files/upload/start": (body?: Record<string, unknown>) => {
     const id = String(body?.download_id || ""),
       name = String(body?.name || ""),

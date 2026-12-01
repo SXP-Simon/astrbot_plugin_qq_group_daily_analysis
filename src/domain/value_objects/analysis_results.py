@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from ..repositories.platform_adapter_repository import PlatformAdapterProtocol
+    from .extension_module import ExtensionModuleResult
 
 
 class SummaryTopicPayload(TypedDict, total=False):
@@ -824,6 +825,7 @@ class ComicTopic:
 
 class _AnalysisResultOptional(TypedDict, total=False):
     timestamp: str
+    extension_modules: list[ExtensionModuleResult]
 
 
 class AnalysisResultPayload(_AnalysisResultOptional):

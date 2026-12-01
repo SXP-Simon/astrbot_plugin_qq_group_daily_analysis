@@ -446,6 +446,8 @@ class AnalysisRecoveryService:
                 "user_analysis": dict(user_activity),
                 "chat_quality_review": chat_quality_review,
             }
+            if extension_results := cached_result.get("extension_modules"):
+                partial_result["extension_modules"] = extension_results
             analysis_result = await self._complete_missing_sections(
                 pipeline, partial_result, unified_messages, top_users, platform_id
             )
@@ -706,10 +708,13 @@ class AnalysisRecoveryService:
         statistics.golden_quotes = golden_quotes
         statistics.token_usage = total_token_usage
 
-        return {
+        completed_result: AnalysisResultPayload = {
             "statistics": statistics,
             "topics": topics,
             "user_titles": user_titles,
             "user_analysis": dict(user_activity),
             "chat_quality_review": chat_quality_review,
         }
+        if extension_results := analysis_result.get("extension_modules"):
+            completed_result["extension_modules"] = extension_results
+        return completed_result

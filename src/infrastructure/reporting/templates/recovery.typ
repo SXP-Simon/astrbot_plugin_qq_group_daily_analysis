@@ -67,6 +67,19 @@
     words(r.summary)
     parbreak()
   }
+  #for module in d.at("extension_modules", default: ()) {
+    text(size:20*u,weight:"bold",module.title)
+    parbreak()
+    for field in module.fields {
+      text(weight:"bold",field.label)
+      parbreak()
+      let values = if type(field.value) == array { field.value } else { (field.value,) }
+      for value in values {
+        for line in value.split("\n") { text(line); linebreak() }
+      }
+      parbreak()
+    }
+  }
   #text(size:12*u,fill:rgb("666666"))[
     Token：#d.tokens.at(0)（输入：#d.tokens.at(1)，输出：#d.tokens.at(2)）
     #parbreak()

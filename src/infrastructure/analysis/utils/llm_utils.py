@@ -577,6 +577,11 @@ async def call_provider_with_retry(
         or "unknown"
     )
     observation_area = observation_label or provider_id_key or "未标注"
+    trace_span_stage = (
+        AnalysisStage.EXTENSION_MODULE_ANALYSIS.value
+        if observation_stage == "extension_daily"
+        else AnalysisStage.LLM_ANALYSIS.value
+    )
 
     # 1. 确定我们要尝试的 Provider 队列
     attempt_queue: list[tuple[str, bool]] = []
@@ -884,7 +889,7 @@ async def call_provider_with_retry(
                 if is_object_list(attempts_list):
                     attempts_list.append(attempt_item)
                 for s in reversed(trace.spans):
-                    if s.get("stage_name") == AnalysisStage.LLM_ANALYSIS.value:
+                    if s.get("stage_name") == trace_span_stage:
                         payload = s.setdefault("payload", {})
                         span_attempts = payload.setdefault("llm_attempts", [])
                         if is_object_list(span_attempts):
@@ -915,7 +920,7 @@ async def call_provider_with_retry(
                 if is_object_list(attempts_list):
                     attempts_list.append(attempt_item)
                 for s in reversed(trace.spans):
-                    if s.get("stage_name") == AnalysisStage.LLM_ANALYSIS.value:
+                    if s.get("stage_name") == trace_span_stage:
                         payload = s.setdefault("payload", {})
                         span_attempts = payload.setdefault("llm_attempts", [])
                         if is_object_list(span_attempts):

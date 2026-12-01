@@ -8,6 +8,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+from ..value_objects.extension_module import ExtensionModuleRunError
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -24,6 +26,10 @@ if TYPE_CHECKING:
         UserActivityRanking,
         UserActivityStats,
     )
+    from ..value_objects.extension_module import (
+        ExtensionModuleDefinition,
+        ExtensionModuleResult,
+    )
     from ..value_objects.unified_message import UnifiedMessage
 
 
@@ -31,6 +37,27 @@ class IAnalysisProvider(ABC):
     """
     LLM 分析提供商接口
     """
+
+    async def analyze_extension_module(
+        self,
+        module: ExtensionModuleDefinition,
+        sample_text: str,
+        umo: str | None = None,
+    ) -> tuple[ExtensionModuleResult, TokenUsage]:
+        """运行声明式自定义模块；不支持时报告明确失败。
+
+        Args:
+            module: 模块声明。
+            sample_text: 已限制长度的纯文本。
+            umo: 供模型选择使用的会话标识。
+
+        Returns:
+            已验证的产物和消耗量。
+
+        Raises:
+            ExtensionModuleRunError: 该提供者不支持自定义模块。
+        """
+        raise ExtensionModuleRunError("当前分析提供者不支持自定义模块。")
 
     @abstractmethod
     async def analyze_topics(

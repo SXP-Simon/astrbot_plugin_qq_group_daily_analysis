@@ -113,7 +113,7 @@
             </div>
         </div>
 
-        <footer>
+        {{ analysis_modules_html | default('') }}<footer>
             <div>SYSTEM_REPORT // {{current_datetime}}</div>
             <div>
                 TOKENS: <span class="footer-token">{{total_tokens}}</span>

@@ -1,4 +1,4 @@
-#import "common.typ": shadow
+#import "common.typ": shadow, extensions
 #let orange = rgb("ff9900")
 #let blue = rgb("3399ff")
 #let secondary = rgb("cccccc")
@@ -202,6 +202,12 @@
     #grid(columns: (1.38fr, 1fr), gutter: 40*t.u,
       [#hero(t, d)#quality(t, d)#topics(t, d)],
       [#chart(t, d)#members(t, d)#quotes(t, d)])
+    #extensions(t,d,label-color:orange,gap:32,
+      wrap-group: cards => [#section(t,"cat ./extensions")#cards],
+      wrap: (title,body) => block(width:100%,fill:white.transparentize(97%),inset:25*t.u,stroke:(left:3*t.u+orange))[
+        #copy(t,title,size:24,weight:700,fill:orange)#v(20*t.u)#body
+      ],
+    )
     #v(80*t.u)
     #block(width: 100%, inset: (top: 41*t.u), stroke: (top: 1*t.u+border))[
       #grid(columns: (253.5*t.u, 190*t.u, 1fr), gutter: 18*t.u,

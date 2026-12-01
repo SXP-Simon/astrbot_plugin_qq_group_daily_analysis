@@ -2350,7 +2350,7 @@
         </section>
 
         <!-- 10. 页脚 (古典藏书印章 & GitHub 艺术链接) -->
-        <footer class="maria-footer">
+        {{ analysis_modules_html | default('') }}<footer class="maria-footer">
             <div class="maria-footer-brand">
                 <strong>私立莉莉安女学园 · 山百合会公报</strong>
                 <span>Maria-sama ga Miteru Theme · <a href="https://github.com/sxp-simon" target="_blank" rel="noopener noreferrer" style="color: var(--maria-text-gold); text-decoration: underline; text-underline-offset: 2px;">Templated by @HelianNuits</a></span>

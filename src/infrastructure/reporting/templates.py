@@ -8,13 +8,16 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, TypedDict
 
 from jinja2 import ChoiceLoader, FileSystemLoader, select_autoescape
 from jinja2.sandbox import SandboxedEnvironment
+from markupsafe import Markup
 
+from ...domain.value_objects.extension_module import parse_extension_results
 from ...shared.type_guards import is_string_mapping
 from ...utils.logger import logger
 from .template_installer import (
@@ -26,6 +29,16 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ..config.config_manager import ConfigManager
+
+
+_FOOTER_PATTERN = re.compile(
+    r"""^[ \t]*<(?:footer\b|div\s+class=["']footer["'])""", re.IGNORECASE | re.MULTILINE
+)
+_MODULE_SECTION_PATTERN = re.compile(
+    r"<section\b[^>]*\sdata-analysis-modules(?:\s|=|>)", re.IGNORECASE
+)
+_MAIN_TEMPLATES = frozenset(("html_template.html", "image_template.html"))
+_MODULE_COMPONENT = "analysis_modules_component.html"
 
 
 class ReportTemplateInfo(TypedDict):
@@ -135,6 +148,8 @@ class HTMLTemplates:
         ):
             loaders.append(FileSystemLoader(default_dir))
 
+        # 报告主题可提供同名栏目组件；未提供时共用内置组件。
+        loaders.append(FileSystemLoader(os.path.join(self.base_dir, "_shared")))
         env = SandboxedEnvironment(
             loader=ChoiceLoader(loaders),
             autoescape=select_autoescape(["html", "xml"]),
@@ -310,22 +325,73 @@ class HTMLTemplates:
             return ""
 
     def render_template(
-        self, template_name: str, template_theme: str | None = None, **kwargs: object
+        self,
+        template_name: str,
+        template_theme: str | None = None,
+        **kwargs: object,
     ) -> str:
         """渲染指定的模板文件
 
         Args:
             template_name: 模板文件名
             template_theme: 可选指定的主题模板名称
-            **kwargs: 传递给模板的变量
+            **kwargs: 传递给模板的变量，可含与报告一起保存的自定义分析结果。
 
         Returns:
             渲染后的HTML字符串
         """
         try:
-            env = self._get_env(template_theme=template_theme)
+            theme = template_theme or self.config_manager.get_report_template()
+            env = self._get_env(template_theme=theme)
             template = env.get_template(template_name)
-            return template.render(**kwargs)
+            if template_name not in _MAIN_TEMPLATES:
+                return template.render(**kwargs)
+            extension_modules = parse_extension_results(
+                kwargs.pop("extension_modules", None)
+            )
+            if not extension_modules:
+                return template.render(**kwargs)
+            # 组件中的用户和模型文字由 Jinja 转义，只有渲染好的组件 HTML 可进主模板。
+            panel_context = {
+                "extension_modules": extension_modules,
+                "analysis_modules_theme": theme,
+                "report_language": kwargs.get("report_language"),
+            }
+            try:
+                panel = env.get_template(_MODULE_COMPONENT).render(**panel_context)
+            except Exception as error:
+                logger.warning(
+                    f"扩展栏目模板失效，尝试内置组件：{type(error).__name__}"
+                )
+                # 彻底绕过主题 loader，防止同名损坏组件或样式再被加载。
+                shared_env = env.overlay(
+                    loader=FileSystemLoader(os.path.join(self.base_dir, "_shared"))
+                )
+                try:
+                    panel = shared_env.get_template(_MODULE_COMPONENT).render(
+                        **panel_context
+                    )
+                except Exception as fallback_error:
+                    logger.warning(
+                        f"内置扩展栏目失效，保留日报正文：{type(fallback_error).__name__}"
+                    )
+                    panel = ""
+            kwargs["extension_modules"] = extension_modules
+            kwargs["analysis_modules_html"] = Markup(panel)
+            content = template.render(**kwargs)
+            if (
+                not content
+                or not panel.strip()
+                or panel in content
+                or _MODULE_SECTION_PATTERN.search(content)
+            ):
+                return content
+            # 未声明放置点的旧主题保留展示；新主题应在报告正文显式放置组件。
+            footer = _FOOTER_PATTERN.search(content)
+            insert_at = footer.start() if footer else content.lower().rfind("</body>")
+            if insert_at == -1:
+                insert_at = len(content)
+            return content[:insert_at] + panel + content[insert_at:]
         except Exception as e:
             logger.error(
                 f"渲染模板 {template_name} (theme: {template_theme}) 失败: {e}"
