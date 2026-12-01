@@ -22,6 +22,7 @@ from .routes import (
     TemplateRoutes,
     TraceRoutes,
 )
+from .routes.analysis_module_routes import AnalysisModuleRoutes
 from .routes.comic_routes import ComicRoutes
 from .routes.config_routes import config_key_to_folder, sanitize_path_segment
 from .routes.managed_file_routes import ManagedFileRoutes
@@ -103,6 +104,7 @@ class PluginPageWebUIBridge:
             report_dispatcher=self.report_dispatcher,
             report_output_dir=self.report_output_dir,
         )
+        self.analysis_module_routes = AnalysisModuleRoutes(self.analysis_service)
         self.downloads = DownloadControl()
         self.template_resource_routes = TemplateResourceRoutes(self.downloads)
         self.template_routes = TemplateRoutes(
@@ -327,6 +329,24 @@ class PluginPageWebUIBridge:
                 "Clear in-memory plugin log buffer",
             ),
             # 5. 插件配置中心
+            (
+                f"/{PLUGIN_NAME}/config/analysis-modules",
+                self.analysis_module_routes.api_list,
+                ["GET"],
+                "读取自定义分析模块",
+            ),
+            (
+                f"/{PLUGIN_NAME}/config/analysis-modules",
+                self.analysis_module_routes.api_save,
+                ["POST"],
+                "保存自定义分析模块",
+            ),
+            (
+                f"/{PLUGIN_NAME}/config/analysis-modules/preview",
+                self.analysis_module_routes.api_preview,
+                ["POST"],
+                "使用样例试跑自定义分析模块",
+            ),
             (
                 f"/{PLUGIN_NAME}/config/host-llm",
                 self.config_routes.api_get_host_llm_config,

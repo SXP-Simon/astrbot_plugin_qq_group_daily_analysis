@@ -10,12 +10,17 @@ from runpy import run_path
 from typing import cast
 
 if __package__:
+    from .analysis_module_spec import MODULE_PATHS as _module_paths
+    from .analysis_module_spec import MODULE_SCHEMAS as _module_schemas
     from .managed_data_spec import FILE_PATHS as _file_paths
     from .managed_data_spec import FILE_SCHEMAS as _file_schemas
     from .managed_data_spec import RECORD_PATHS as _record_paths
     from .managed_data_spec import RECORD_SCHEMAS as _record_schemas
 else:
     # 独立导出脚本不初始化插件包，避免依赖已启动的 AstrBot 宿主。
+    _module_specs = run_path(str(Path(__file__).with_name("analysis_module_spec.py")))
+    _module_paths = cast("dict[str, object]", _module_specs["MODULE_PATHS"])
+    _module_schemas = cast("dict[str, object]", _module_specs["MODULE_SCHEMAS"])
     _managed_specs = run_path(str(Path(__file__).with_name("managed_data_spec.py")))
     _file_paths = cast("dict[str, object]", _managed_specs["FILE_PATHS"])
     _file_schemas = cast("dict[str, object]", _managed_specs["FILE_SCHEMAS"])
@@ -37,6 +42,7 @@ def generate_openapi_spec() -> dict[str, object]:
             "description": "REST API and data contract specification for AstrBot QQ Group Daily Analysis Dashboard",
         },
         "paths": {
+            **_module_paths,
             **_file_paths,
             **_record_paths,
             "/config/host-llm": {
@@ -1432,6 +1438,7 @@ def generate_openapi_spec() -> dict[str, object]:
         },
         "components": {
             "schemas": {
+                **_module_schemas,
                 **_file_schemas,
                 **_record_schemas,
                 "CircuitBreakerSnapshot": {

@@ -12,6 +12,7 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import type { useConfigViewModel } from "@/pages/config/model/useConfigViewModel";
+import { AnalysisModulesPanel } from "@/features/manage-analysis-modules/ui/AnalysisModulesPanel";
 import { ComicRotationDialog } from "@/features/manage-comic-rotation/ui/ComicRotationDialog";
 import { FieldRenderer } from "@/widgets/config-form/ui/FieldRenderer";
 import { HostLlmConfigPanel } from "@/widgets/host-llm-config/ui/HostLlmConfigPanel";
@@ -52,6 +53,17 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                 ? "有未保存的修改"
                 : "没有未保存的修改"}
         </p>
+        {vm.analysisModules.dirty && !vm.showAnalysisModules && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              vm.setSearchQuery("");
+              vm.setActiveCategory("analysis_features");
+            }}
+          >
+            自定义模块有未保存的修改
+          </Button>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -216,12 +228,13 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
               dirty={Boolean(vm.modifiedFields.llm?.size)}
             />
           )}
+          {vm.showAnalysisModules && <AnalysisModulesPanel viewModel={vm.analysisModules} />}
           {vm.currentGroupFields.length === 0 ? (
             vm.loading ? (
               <LoadingState skeleton className="py-6">
                 正在读取配置…
               </LoadingState>
-            ) : (
+            ) : vm.showAnalysisModules ? null : (
               <p className="py-12 text-center text-muted-foreground">
                 {vm.searchQuery ? "未找到匹配该关键词的配置项" : "该分组下暂无可配置字段"}
               </p>
