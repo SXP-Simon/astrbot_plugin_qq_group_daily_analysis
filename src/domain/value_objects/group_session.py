@@ -4,7 +4,14 @@ from dataclasses import dataclass
 
 
 def lark_chat_id(session_id: str) -> str | None:
-    """从飞书群会话或 AstrBot 的「成员%群」独立会话中取出完整群 ID。"""
+    """从普通或独立会话中取出飞书群 ID。
+
+    Args:
+        session_id: 群 ID 或 AstrBot 的「成员%群」会话标识。
+
+    Returns:
+        完整的飞书群 ID，其他会话返回 None。
+    """
     chat_id = session_id.rsplit("%", 1)[-1]
     return chat_id if chat_id.startswith("oc_") and len(chat_id) > 3 else None
 
