@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from astrbot.api.star import StarTools
 
+from ...domain.value_objects.group_session import lark_chat_id
 from ...shared.constants import (
     DEFAULT_ATRI_ASSETS_CDN_URL,
     GITHUB_REPO_BRANCH,
@@ -295,14 +296,6 @@ class ConfigManager:
         else:
             target_prefix, target_id = "", target
 
-        # 生成目标 ID 的所有“穿透”候选 (处理隔离模式和话题)
-        candidates = {target_id}
-        if "#" in target_id:
-            candidates.add(target_id.split("#", 1)[0])
-        if "_" in target_id:
-            for part in target_id.split("_"):
-                candidates.add(part)
-
         # 检查名单项 (item) 的格式
         if ":" in item:
             i_prefix, i_id = item.rsplit(":", 1)
@@ -312,16 +305,15 @@ class ConfigManager:
         else:
             i_id = item
 
-        # [修复] 名单项 ID 也可能包含复合形式 (如 UserId_GroupId)，需要拆解匹配
-        item_variants = {i_id}
-        if "#" in i_id:
-            item_variants.add(i_id.split("#", 1)[0])
-        if "_" in i_id:
-            for part in i_id.split("_"):
-                item_variants.add(part)
+        # 飞书各群共享 oc_ 前缀，按下划线拆分会把不同群误判成同一个群。
+        target_chat, item_chat = lark_chat_id(target_id), lark_chat_id(i_id)
+        if target_chat or item_chat:
+            return target_chat == item_chat
 
-        # 只要两边的 ID “核心部分”存在交集，即视为匹配成功
-        return not item_variants.isdisjoint(candidates)
+        def variants(session_id: str) -> set[str]:
+            return {session_id, session_id.partition("#")[0], *session_id.split("_")}
+
+        return not variants(target_id).isdisjoint(variants(i_id))
 
     def get_max_messages(self) -> int:
         """获取最大消息数量"""
