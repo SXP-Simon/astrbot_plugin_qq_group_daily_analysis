@@ -11,6 +11,7 @@ import datetime as dt
 import re
 from typing import TYPE_CHECKING
 
+from ...domain.value_objects.group_session import lark_chat_id
 from ...shared.constants import AnalysisStage
 from ...shared.type_guards import (
     is_object_list,
@@ -82,6 +83,8 @@ class ReportQueryService:
         candidate_num = clean_input
         if ":" in candidate_num:
             candidate_num = candidate_num.rsplit(":", 1)[-1]
+        if chat_id := lark_chat_id(candidate_num):
+            return chat_id, self._get_cached_group_name(chat_id), []
         if "#" in candidate_num:
             candidate_num = candidate_num.split("#", 1)[0]
         if "_" in candidate_num:
