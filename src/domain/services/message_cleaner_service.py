@@ -48,14 +48,23 @@ class MessageCleanerService:
             if msg.sender_id in bot_ids:
                 continue
 
-            # 2. 预检指令消息（首个内容块通常是文本）
-            is_command = False
-            first_text = msg.text_content
-            if filter_commands and first_text and _COMMAND_PATTERN.match(first_text):
-                is_command = True
-
-            if is_command:
-                continue
+            # 结构化提及可位于命令前面；遇到正文或附件就停止跳过。
+            if filter_commands:
+                first = next(
+                    (
+                        part
+                        for part in msg.contents
+                        if part.type != MessageContentType.AT
+                        and (part.type != MessageContentType.TEXT or part.text.strip())
+                    ),
+                    None,
+                )
+                if _COMMAND_PATTERN.match(msg.text_content) or (
+                    first
+                    and first.type == MessageContentType.TEXT
+                    and first.text.lstrip().startswith("/")
+                ):
+                    continue
 
             # 3. 清理消息内容中的技术性噪音
             cleaned_contents: list[MessageContent] = []
@@ -71,14 +80,13 @@ class MessageCleanerService:
                     # 移除 @mentions 文本 (e.g. <@123456>)
                     text = re.sub(r"<@\d+>", "", text)
 
-                    # 清理多余空格
-                    text = text.strip()
-
+                    # 富文本的分段可能只是样式或换行，只在拼完整条消息后裁剪。
                     if text:
                         cleaned_contents.append(
                             MessageContent(type=MessageContentType.TEXT, text=text)
                         )
-                        has_meaningful_content = True
+                        if text.strip():
+                            has_meaningful_content = True
                 else:
                     # 其他类型（图片、回复等）暂时保留，但由后续分析器决定是否使用
                     cleaned_contents.append(content)
@@ -92,7 +100,7 @@ class MessageCleanerService:
                     [
                         c.text or ""
                         for c in cleaned_contents
-                        if c.type == MessageContentType.TEXT
+                        if c.type in (MessageContentType.TEXT, MessageContentType.AT)
                     ]
                 ).strip()
 
