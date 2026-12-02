@@ -1,5 +1,16 @@
 # 更新日志 (CHANGELOG)
 
+## [v6.0.6] - 修复 AstrBot 4.30 兼容性问题
+
+### QQ 官方消息
+
+* Markdown 格式的群聊报告发送失败时，显式关闭宿主的 Markdown 封装并回退为纯文本。QQ 官方和 QQ 官方 Webhook 均使用这条回退路径。 [#308](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/308)
+
+### WebUI
+
+* 优先使用 AstrBot 插件页面的正式 Bridge 入口 `AstrBotPluginView`，并兼容旧别名 `AstrBotPluginPage`。 [#307](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/307)
+* 宿主事件流关闭或连接失败时自动重连，并在重新收到活跃任务快照后更新总览。离开页面时停止重试并撤销订阅。 [#309](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/309)
+
 ## [v6.0.5] - 支持随机报告模板，修复群漫画角色参考图优先级
 
 ### 报告模板
