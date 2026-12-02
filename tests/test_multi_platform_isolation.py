@@ -267,7 +267,9 @@ async def test_multiple_supported_platforms_scanning_and_routing():
 
     bot1_client = MagicMock()
     bot1_client.call_action = AsyncMock()
-    bot2_client = MagicMock()
+    from lark_oapi import Client
+
+    bot2_client = MagicMock(spec=Client)
 
     bot1_platform = FakePlatform("onebot_account_1", "aiocqhttp", bot1_client)
     bot2_platform = FakePlatform("lark_main", "lark", bot2_client)

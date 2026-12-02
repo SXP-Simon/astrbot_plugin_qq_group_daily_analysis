@@ -4,10 +4,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from lark_oapi import Client
 from lark_oapi.api.im.v1 import Message
 
 from src.application.handlers.comic_command_handler import ComicCommandHandler
 from src.application.services.report_query_service import ReportQueryService
+from src.domain.services.message_cleaner_service import MessageCleanerService
+from src.infrastructure.analysis.utils.analysis_messages import (
+    extract_analysis_messages,
+)
 from src.infrastructure.config.config_manager import ConfigManager
 from src.infrastructure.platform.adapters.lark_adapter import LarkAdapter
 from src.infrastructure.platform.bot_manager import BotManager
@@ -15,6 +20,7 @@ from src.shared.trace_context import TraceContext
 
 
 def response(**data):
+    """构造带业务数据的飞书成功回执。"""
     return SimpleNamespace(success=lambda: True, data=SimpleNamespace(**data))
 
 
@@ -34,7 +40,8 @@ def test_lark_allowlist_and_report_lookup_keep_the_full_chat_id():
 
 @pytest.mark.asyncio
 async def test_bot_discovery_uses_feishu_http_client():
-    http = SimpleNamespace(im=SimpleNamespace())
+    """自动发现时选择 HTTP 客户端，避免用长连接实例读取历史。"""
+    http = Mock(spec=Client)
     websocket = object()
     host = SimpleNamespace(
         meta=lambda: SimpleNamespace(name="lark", id="feishu-bot"),
@@ -55,6 +62,7 @@ async def test_bot_discovery_uses_feishu_http_client():
 
 @pytest.mark.asyncio
 async def test_reads_paginated_history_in_time_order():
+    """验证分页游标、页容量、成员昵称及最终时间顺序。"""
     now = int(time())
     newer = Message(
         {
@@ -114,6 +122,7 @@ async def test_reads_paginated_history_in_time_order():
 
 @pytest.mark.asyncio
 async def test_reports_feishu_history_denial():
+    """验证群历史无权限时返回带飞书错误码的异常。"""
     history = AsyncMock(
         return_value=SimpleNamespace(
             success=lambda: False,
@@ -185,9 +194,25 @@ async def test_history_cursor_preserves_same_millisecond_messages_and_group_boun
 
 @pytest.mark.asyncio
 async def test_sends_report_to_group_and_checks_receipt(tmp_path, monkeypatch):
+    """验证文本、文件、图片和带说明图片的真实 SDK 请求及失败回执。"""
     send = AsyncMock(return_value=response(message_id="om_report"))
-    upload = AsyncMock(return_value=response(file_key="file_report"))
-    upload_image = AsyncMock(return_value=response(image_key="img_report"))
+
+    async def upload(request):
+        """在 SDK 读取文件流时校验类型、文件名和原始内容。"""
+        body = request.request_body
+        assert (body.file_type, body.file_name, body.file.read()) == (
+            "stream",
+            "report.pdf",
+            b"%PDF",
+        )
+        return response(file_key="file_report")
+
+    async def upload_image(request):
+        """校验上传的是可作为群消息投递的图片。"""
+        body = request.request_body
+        assert (body.image_type, body.image.read()) == ("message", b"PNG")
+        return response(image_key="img_report")
+
     adapter = LarkAdapter(
         SimpleNamespace(
             im=SimpleNamespace(
@@ -216,11 +241,23 @@ async def test_sends_report_to_group_and_checks_receipt(tmp_path, monkeypatch):
     requests = [call.args[0] for call in send.await_args_list]
     assert [r.receive_id_type for r in requests] == ["chat_id"] * 3
     assert [r.request_body.receive_id for r in requests] == ["oc_group"] * 3
+    assert [r.request_body.msg_type for r in requests] == ["text", "file", "image"]
+    assert json.loads(requests[0].request_body.content) == {"text": "报告"}
     assert json.loads(requests[1].request_body.content) == {"file_key": "file_report"}
     assert json.loads(requests[2].request_body.content) == {"image_key": "img_report"}
 
+    send.reset_mock()
+    assert await adapter.send_image("oc_group", str(image), caption="本期群报")
+    send.assert_awaited_once()
+    post = send.await_args.args[0].request_body
+    assert post.msg_type == "post"
+    assert json.loads(post.content)["zh_cn"]["content"] == [
+        [{"tag": "img", "image_key": "img_report"}],
+        [{"tag": "text", "text": "本期群报"}],
+    ]
     send.return_value = SimpleNamespace(success=lambda: False, code=1, msg="denied")
     assert not await adapter.send_text("oc_group", "报告")
+    assert not await adapter.send_image("oc_group", str(image), caption="本期群报")
 
 
 @pytest.mark.asyncio
@@ -257,11 +294,14 @@ async def test_group_comic_reads_and_sends_via_the_originating_lark_bot(
     image_bytes = b"\x89PNG\r\n\x1a\ncomic"
 
     async def upload(request):
+        """在后台漫画上传时验证群消息图片的用途与字节。"""
+        assert request.request_body.image_type == "message"
         assert request.request_body.image.read() == image_bytes
         return response(image_key="img_comic")
 
     send = AsyncMock(return_value=response(message_id="om_comic"))
-    client = SimpleNamespace(
+    client = Mock(
+        spec=Client,
         im=SimpleNamespace(
             v1=SimpleNamespace(
                 message=SimpleNamespace(alist=history, acreate=send),
@@ -277,11 +317,18 @@ async def test_group_comic_reads_and_sends_via_the_originating_lark_bot(
                 ),
                 image=SimpleNamespace(acreate=upload),
             )
-        )
+        ),
     )
     manager = BotManager(Mock())
+    manager.set_context(
+        SimpleNamespace(
+            get_platform_inst=lambda instance_id: (
+                SimpleNamespace(lark_api=client) if instance_id == platform else None
+            ),
+        )
+    )
     event = SimpleNamespace(
-        bot=client,
+        bot=object(),
         platform_meta=SimpleNamespace(name="lark", id=platform),
         get_group_id=lambda: group,
         get_platform_id=lambda: platform,
@@ -292,6 +339,7 @@ async def test_group_comic_reads_and_sends_via_the_originating_lark_bot(
     )
 
     async def topics(group_id, platform_id, days):
+        """从命令对应的机器人读取群历史，作为漫画分镜输入。"""
         messages = await manager.get_adapter(platform_id).fetch_messages(
             group_id, days=days
         )
@@ -322,3 +370,106 @@ async def test_group_comic_reads_and_sends_via_the_originating_lark_bot(
     assert request.request_body.receive_id == group
     assert request.request_body.msg_type == "image"
     assert json.loads(request.request_body.content) == {"image_key": "img_comic"}
+
+
+def test_event_accepts_direct_sdk_client_and_rejects_websocket():
+    """首次群事件可直接提供 HTTP 客户端，错误对象不能替换可用的适配器。"""
+    manager = BotManager(Mock())
+    client = Mock(spec=Client)
+    event = SimpleNamespace(
+        bot=client,
+        platform_meta=SimpleNamespace(name="lark", id="feishu-bot"),
+        get_self_id=lambda: "ou_bot",
+    )
+    assert manager.update_from_event(event)
+    event.bot = object()
+    assert not manager.update_from_event(event)
+    assert manager.get_adapter("feishu-bot").bot is client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second_page", ["denied", "stalled"])
+async def test_group_scan_does_not_report_partial_pages(second_page):
+    """第二页被拒或游标停滞时，定时扫描必须能区分失败与完整群列表。"""
+    page = response(
+        items=[SimpleNamespace(chat_id="oc_one")], has_more=True, page_token="next"
+    )
+    denied = SimpleNamespace(success=lambda: False, code=403, msg="denied")
+    listing = AsyncMock(side_effect=[page, denied if second_page == "denied" else page])
+    adapter = LarkAdapter(
+        SimpleNamespace(
+            im=SimpleNamespace(v1=SimpleNamespace(chat=SimpleNamespace(alist=listing)))
+        )
+    )
+    with pytest.raises(RuntimeError, match="群列表"):
+        await adapter.get_group_list()
+    assert listing.await_args.args[0].page_token == "next"
+
+
+@pytest.mark.asyncio
+async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries():
+    """用历史消息经过实际清洗和提示词入口，验证命令过滤与富文本分隔。"""
+    rows = [
+        ("cmd", "text", {"text": "@_user_1 /群分析"}),
+        (
+            "postcmd",
+            "post",
+            {
+                "content": [
+                    [
+                        {"tag": "at", "user_id": "@_user_1"},
+                        {"tag": "text", "text": " /群漫画"},
+                    ]
+                ]
+            },
+        ),
+        ("chat", "text", {"text": "@_user_1 看 /群分析 的说明"}),
+        (
+            "post",
+            "post",
+            {
+                "title": "Meeting notes",
+                "content": [
+                    [{"tag": "text", "text": "hello "}, {"tag": "a", "text": "world"}],
+                    [{"tag": "text", "text": "next line"}],
+                ],
+            },
+        ),
+    ]
+    now = int(time()) * 1000
+    items = [
+        Message(
+            {
+                "message_id": mid,
+                "create_time": str(now),
+                "msg_type": kind,
+                "sender": {"id": "ou_alice"},
+                "body": {"content": json.dumps(body)},
+                "mentions": [
+                    {"key": "@_user_1", "id": "ou_bot", "name": "测试 机器人"}
+                ],
+            }
+        )
+        for mid, kind, body in reversed(rows)
+    ]
+    history = AsyncMock(return_value=response(items=items, has_more=False))
+    im = SimpleNamespace(
+        message=SimpleNamespace(alist=history),
+        chat_members=SimpleNamespace(
+            aget=AsyncMock(return_value=response(items=[], has_more=False))
+        ),
+    )
+    messages = await LarkAdapter(
+        SimpleNamespace(im=SimpleNamespace(v1=im))
+    ).fetch_messages("oc_group")
+    cleaner = MessageCleanerService()
+    assert len(cleaner.clean_messages(messages, filter_commands=False)) == len(rows)
+    cleaned = cleaner.clean_messages(messages)
+    assert [(m.message_id, m.text_content) for m in cleaned] == [
+        ("chat", "@测试 机器人 看 /群分析 的说明"),
+        ("post", "Meeting notes\nhello world\nnext line"),
+    ]
+    assert [
+        m["content"]
+        for m in extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
+    ] == ["@测试 机器人 看 /群分析 的说明", "Meeting notes hello world next line"]

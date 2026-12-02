@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, TypedDict, runtime_checkable
 
 from astrbot.api.message_components import Image
 from lark_oapi import Client
@@ -44,8 +44,52 @@ if TYPE_CHECKING:
     from ....domain.value_objects.platform_capabilities import PlatformCapabilities
 
 
+@runtime_checkable
+class _LarkPlatform(Protocol):
+    """AstrBot 飞书平台提供的 HTTP 客户端。"""
+
+    @property
+    def lark_api(self) -> Client | None: ...
+
+
+def lark_client(platform: object, event_client: object = None) -> Client | None:
+    """取得可以调用飞书开放平台的 SDK 客户端。
+
+    Args:
+        platform: 当前机器人的 AstrBot 平台实例。
+        event_client: 飞书事件上直接提供的客户端。
+
+    Returns:
+        已就绪的 HTTP 客户端，未初始化时返回 None。
+    """
+    if isinstance(platform, _LarkPlatform):
+        client = platform.lark_api
+        if isinstance(client, Client):
+            return client
+    return event_client if isinstance(event_client, Client) else None
+
+
+class _TextBody(TypedDict):
+    text: str
+
+
+class _ImageBody(TypedDict):
+    image_key: str
+
+
+class _FileBody(TypedDict):
+    file_key: str
+
+
 def _message_contents(message: Message) -> tuple[MessageContent, ...]:
-    """提取文本与平台可以识别的附件类型。"""
+    """将飞书消息转换为保留提及和文本边界的内容段。
+
+    Args:
+        message: 飞书历史消息。
+
+    Returns:
+        依原顺序排列的内容段。无法解析的正文返回空元组。
+    """
     content_type = {
         "image": MessageContentType.IMAGE,
         "file": MessageContentType.FILE,
@@ -65,19 +109,31 @@ def _message_contents(message: Message) -> tuple[MessageContent, ...]:
     if not is_string_mapping(body):
         return ()
 
-    names = {m.key: f"@{m.name}" for m in message.mentions or [] if m.key and m.name}
+    mentions = {
+        m.key: MessageContent(
+            type=MessageContentType.AT,
+            text=f"@{m.name or m.id}" if m.name or m.id else m.key,
+            at_user_id=m.id or "",
+        )
+        for m in message.mentions or []
+        if m.key
+    }
+    parts: list[MessageContent] = []
     if message.msg_type == "text":
         text = body.get("text")
-        if not isinstance(text, str):
-            return ()
-        text = re.sub(r"@_user_\d+", lambda m: names.get(m[0], m[0]), text)
-        return (MessageContent(type=MessageContentType.TEXT, text=text),)
+        if isinstance(text, str):
+            for piece in re.split(r"(@_user_\d+)", text):
+                if piece:
+                    parts.append(
+                        mentions.get(piece)
+                        or MessageContent(MessageContentType.TEXT, text=piece)
+                    )
+        return tuple(parts)
 
     rows = body.get("content")
-    parts: list[MessageContent] = []
     title = body.get("title")
     if isinstance(title, str) and title:
-        parts.append(MessageContent(type=MessageContentType.TEXT, text=title + "\n"))
+        parts.append(MessageContent(MessageContentType.TEXT, text=title + "\n"))
     if is_object_list(rows):
         for row in rows:
             if not is_object_list(row):
@@ -85,18 +141,24 @@ def _message_contents(message: Message) -> tuple[MessageContent, ...]:
             for item in row:
                 if not is_string_mapping(item):
                     continue
-                text = item.get("text")
                 if item.get("tag") == "at":
-                    user = item.get("user_name") or item.get("user_id")
+                    user = item.get("user_id")
                     if isinstance(user, str):
-                        text = names.get(user, f"@{user}")
-                if isinstance(text, str):
-                    parts.append(
-                        MessageContent(type=MessageContentType.TEXT, text=text)
-                    )
+                        parts.append(
+                            mentions.get(user)
+                            or MessageContent(
+                                MessageContentType.AT,
+                                text=f"@{item.get('user_name') or user}",
+                                at_user_id=user,
+                            )
+                        )
                 elif item.get("tag") == "img":
-                    parts.append(MessageContent(type=MessageContentType.IMAGE))
-            parts.append(MessageContent(type=MessageContentType.TEXT, text="\n"))
+                    parts.append(MessageContent(MessageContentType.IMAGE))
+                else:
+                    text = item.get("text")
+                    if isinstance(text, str):
+                        parts.append(MessageContent(MessageContentType.TEXT, text=text))
+            parts.append(MessageContent(MessageContentType.TEXT, text="\n"))
     return tuple(parts)
 
 
@@ -107,11 +169,24 @@ class LarkAdapter(PlatformAdapter[Client]):
 
     @property
     def _im(self) -> V1:
+        """取得当前机器人的消息服务。
+
+        Returns:
+            当前客户端的即时消息 v1 接口。
+
+        Raises:
+            RuntimeError: 客户端尚未初始化消息服务。
+        """
         if self.bot.im is None:
             raise RuntimeError("飞书消息 API 客户端尚未初始化")
         return self.bot.im.v1
 
     def _init_capabilities(self) -> PlatformCapabilities:
+        """声明飞书适配器支持的群操作。
+
+        Returns:
+            飞书平台能力。
+        """
         return LARK_CAPABILITIES
 
     async def fetch_messages(
@@ -249,7 +324,14 @@ class LarkAdapter(PlatformAdapter[Client]):
         return list(reversed(messages))
 
     async def get_group_list(self) -> list[str]:
-        """列出当前飞书机器人加入的群聊。"""
+        """分页列出当前机器人所在的全部群聊。
+
+        Returns:
+            完整的飞书群 ID 列表。
+
+        Raises:
+            RuntimeError: 飞书群列表查询失败或未提供可继续翻页的游标。
+        """
         groups: list[str] = []
         token = ""
         while True:
@@ -258,23 +340,27 @@ class LarkAdapter(PlatformAdapter[Client]):
                 request.page_token(token)
             response = await self._im.chat.alist(request.build())
             if not response.success() or response.data is None:
-                logger.warning(
-                    "飞书群列表读取失败（%s）：%s", response.code, response.msg
+                raise RuntimeError(
+                    f"飞书群列表读取失败（{response.code}）：{response.msg}"
                 )
-                return groups
             groups.extend(
                 item.chat_id for item in response.data.items or [] if item.chat_id
             )
-            if (
-                not response.data.has_more
-                or not response.data.page_token
-                or response.data.page_token == token
-            ):
+            if not response.data.has_more:
                 return groups
+            if not response.data.page_token or response.data.page_token == token:
+                raise RuntimeError("飞书群列表分页游标未前进")
             token = response.data.page_token
 
     async def get_group_info(self, group_id: str) -> UnifiedGroup | None:
-        """读取飞书群名称与基本资料。"""
+        """读取飞书群资料。
+
+        Args:
+            group_id: 目标群 ID。
+
+        Returns:
+            统一格式的群资料，飞书拒绝查询时返回 None。
+        """
         response = await self._im.chat.aget(
             GetChatRequest.builder().chat_id(group_id).build()
         )
@@ -290,7 +376,14 @@ class LarkAdapter(PlatformAdapter[Client]):
         )
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
-        """分页读取群成员昵称。"""
+        """分页读取可见的群成员。
+
+        Args:
+            group_id: 目标群 ID。
+
+        Returns:
+            已读取的成员及昵称，权限不足时可为空或只包含已取得的页。
+        """
         members: list[UnifiedMember] = []
         token = ""
         while True:
@@ -319,11 +412,28 @@ class LarkAdapter(PlatformAdapter[Client]):
             token = page.page_token
 
     async def get_group_member_list(self, group_id: str) -> list[UnifiedMember] | None:
+        """读取群资料接口使用的成员列表。
+
+        Args:
+            group_id: 目标群 ID。
+
+        Returns:
+            当前机器人可见的群成员。
+        """
         return await self.get_member_list(group_id)
 
     async def get_member_info(
         self, group_id: str, user_id: str
     ) -> UnifiedMember | None:
+        """在目标群中查找成员。
+
+        Args:
+            group_id: 目标群 ID。
+            user_id: 成员的 open_id。
+
+        Returns:
+            匹配的成员资料，未找到时返回 None。
+        """
         return next(
             (
                 member
@@ -334,27 +444,89 @@ class LarkAdapter(PlatformAdapter[Client]):
         )
 
     async def get_user_avatar_url(self, user_id: str, size: int = 100) -> str | None:
+        """查询成员头像链接。
+
+        Args:
+            user_id: 成员 ID。
+            size: 期望的头像尺寸。
+
+        Returns:
+            当前飞书适配器未提供头像链接，返回 None。
+        """
         return None
 
     async def get_user_avatar_data(self, user_id: str, size: int = 100) -> str | None:
+        """查询成员头像数据。
+
+        Args:
+            user_id: 成员 ID。
+            size: 期望的头像尺寸。
+
+        Returns:
+            当前飞书适配器未提供头像数据，返回 None。
+        """
         return None
 
     async def get_group_avatar_url(self, group_id: str, size: int = 100) -> str | None:
+        """查询群头像链接。
+
+        Args:
+            group_id: 目标群 ID。
+            size: 期望的头像尺寸。
+
+        Returns:
+            当前飞书适配器未提供群头像，返回 None。
+        """
         return None
 
     async def batch_get_avatar_urls(
         self, user_ids: list[str], size: int = 100
     ) -> dict[str, str | None]:
+        """按用户 ID 返回头像查询结果。
+
+        Args:
+            user_ids: 要查询的成员 ID。
+            size: 期望的头像尺寸。
+
+        Returns:
+            各成员 ID 对应的空头像链接。
+        """
         return dict.fromkeys(user_ids)
 
     async def _send(
         self,
         group_id: str,
-        msg_type: str,
-        body: dict[str, str],
+        body: _TextBody | _ImageBody | _FileBody,
+        *,
         reply_to: str | None = None,
+        caption: str = "",
     ) -> bool:
-        content = json.dumps(body, ensure_ascii=False)
+        """按内容类型发送消息并检查飞书回执。
+
+        Args:
+            group_id: 目标飞书群 ID。
+            body: 正文或已上传的图片、文件标识。
+            reply_to: 要回复的消息 ID。
+            caption: 随图片一起发送的说明。
+
+        Returns:
+            飞书是否接受整条消息。
+        """
+        payload: object = body
+        if "text" in body:
+            msg_type = "text"
+        elif "file_key" in body:
+            msg_type = "file"
+        elif caption:
+            msg_type = "post"
+            rows = [
+                [{"tag": "img", "image_key": body["image_key"]}],
+                [{"tag": "text", "text": caption}],
+            ]
+            payload = {"zh_cn": {"title": "", "content": rows}}
+        else:
+            msg_type = "image"
+        content = json.dumps(payload, ensure_ascii=False)
         if reply_to:
             response = await self._im.message.areply(
                 ReplyMessageRequest.builder()
@@ -387,11 +559,34 @@ class LarkAdapter(PlatformAdapter[Client]):
     async def send_text(
         self, group_id: str, text: str, reply_to: str | None = None
     ) -> bool:
-        return await self._send(group_id, "text", {"text": text}, reply_to)
+        """发送群文本或回复指定消息。
+
+        Args:
+            group_id: 目标群 ID。
+            text: 消息正文。
+            reply_to: 要回复的消息 ID。
+
+        Returns:
+            飞书是否接受消息。
+        """
+        return await self._send(group_id, {"text": text}, reply_to=reply_to)
 
     async def send_image(
         self, group_id: str, image_path: str, caption: str = ""
     ) -> bool:
+        """上传图片并将图片及可选说明投递为同一条群消息。
+
+        Args:
+            group_id: 目标群 ID。
+            image_path: AstrBot 可读取的图片路径或地址。
+            caption: 随图片发送的说明。
+
+        Returns:
+            上传和消息投递均成功时返回 True。
+
+        Raises:
+            OSError: 读取待上传的图片失败。
+        """
         image = Image(file=image_path)
         with Path(await image.convert_to_file_path()).open("rb") as file:
             response = await self._im.image.acreate(
@@ -409,17 +604,26 @@ class LarkAdapter(PlatformAdapter[Client]):
                 "飞书报告图片上传失败（%s）：%s", response.code, response.msg
             )
             return False
-        if not await self._send(
-            group_id, "image", {"image_key": response.data.image_key}
-        ):
-            return False
-        if caption:
-            await self.send_text(group_id, caption)
-        return True
+        return await self._send(
+            group_id, {"image_key": response.data.image_key}, caption=caption
+        )
 
     async def send_file(
         self, group_id: str, file_path: str, filename: str | None = None
     ) -> bool:
+        """上传报告文件并发送到群。
+
+        Args:
+            group_id: 目标群 ID。
+            file_path: 本地文件路径。
+            filename: 飞书中显示的文件名，默认使用原名。
+
+        Returns:
+            上传和消息投递均成功时返回 True。
+
+        Raises:
+            OSError: 无法打开或读取本地文件。
+        """
         path = Path(file_path)
         with path.open("rb") as file:
             response = await self._im.file.acreate(
@@ -438,4 +642,4 @@ class LarkAdapter(PlatformAdapter[Client]):
                 "飞书报告文件上传失败（%s）：%s", response.code, response.msg
             )
             return False
-        return await self._send(group_id, "file", {"file_key": response.data.file_key})
+        return await self._send(group_id, {"file_key": response.data.file_key})
