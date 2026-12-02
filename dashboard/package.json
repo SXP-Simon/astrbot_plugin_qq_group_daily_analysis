@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:no-typecheck": "vite build",
+    "build:pages": "vite build --mode pages",
     "generate:types": "openapi-typescript ../openapi.json -o src/shared/api/generated/schema.d.ts",
     "test": "pnpm test:tooling && vitest run",
     "test:watch": "vitest",

@@ -18,6 +18,8 @@ Mock 包含多平台并行任务、父子阶段、模型重试、渲染回退、
 
 旧的 `dev:design`、`build:design` 与独立设计预览已移除，统一使用上述正式入口。
 
+在线演示由 `.github/workflows/pages.yml` 发布到 GitHub Pages：`main` 上的 `dashboard/` 变更会执行 `pnpm build:pages`，产物输出到被忽略的 `dist/pages-demo/`，不会改动插件使用的 `pages/daily-analysis/`。演示固定使用 Mock，开发工具箱不提供 Proxy 选项。
+
 ## 2. 分层与职责
 
 ```text
