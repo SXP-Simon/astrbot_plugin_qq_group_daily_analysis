@@ -207,7 +207,9 @@ def test_markdown_report_posts_custom_markdown_with_unique_sequences():
     remember_session_scene.assert_called_with("GROUP_OPENID", "group")
 
 
-def test_markdown_report_falls_back_to_plain_text_after_api_failure():
+def test_markdown_report_falls_back_to_plain_text_after_api_failure(monkeypatch):
+    from astrbot.api import event as host_event
+
     class FailingAPI:
         async def post_group_message(self, **kwargs):
             raise RuntimeError("markdown disabled")
@@ -220,13 +222,12 @@ def test_markdown_report_falls_back_to_plain_text_after_api_failure():
         SimpleNamespace(platform=platform, api=FailingAPI()),
         {"platform_id": "official-main"},
     )
-    sent = []
-
-    async def send_text(group_id, text, reply_to=None):
-        sent.append((group_id, text))
-        return True
-
-    adapter.send_text = send_text
+    chain = Mock()
+    chain.message.return_value = chain
+    chain.use_markdown.return_value = chain
+    monkeypatch.setattr(host_event, "MessageChain", Mock(return_value=chain), raising=False)
+    send_message = AsyncMock(return_value=True)
+    adapter.set_context(SimpleNamespace(send_message=send_message))
 
     assert asyncio.run(
         adapter.send_text_report(
@@ -235,10 +236,9 @@ def test_markdown_report_falls_back_to_plain_text_after_api_failure():
             fallback_content="# 报告\n\n<@A_OPENID> 获得称号",
         )
     )
-    assert len(sent) == 1
-    assert sent[0][0] == "GROUP_OPENID"
-    assert "<@A_OPENID>" in sent[0][1]
-    assert "t2i.example" not in sent[0][1]
+    chain.message.assert_called_once_with("# 报告\n\n<@A_OPENID> 获得称号")
+    chain.use_markdown.assert_called_once_with(False)
+    send_message.assert_awaited_once_with("official-main:GroupMessage:GROUP_OPENID", chain)
 
 
 def test_markdown_split_does_not_break_mentions():

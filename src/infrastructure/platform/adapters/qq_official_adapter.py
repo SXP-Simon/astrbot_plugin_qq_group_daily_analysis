@@ -370,7 +370,9 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
     ) -> bool:
         from astrbot.api.event import MessageChain
 
-        return await self._send_chain(group_id, MessageChain().message(str(text)))
+        # AstrBot 4.30 起主动消息默认使用 Markdown，纯文本回退需显式关闭。
+        chain = MessageChain().message(str(text)).use_markdown(False)
+        return await self._send_chain(group_id, chain)
 
     async def send_text_report(
         self,
