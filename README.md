@@ -23,7 +23,7 @@
   </tr>
 </table>
 
-_✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器人**、**Telegram**、**Discord**、**OneBot v11**、**Satori**，未来支持更多平台。 ✨_
+_✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器人**、**Telegram**、**Discord**、**OneBot v11**、**Satori**、**飞书**。 ✨_
 
 <img src="https://count.getloli.com/@astrbot-qq-group-daily-analysis?name=astrbot-qq-group-daily-analysis&theme=booru-jaypee&padding=6&offset=0&align=top&scale=1&pixelated=1&darkmode=auto" alt="count" />
 </div>
@@ -499,6 +499,7 @@ AI:     (自动调用 group_daily_analysis_trigger)
 | **QQ 官方机器人** | QQ Bot API v2（WebSocket/Webhook） | 官方统一 API                                                                                                                     | 需开启群全量消息；只分析启用后实时缓存的消息；图片/HTML 优先显示事件昵称，缺失时使用群内稳定匿名名；Markdown 文本使用成员艾特。                                      |
 | **Discord**       | Discord                            | Discord Gateway                                                                                                                  | **必须** 拥有 `Read Message History` (查看消息历史记录) 权限。                                                                                                       |
 | **Telegram**      | Telegram Bot API                   | Telegram Bot API                                                                                                                 | 若机器人不是群管理员，入群前需先在 BotFather 关闭隐私模式 (`/setprivacy` -> `Disable`)。若机器人已在群内且非管理员，关闭后需要先移出机器人再重新拉入，设置才会生效。 |
+| **飞书** | AstrBot 内置 `lark` | 飞书开放平台 IM API | 支持群历史、定时报告、图片和文件。 |
 
 > [!TIP]
 > **OneBot 协议端方言驱动架构特性**：
@@ -542,6 +543,19 @@ AI:     (自动调用 group_daily_analysis_trigger)
 > 2. 如果 Bot 已经在群里且不是管理员，关闭隐私模式后必须先移除再重新拉入群，否则新设置不会生效。
 >
 > 注：群聊隐私模式关闭流程：`@BotFather`→左下角Open→选择要调整的bot→Bot Settings→将`Group Privacy`关闭
+
+#### 飞书群聊
+
+将 AstrBot 已接入的飞书机器人加入目标群。在飞书开放平台为同一个应用开通下列权限，并发布应用版本。[获取会话历史消息](https://open.feishu.cn/document/server-docs/im-v1/message/list)
+
+| 用途 | 应用权限 |
+| --- | --- |
+| 读取群历史 | `im:message.group_msg`，以及 `im:message:readonly` 或 `im:message` |
+| 定时发现群聊、读取群名 | `im:chat:read` |
+| 补全群成员昵称 | `im:chat.members:read` |
+| 发送报告、上传图片和文件 | `im:message:send_as_bot`、`im:resource` |
+
+AstrBot 管理员可在群中使用 `/群分析`。启用「每日群漫画」并配置绘图服务后，在群中使用 `/群漫画`，完成的图片会发回原群。定时推送或群白名单可填写 `机器人实例ID:GroupMessage:oc_群ID`。
 
 ## 注意事项
 
