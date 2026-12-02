@@ -31,7 +31,7 @@ def extract_analysis_messages(
         bot_self_ids: 需要排除的机器人 ID。
 
     Returns:
-        非空且非命令的文本消息。提及记为 @[用户ID]，回复记为
+        非空且非命令的文本消息。提及保留平台显示名称或记为 @[用户ID]，回复记为
         [回复:消息ID]，本批次被引用的消息标记为 [消息:消息ID]。
         不下载图片，也不将平台原始数据拼入提示词。
     """
@@ -50,11 +50,16 @@ def extract_analysis_messages(
         for content in message.contents:
             if content.type == MessageContentType.TEXT:
                 parts.append(content.text)
-            elif content.type == MessageContentType.AT and content.at_user_id:
-                parts.append(f" @[{content.at_user_id}] ")
+            elif content.type == MessageContentType.AT:
+                if content.text:
+                    parts.append(content.text)
+                elif content.at_user_id:
+                    parts.append(f" @[{content.at_user_id}] ")
         # 旧快照可能只保存文本；有文本段时以消息段为准，避免正文重复。
         if not any(
-            content.type == MessageContentType.TEXT for content in message.contents
+            content.type == MessageContentType.TEXT
+            or (content.type == MessageContentType.AT and content.text)
+            for content in message.contents
         ):
             parts.insert(0, message.text_content)
         text = "".join(parts).strip()
