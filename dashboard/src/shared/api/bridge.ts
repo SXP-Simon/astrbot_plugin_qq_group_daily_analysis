@@ -54,6 +54,7 @@ export interface AstrBotPluginPageBridge {
 
 declare global {
   interface Window {
+    AstrBotPluginView?: AstrBotPluginPageBridge;
     AstrBotPluginPage?: AstrBotPluginPageBridge;
   }
 }
@@ -95,7 +96,7 @@ export async function apiUpload(path: string, file: File): Promise<unknown> {
 }
 
 function getBridge(): AstrBotPluginPageBridge | null {
-  return window.AstrBotPluginPage || null;
+  return window.AstrBotPluginView ?? window.AstrBotPluginPage ?? null;
 }
 
 export async function fetchContext(): Promise<AstrBotContext> {
