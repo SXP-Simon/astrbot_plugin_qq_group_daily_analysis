@@ -47,9 +47,10 @@ export interface AstrBotPluginPageBridge {
     handlers: {
       onMessage: (evt: SSEEventWrapper) => void;
       onError?: () => void;
+      onClose?: () => void;
     },
   ) => Promise<string | number>;
-  unsubscribeSSE: (subscriptionId: string | number) => void;
+  unsubscribeSSE: (subscriptionId: string | number) => void | Promise<unknown>;
 }
 
 declare global {
@@ -180,32 +181,56 @@ export function subscribeSSE(handlers: {
   if (bridge && typeof bridge.subscribeSSE === "function") {
     let subId: string | number | null = null;
     let disposed = false;
-    bridge
-      .subscribeSSE("events/stream", {
-        onMessage: (evt: SSEEventWrapper) => {
-          if (disposed) return;
-          const payload = evt.parsed !== undefined ? evt.parsed : evt.raw;
-          handlers.onMessage(payload);
-        },
-        onError: () => {
-          if (!disposed) handlers.onError?.();
-        },
-      })
-      .then((id) => {
-        // 宿主异步返回订阅编号时，页面可能已经离开，仍需撤销这次订阅。
-        if (disposed) bridge.unsubscribeSSE(id);
-        else subId = id;
-      })
-      .catch(() => {
-        if (!disposed) handlers.onError?.();
-      });
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = 1000;
+
+    const release = async (id: string | number) => {
+      try {
+        await bridge.unsubscribeSSE(id);
+      } catch {
+        // 宿主可能已关闭连接，撤销失败不影响后续订阅。
+      }
+    };
+
+    const connect = () => {
+      retryTimer = undefined;
+      let ended = false;
+      const reconnect = (error: boolean) => {
+        if (disposed || ended) return;
+        ended = true;
+        if (subId !== null) void release(subId);
+        subId = null;
+        retryTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30000);
+        if (error) handlers.onError?.();
+      };
+
+      void bridge
+        .subscribeSSE("events/stream", {
+          onMessage: (evt) => {
+            if (disposed || ended) return;
+            retryDelay = 1000;
+            handlers.onMessage(evt.parsed !== undefined ? evt.parsed : evt.raw);
+          },
+          onError: () => reconnect(true),
+          onClose: () => reconnect(false),
+        })
+        .then(
+          (id) => {
+            // 连接可能在宿主返回编号之前就已结束。
+            if (disposed || ended) void release(id);
+            else subId = id;
+          },
+          () => reconnect(true),
+        );
+    };
+    connect();
 
     return () => {
       if (disposed) return;
       disposed = true;
-      if (subId !== null && typeof bridge.unsubscribeSSE === "function") {
-        bridge.unsubscribeSSE(subId);
-      }
+      clearTimeout(retryTimer);
+      if (subId !== null) void release(subId);
     };
   }
   if (import.meta.env.DEV) {
