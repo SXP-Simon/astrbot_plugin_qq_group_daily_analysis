@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import {
   apiGet,
   apiPost,
@@ -6,12 +6,41 @@ import {
   extractData,
   fetchContext,
   subscribeSSE,
+  type AstrBotPluginPageBridge,
 } from "@/shared/api/bridge";
 
 describe("API 通信网桥 (Shared API Bridge)", () => {
-  beforeEach(() => {
-    delete (window as { AstrBotPluginPage?: unknown }).AstrBotPluginPage;
+  afterEach(() => {
+    delete window.AstrBotPluginView;
+    delete window.AstrBotPluginPage;
   });
+
+  it.each([
+    { modern: true, legacy: false, selected: "view" },
+    { modern: true, legacy: true, selected: "view" },
+    { modern: false, legacy: true, selected: "page" },
+  ])(
+    "宿主提供 View=$modern、Page=$legacy 时选择 $selected",
+    async ({ modern, legacy, selected }) => {
+      const bridge: AstrBotPluginPageBridge = {
+        ready: async () => ({ pluginName: "view" }),
+        apiGet: vi.fn().mockResolvedValue({ status: "ok", data: "view" }),
+        apiPost: async () => null,
+        subscribeSSE: async () => "unused",
+        unsubscribeSSE: () => {},
+      };
+      if (modern) window.AstrBotPluginView = bridge;
+      if (legacy) {
+        window.AstrBotPluginPage = {
+          ...bridge,
+          ready: async () => ({ pluginName: "page" }),
+          apiGet: vi.fn().mockResolvedValue({ status: "ok", data: "page" }),
+        };
+      }
+      expect(await fetchContext()).toMatchObject({ pluginName: selected });
+      expect(extractData(await apiGet("config"))).toBe(selected);
+    },
+  );
 
   it("二进制上传使用宿主允许的不带查询参数路径并兼容扁平回执", async () => {
     const upload = vi.fn(async (path: string, file: File) => {
