@@ -9,7 +9,8 @@ const PLUGIN_BASE_PATH = "/api/plugins/astrbot_plugin_qq_group_daily_analysis";
 export type DevBridgeMode = "mock" | "proxy";
 
 export function getDevBridgeMode(): DevBridgeMode {
-  if (typeof window === "undefined") return "mock";
+  // GitHub Pages 在线演示没有可代理的后端，固定使用 Mock。
+  if (typeof window === "undefined" || import.meta.env.MODE === "pages") return "mock";
   try {
     const urlParam = new URLSearchParams(window.location.search).get("devMode");
     if (urlParam === "proxy" || urlParam === "mock") {

@@ -19,6 +19,7 @@ import { getDefaultThemeColors } from "@/shared/lib/themeColors";
 
 export function DevToolbar() {
   const mode = getDevBridgeMode();
+  const isPagesDemo = import.meta.env.MODE === "pages";
   const { isDark } = useTheme();
   const defaults = getDefaultThemeColors();
   const [palette, setPalette] = useState(
@@ -35,7 +36,11 @@ export function DevToolbar() {
     <Dialog>
       <div className="fixed bottom-3 right-3 z-50 flex items-center gap-2 rounded-xl border border-solid border-border bg-card px-3 py-1 text-foreground">
         <span className="font-mono text-xs text-muted-foreground">
-          {mode === "mock" ? "DEV: MOCK" : "DEV: PROXY (:6185)"}
+          {isPagesDemo
+            ? "在线演示：Mock 数据"
+            : mode === "mock"
+              ? "DEV: MOCK"
+              : "DEV: PROXY (:6185)"}
         </span>
         <DialogTrigger asChild>
           <Button variant="ghost" size="sm">
@@ -47,21 +52,25 @@ export function DevToolbar() {
       <DialogContent>
         <DialogTitle>开发工具箱</DialogTitle>
         <DialogDescription>
-          切换通信模式会刷新页面。Mock 使用示例数据，不请求真实业务。
+          {isPagesDemo
+            ? "在线演示仅使用 Mock 示例数据，操作只修改当前页面内存，刷新后恢复。"
+            : "切换通信模式会刷新页面。Mock 使用示例数据，不请求真实业务。"}
         </DialogDescription>
-        <label className="grid gap-2 text-sm">
-          通信模式
-          <NativeSelect
-            value={mode}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value === "mock" || value === "proxy") setDevBridgeMode(value);
-            }}
-          >
-            <option value="mock">Mock 示例数据</option>
-            <option value="proxy">Proxy 直连后端 (:6185)</option>
-          </NativeSelect>
-        </label>
+        {!isPagesDemo && (
+          <label className="grid gap-2 text-sm">
+            通信模式
+            <NativeSelect
+              value={mode}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "mock" || value === "proxy") setDevBridgeMode(value);
+              }}
+            >
+              <option value="mock">Mock 示例数据</option>
+              <option value="proxy">Proxy 直连后端 (:6185)</option>
+            </NativeSelect>
+          </label>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"

@@ -9,6 +9,12 @@
 - 本地 commit 只检查暂存源码；完整测试按功能批次执行一次，通过后不因原子提交重复运行。可用 `lefthook run check-python` / `check-frontend` 手动完整验证，或通过 `--command` 补齐尚未完成的步骤。
 - 发布仍从发布代码构建产物，不直接复用未经核对的本地文件。本轮不改动发布触发与发布权限。
 
+## 控制台在线演示 (pages.yml)
+
+- `main` 上的 `dashboard/**` 或本工作流变更后自动运行，也可手动触发。
+- 使用 `pnpm build:pages` 构建只含 Mock 数据的控制台，并通过 GitHub Actions 部署到 GitHub Pages。
+- 仓库 Settings → Pages 的 Source 需设为 GitHub Actions。
+
 ## 自动发布工作流 (release.yml)
 
 ### 功能概述

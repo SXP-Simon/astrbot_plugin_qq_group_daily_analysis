@@ -76,6 +76,33 @@ for (const modulePath of [
   });
 }
 
+test("Pages 演示构建保留 Mock 分支", async (t) => {
+  const temporary = mkdtempSync(join(tmpdir(), "dashboard-pages-demo-"));
+  t.after(() => rmSync(temporary, { recursive: true, force: true }));
+  mkdirSync(join(temporary, "src/mocks"), { recursive: true });
+  writeFileSync(join(temporary, "src/mocks/example.js"), 'globalThis.mockMarker = "MOCK_DEMO";');
+  writeFileSync(
+    join(temporary, "index.html"),
+    '<html><body><script type="module" src="/src/main.js"></script></body></html>',
+  );
+  writeFileSync(
+    join(temporary, "src/main.js"),
+    'if (import.meta.env.DEV) import("./mocks/example.js"); globalThis.demoMode = import.meta.env.MODE;',
+  );
+  const result = await build({
+    configFile: join(root, "vite.config.ts"),
+    root: temporary,
+    mode: "pages",
+    logLevel: "silent",
+    build: { write: false, minify: false, emptyOutDir: false },
+  });
+  assert.ok(!Array.isArray(result) && "output" in result);
+  const script = result.output.find((item) => item.type === "chunk");
+  assert.ok(script && script.type === "chunk");
+  assert.match(script.code, /MOCK_DEMO/);
+  assert.match(script.code, /"pages"/);
+});
+
 test("Oxlint preserves the existing quality gates", (t) => {
   const temporary = mkdtempSync(join(tmpdir(), "dashboard-lint-"));
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
