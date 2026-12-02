@@ -195,57 +195,56 @@ class BotManager:
         logger.error("没有任何可用的bot实例")
         return None
 
+    @staticmethod
+    def _platform_client(platform: object, platform_name: str | None) -> object | None:
+        """获取执行群 API 的客户端；飞书单独提供 HTTP 客户端。"""
+        if platform_name == "lark":
+            return getattr(platform, "lark_api", None)
+        get_client = getattr(platform, "get_client", None)
+        client = get_client() if callable(get_client) else None
+        return (
+            client
+            or getattr(platform, "bot", None)
+            or getattr(platform, "client", None)
+        )
+
     def _refresh_from_stored_platforms(self):
         """尝试从已存储的平台对象中刷新 bot 实例 (Lazy Load)"""
         for platform_id, platform in self._platforms.items():
-            bot_client = None
-            # 优先尝试 get_client()
-            get_client = getattr(platform, "get_client", None)
-            if callable(get_client):
-                bot_client = get_client()
-
-            # 如果 get_client() 返回 None，尝试直接访问属性
-            if not bot_client:
-                bot_client = getattr(platform, "bot", None)
-            if not bot_client:
-                # AstrBot v4.14.4 DiscordPlatformAdapter 使用 'client' 属性
-                bot_client = getattr(platform, "client", None)
-
-            if bot_client:
-                # 检查是否已存在且是否发生变化（防止重复创建适配器）
-                old_client = self._bot_instances.get(platform_id)
-
-                # 如果 client 对象没变且已经有适配器，跳过
-                if bot_client is old_client and platform_id in self._adapters:
-                    continue
-
-                platform_name = None
-                metadata_obj = getattr(platform, "metadata", None)
-                if metadata_obj is not None:
-                    # 优先使用 type
-                    if is_string_key_mapping(metadata_obj):
-                        platform_name = metadata_obj.get("type") or metadata_obj.get(
-                            "name"
-                        )
+            platform_name = None
+            metadata_obj = getattr(platform, "metadata", None)
+            if metadata_obj is not None:
+                # 优先使用 type
+                if is_string_key_mapping(metadata_obj):
+                    platform_name = metadata_obj.get("type") or metadata_obj.get("name")
+                else:
+                    type_val = getattr(metadata_obj, "type", None)
+                    if isinstance(type_val, str):
+                        platform_name = type_val
                     else:
-                        type_val = getattr(metadata_obj, "type", None)
-                        if isinstance(type_val, str):
-                            platform_name = type_val
-                        else:
-                            name_val = getattr(metadata_obj, "name", None)
-                            if isinstance(name_val, str):
-                                platform_name = name_val
+                        name_val = getattr(metadata_obj, "name", None)
+                        if isinstance(name_val, str):
+                            platform_name = name_val
 
-                # 兼容不同版本的元数据获取
-                if not platform_name:
-                    meta = getattr(platform, "meta", None)
-                    if callable(meta):
-                        try:
-                            metadata = meta()
-                            platform_name = getattr(metadata, "name", None)
-                        except Exception:
-                            pass
+            # 兼容不同版本的元数据获取
+            if not platform_name:
+                meta = getattr(platform, "meta", None)
+                if callable(meta):
+                    try:
+                        metadata = meta()
+                        platform_name = getattr(metadata, "name", None)
+                    except Exception:
+                        pass
 
+            bot_client = self._platform_client(
+                platform, platform_name if isinstance(platform_name, str) else None
+            )
+            if bot_client:
+                if (
+                    bot_client is self._bot_instances.get(platform_id)
+                    and platform_id in self._adapters
+                ):
+                    continue
                 # 仅当未从元数据获取到平台名称时，尝试从 bot 实例后备检测
                 if not platform_name and bot_client:
                     detected = self.detect_platform_name(bot_client)
@@ -497,17 +496,6 @@ class BotManager:
         )
 
         for platform in platforms:
-            # 获取bot实例
-            bot_client = None
-            platform_get_client = getattr(platform, "get_client", None)
-            if callable(platform_get_client):
-                bot_client = platform_get_client()
-
-            if not bot_client:
-                bot_client = getattr(platform, "bot", None)
-            if not bot_client:
-                bot_client = getattr(platform, "client", None)
-
             # 健壮地获取元数据
             metadata = getattr(platform, "metadata", None)
             platform_meta_method = getattr(platform, "meta", None)
@@ -554,6 +542,7 @@ class BotManager:
                         if isinstance(dict_name, str):
                             platform_name = dict_name
 
+                bot_client = self._platform_client(platform, platform_name)
                 # 仅当未从元数据获取到平台名称时，尝试从 bot 实例后备检测
                 if not platform_name and bot_client:
                     detected = self.detect_platform_name(bot_client)
@@ -639,7 +628,15 @@ class BotManager:
             elif hasattr(event, "platform") and isinstance(event.platform, str):
                 platform_id = event.platform
 
-            self.set_bot_instance(bot_instance, platform_id)
+            platform_name = getattr(getattr(event, "platform_meta", None), "name", None)
+            self.set_bot_instance(
+                bot_instance,
+                platform_id,
+                platform_name
+                if isinstance(platform_name, str)
+                and PlatformAdapterFactory.is_supported(platform_name)
+                else None,
+            )
 
             # 优先从事件中提取机器人自身 ID，避免获取到 functools.partial 等异常对象
             bot_self_id = None

@@ -165,19 +165,19 @@ async def test_auto_scheduler_multi_platform_scanning_isolation():
     config_mgr = FakeConfigManager(whitelist=["10001", "10002", "10003"])
     bot_mgr = BotManager(config_mgr)
 
-    # 1. Simulate AstrBot with 1 OneBot platform and 1 Lark platform
+    # 1. Simulate AstrBot with OneBot and an unsupported WebChat platform.
     onebot_client = MagicMock()
     onebot_client.call_action = AsyncMock()
-    lark_client = MagicMock()  # Unsupported client without adapter support
+    webchat_client = object()
 
     onebot_platform = FakePlatform("onebot_main", "aiocqhttp", onebot_client)
-    lark_platform = FakePlatform("lark_main", "lark", lark_client)
+    webchat_platform = FakePlatform("webchat_main", "webchat", webchat_client)
 
     fake_context = MagicMock()
     fake_context.platform_manager = MagicMock()
     fake_context.platform_manager.get_insts.return_value = [
         onebot_platform,
-        lark_platform,
+        webchat_platform,
     ]
 
     bot_mgr.set_context(fake_context)
@@ -185,7 +185,7 @@ async def test_auto_scheduler_multi_platform_scanning_isolation():
 
     # Verify adapter creation status
     assert "onebot_main" in bot_mgr._adapters
-    assert "lark_main" not in bot_mgr._adapters
+    assert "webchat_main" not in bot_mgr._adapters
 
     # Mock OneBotAdapter get_group_list
     onebot_adapter = bot_mgr.get_adapter("onebot_main")
@@ -207,7 +207,6 @@ async def test_auto_scheduler_multi_platform_scanning_isolation():
     assert len(all_groups) == 4
     for pid, gid in all_groups:
         assert pid == "onebot_main"
-        assert pid != "lark_main"
 
     # 3. Resolve scheduled targets
     scheduled_targets = await scheduler._get_scheduled_targets()
@@ -262,17 +261,17 @@ async def test_get_platform_id_for_group_validates_adapter_presence():
 
 @pytest.mark.asyncio
 async def test_multiple_supported_platforms_scanning_and_routing():
-    """Verify multiple supported platforms (e.g. 2 OneBot accounts) scan and route independently."""
+    """Verify OneBot and Lark groups are discovered and routed independently."""
     config_mgr = FakeConfigManager(whitelist=["*"])
     bot_mgr = BotManager(config_mgr)
 
     bot1_client = MagicMock()
     bot1_client.call_action = AsyncMock()
     bot2_client = MagicMock()
-    bot2_client.call_action = AsyncMock()
 
     bot1_platform = FakePlatform("onebot_account_1", "aiocqhttp", bot1_client)
-    bot2_platform = FakePlatform("onebot_account_2", "aiocqhttp", bot2_client)
+    bot2_platform = FakePlatform("lark_main", "lark", bot2_client)
+    bot2_platform.lark_api = bot2_client
 
     fake_context = MagicMock()
     fake_context.platform_manager = MagicMock()
@@ -285,14 +284,14 @@ async def test_multiple_supported_platforms_scanning_and_routing():
     await bot_mgr.auto_discover_bot_instances()
 
     adapter1 = bot_mgr.get_adapter("onebot_account_1")
-    adapter2 = bot_mgr.get_adapter("onebot_account_2")
+    adapter2 = bot_mgr.get_adapter("lark_main")
 
     assert adapter1 is not None
     assert adapter2 is not None
     assert adapter1 is not adapter2
 
     adapter1.get_group_list = AsyncMock(return_value=["101", "102"])
-    adapter2.get_group_list = AsyncMock(return_value=["201", "202"])
+    adapter2.get_group_list = AsyncMock(return_value=["oc_group_1", "oc_group_2"])
 
     scheduler = AutoScheduler(
         config_manager=config_mgr,
@@ -304,8 +303,8 @@ async def test_multiple_supported_platforms_scanning_and_routing():
     assert len(all_groups) == 4
     assert ("onebot_account_1", "101") in all_groups
     assert ("onebot_account_1", "102") in all_groups
-    assert ("onebot_account_2", "201") in all_groups
-    assert ("onebot_account_2", "202") in all_groups
+    assert ("lark_main", "oc_group_1") in all_groups
+    assert ("lark_main", "oc_group_2") in all_groups
 
 
 @pytest.mark.asyncio

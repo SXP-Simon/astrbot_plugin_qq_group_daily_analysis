@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .discord_adapter import DiscordAdapter
+    from .lark_adapter import LarkAdapter
     from .onebot_adapter import OneBotAdapter
     from .qq_official_adapter import QQOfficialAdapter
     from .satori_adapter import SatoriAdapter
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DiscordAdapter",
+    "LarkAdapter",
     "OneBotAdapter",
     "QQOfficialAdapter",
     "SatoriAdapter",
@@ -24,6 +26,7 @@ __all__ = [
 ]
 
 _ADAPTER_MODULES = {
+    "LarkAdapter": ".lark_adapter",
     "DiscordAdapter": ".discord_adapter",
     "OneBotAdapter": ".onebot_adapter",
     "QQOfficialAdapter": ".qq_official_adapter",
