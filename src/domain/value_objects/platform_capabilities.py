@@ -282,6 +282,21 @@ SATORI_CAPABILITIES = PlatformCapabilities(
     avatar_sizes=(640,),
 )
 
+LARK_CAPABILITIES = PlatformCapabilities(
+    platform_name="lark",
+    supports_message_history=True,
+    max_message_history_days=7,
+    max_message_count=10000,
+    supports_group_list=True,
+    supports_group_info=True,
+    supports_member_list=True,
+    supports_member_info=True,
+    supports_image_message=True,
+    supports_file_message=True,
+    supports_reply_message=True,
+    supports_user_avatar=False,
+)
+
 # 能力查找表（映射平台标识到能力对象）
 PLATFORM_CAPABILITIES: dict[str, PlatformCapabilities] = {
     "aiocqhttp": ONEBOT_V11_CAPABILITIES,
@@ -292,6 +307,7 @@ PLATFORM_CAPABILITIES: dict[str, PlatformCapabilities] = {
     "qq_official": QQ_OFFICIAL_CAPABILITIES,
     "qq_official_webhook": QQ_OFFICIAL_CAPABILITIES,
     "satori": SATORI_CAPABILITIES,
+    "lark": LARK_CAPABILITIES,
 }
 
 

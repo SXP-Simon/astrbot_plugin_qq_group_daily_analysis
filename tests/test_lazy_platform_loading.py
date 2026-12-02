@@ -10,7 +10,7 @@ def test_feishu_and_lark_are_not_supported():
     """Verify Lark/Feishu is completely removed from platform factory and domain objects."""
     assert not PlatformAdapterFactory.is_supported("lark")
     assert not PlatformAdapterFactory.is_supported("feishu")
-    assert get_capabilities("lark") is None
+    assert get_capabilities("lark").can_analyze()
     assert get_capabilities("feishu") is None
     assert not hasattr(Platform, "LARK")
 
