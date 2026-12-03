@@ -648,6 +648,23 @@ class AnalysisApplicationService:
             )
         return raw_messages
 
+    def _message_filter_ids(
+        self, adapter: PlatformAdapterProtocol, *, enabled: bool
+    ) -> list[str]:
+        """取得当前分析应排除的机器人 ID。
+
+        Args:
+            adapter: 目标群所属机器人实例的适配器。
+            enabled: 是否启用自身消息过滤。
+
+        Returns:
+            配置和当前实例的身份；关闭过滤时为空。
+        """
+        if not enabled:
+            return []
+        configured = self.config_manager.get_bot_self_ids() or []
+        return list(dict.fromkeys([*configured, *adapter.bot_self_ids]))
+
     async def _clean_daily_messages(
         self,
         pipeline: PipelineContext,
@@ -670,13 +687,8 @@ class AnalysisApplicationService:
         Returns:
             CleanedDailyMessages: 清洗后的消息、机器人 ID 与识别语言。
         """
-        bot_self_ids = list(self.config_manager.get_bot_self_ids() or [])
-        for bot_id in adapter.bot_self_ids:
-            if bot_id and bot_id not in bot_self_ids:
-                bot_self_ids.append(bot_id)
         filter_bot_messages = self.config_manager.get_filter_bot_messages()
-        if not filter_bot_messages:
-            bot_self_ids = []
+        bot_self_ids = self._message_filter_ids(adapter, enabled=filter_bot_messages)
         logger.debug(
             "filter_bot_messages=%s, bot_self_ids=%s",
             filter_bot_messages,
@@ -974,9 +986,9 @@ class AnalysisApplicationService:
                 return {"success": False, "reason": "no_messages"}
 
             cleaner = MessageCleanerService()
-            bot_self_ids = self.config_manager.get_bot_self_ids()
-            if not self.config_manager.get_filter_bot_messages():
-                bot_self_ids = []
+            bot_self_ids = self._message_filter_ids(
+                adapter, enabled=self.config_manager.get_filter_bot_messages()
+            )
             unified_messages = cleaner.clean_messages(
                 raw_messages, bot_self_ids=bot_self_ids, filter_commands=True
             )

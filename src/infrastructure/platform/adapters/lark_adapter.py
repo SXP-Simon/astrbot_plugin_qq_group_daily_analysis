@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Protocol, TypedDict, runtime_checkable
 
 from astrbot.api.message_components import Image
 from lark_oapi import Client
+from lark_oapi.api.im.service import ImService
 from lark_oapi.api.im.v1 import (
     CreateFileRequest,
     CreateFileRequestBody,
@@ -67,6 +68,19 @@ def lark_client(platform: object, event_client: object = None) -> Client | None:
         if isinstance(client, Client):
             return client
     return event_client if isinstance(event_client, Client) else None
+
+
+def lark_app_id(client: object) -> str | None:
+    """从当前机器人已认证的消息客户端读取应用 ID。
+
+    Args:
+        client: 宿主提供的飞书客户端。
+
+    Returns:
+        此客户端的应用 ID，未初始化时返回 None。
+    """
+    im = getattr(client, "im", None)
+    return im.v1.message.config.app_id if isinstance(im, ImService) else None
 
 
 class _TextBody(TypedDict):
@@ -282,9 +296,11 @@ class LarkAdapter(PlatformAdapter[Client]):
                 # 兼容 SDK 中尚未声明 sender_name 字段的版本。
                 sender_name = getattr(sender, "sender_name", None)
                 open_bot_id = getattr(sender, "open_bot_id", None)
+                # 本机机器人的应用 ID 在新旧 SDK 中都有，其他应用沿用可用的 Open ID。
                 sender_id = (
                     open_bot_id
                     if sender.sender_type == "app"
+                    and sender.id not in self.bot_self_ids
                     and isinstance(open_bot_id, str)
                     and open_bot_id
                     else sender.id

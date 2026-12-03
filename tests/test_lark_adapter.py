@@ -8,6 +8,9 @@ from lark_oapi import Client
 from lark_oapi.api.im.v1 import Message
 
 from src.application.handlers.comic_command_handler import ComicCommandHandler
+from src.application.services.analysis_application_service import (
+    AnalysisApplicationService,
+)
 from src.application.services.report_query_service import ReportQueryService
 from src.domain.services.message_cleaner_service import MessageCleanerService
 from src.infrastructure.analysis.utils.analysis_messages import (
@@ -473,3 +476,94 @@ async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries(
         m["content"]
         for m in extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
     ] == ["@测试 机器人 看 /群分析 的说明", "Meeting notes hello world next line"]
+
+
+def test_bot_events_keep_each_accounts_own_ids():
+    """QQ 与飞书交替收消息、重读配置和更换账号时，身份都留在相应实例。"""
+    manager = BotManager(Mock())
+    qq = SimpleNamespace(self_id="12345")
+    lark = Client.builder().app_id("cli_first").app_secret("test").build()
+    qq_event = SimpleNamespace(
+        bot=qq,
+        platform_meta=SimpleNamespace(name="aiocqhttp", id="qq"),
+        get_self_id=lambda: "12345",
+    )
+    lark_event = SimpleNamespace(
+        bot=lark,
+        platform_meta=SimpleNamespace(name="lark", id="feishu"),
+        get_self_id=lambda: "astrbot",
+    )
+    for event in (qq_event, lark_event, qq_event):
+        assert manager.update_from_event(event)
+    assert manager.get_adapter("qq").bot_self_ids == ["12345"]
+    assert manager.get_adapter("feishu").bot_self_ids == ["cli_first"]
+    manager.set_bot_self_ids(["configured"])
+    assert manager.get_adapter("qq").bot_self_ids == ["12345", "configured"]
+    assert manager.get_adapter("feishu").bot_self_ids == ["cli_first", "configured"]
+
+    lark_event.bot = Client.builder().app_id("cli_second").app_secret("test").build()
+    assert manager.update_from_event(lark_event)
+    assert manager.get_adapter("feishu").bot_self_ids == ["cli_second", "configured"]
+    assert not manager.should_filter_bot_message("cli_first")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("with_open_id", [False, True])
+async def test_lark_history_filters_only_the_current_bot(with_open_id, monkeypatch):
+    """定时发现后，不同版本的发送者格式均能区分本机器人、群友和其他机器人。"""
+    client = Client.builder().app_id("cli_own").app_secret("test").build()
+    host = SimpleNamespace(
+        meta=lambda: SimpleNamespace(name="lark", id="feishu"), lark_api=client
+    )
+    config = ConfigManager({})
+    manager = BotManager(config)
+    manager.set_context(
+        SimpleNamespace(platform_manager=SimpleNamespace(get_insts=lambda: [host]))
+    )
+    await manager.auto_discover_bot_instances()
+    messages = []
+    for msg_id, sender_type, sender_id in [
+        ("own", "app", "cli_own"),
+        ("human", "user", "ou_human"),
+        ("other", "app", "cli_other"),
+    ]:
+        sender = {"id": sender_id, "sender_type": sender_type}
+        if with_open_id and sender_type == "app":
+            sender["open_bot_id"] = f"ou_{msg_id}"
+        messages.append(
+            Message(
+                {
+                    "message_id": msg_id,
+                    "msg_type": "text",
+                    "sender": sender,
+                    "create_time": str(int(time()) * 1000),
+                    "body": {"content": '{"text":"群消息"}'},
+                }
+            )
+        )
+    monkeypatch.setattr(
+        client.im.v1.message,
+        "alist",
+        AsyncMock(return_value=response(items=messages, has_more=False)),
+    )
+    monkeypatch.setattr(
+        client.im.v1.chat_members,
+        "aget",
+        AsyncMock(return_value=response(items=[], has_more=False)),
+    )
+    analyzer = Mock()
+    analyzer.analyze_topics = AsyncMock(return_value=(["话题"], None))
+    service = AnalysisApplicationService(
+        config, manager, Mock(), Mock(), analyzer, Mock(), Mock()
+    )
+    for enabled, expected in [
+        (True, {"human", "other"}),
+        (False, {"own", "human", "other"}),
+    ]:
+        config.ensure_group("basic")["filter_bot_messages"] = enabled
+        result = await service.execute_comic_topic_analysis(
+            "oc_group", "feishu", days=1
+        )
+        assert result["success"]
+        sent_to_analyzer = analyzer.analyze_topics.await_args.args[0]
+        assert {msg.message_id for msg in sent_to_analyzer} == expected
