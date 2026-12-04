@@ -840,6 +840,34 @@ async def test_member_snapshot_retries_partial_pages_then_shares_complete_index(
 
 
 @pytest.mark.asyncio
+async def test_security_limit_uses_partial_member_cache(monkeypatch, caplog):
+    """群安全策略返回的部分名单按短缓存处理，并记录原因。"""
+    clock = Mock(return_value=100.0)
+    monkeypatch.setattr(
+        "src.infrastructure.platform.adapters.lark_adapter.monotonic", clock
+    )
+    member = SimpleNamespace(member_id="ou_visible", name="可见成员")
+    hidden = SimpleNamespace(member_id="ou_other", name="另一位成员")
+    query = AsyncMock(side_effect=[
+        response(items=[member], has_more=False, trigger_security_conf_limit=True),
+        response(items=[member, hidden], has_more=False),
+    ])
+    adapter = sdk_adapter(chat_members=SimpleNamespace(aget=query))
+
+    with caplog.at_level(logging.DEBUG):
+        assert [item.user_id for item in await adapter.get_member_list("oc_group")] == [
+            "ou_visible"
+        ]
+        assert await adapter.get_member_info("oc_group", "ou_other") is None
+    assert "飞书群成员名单受群安全策略限制" in caplog.text
+    assert query.await_count == 1
+
+    clock.return_value += 6
+    assert (await adapter.get_member_info("oc_group", "ou_other")).nickname == "另一位成员"
+    assert query.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_history_before_window_and_cyclic_chat_list():
     stamp = int(time()) - 3600
     history = AsyncMock()

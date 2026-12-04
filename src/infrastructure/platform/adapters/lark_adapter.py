@@ -680,6 +680,10 @@ class LarkAdapter(PlatformAdapter[Client]):
                     members[item.member_id] = UnifiedMember(
                         item.member_id, item.name or item.member_id
                     )
+            # 旧版飞书 SDK 没有该字段。返回名单受群安全策略限制时，只短期复用已读成员。
+            if getattr(page, "trigger_security_conf_limit", False):
+                logger.debug("飞书群成员名单受群安全策略限制，仅保留已读取的成员")
+                return members, False
             if not page.has_more:
                 return members, True
             if not page.page_token or page.page_token in seen_tokens:
