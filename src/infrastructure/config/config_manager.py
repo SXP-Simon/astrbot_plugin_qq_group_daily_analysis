@@ -283,9 +283,14 @@ class ConfigManager:
         return True
 
     def _is_group_match(self, target: str, item: str) -> bool:
-        """
-        核心匹配逻辑：判断名单中的 item 是否匹配目标的 target (Unified Message Origin, UMO 或 纯 ID)。
-        支持处理 Telegram 话题 (#) 和 独立隔离会话 (_) 的双向穿透匹配。
+        """检查群名单条目是否匹配目标会话。
+
+        Args:
+            target: 目标群号或 AstrBot 的完整会话标识。
+            item: 名单中配置的群号或完整会话标识。
+
+        Returns:
+            同一飞书群或匹配已有平台的群、话题、隔离会话时为 True。
         """
         if item == target:
             return True
@@ -313,6 +318,7 @@ class ConfigManager:
         def variants(session_id: str) -> set[str]:
             return {session_id, session_id.partition("#")[0], *session_id.split("_")}
 
+        # 旧配置和目标可能各自带话题或隔离会话后缀，双方都生成候选后取交集。
         return not variants(target_id).isdisjoint(variants(i_id))
 
     def get_max_messages(self) -> int:
