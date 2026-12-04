@@ -225,7 +225,14 @@ class AvatarDownloads:
 
 
 def _text_chunks(text: str) -> Iterator[str]:
-    """按自然段切分超长文本，为飞书 150 KB 的 JSON 请求上限留出余量。"""
+    """按自然段切分超长文本，为飞书 150 KB 的 JSON 请求上限留出余量。
+
+    Args:
+        text: 待发送的完整报告正文。
+
+    Yields:
+        按原顺序发送的文本片段。
+    """
 
     def size(chunk: str) -> int:
         content = json.dumps({"text": chunk}, ensure_ascii=False)
@@ -260,6 +267,12 @@ class LarkAdapter(PlatformAdapter[Client]):
     def __init__(
         self, bot_instance: Client, config: Mapping[str, object] | None = None
     ) -> None:
+        """绑定当前飞书机器人的客户端并初始化实例私有的资料缓存。
+
+        Args:
+            bot_instance: AstrBot 持有的飞书 HTTP 客户端。
+            config: 当前实例的身份配置和可选的共用头像下载连接池。
+        """
         super().__init__(bot_instance, config)
         configured = self.config.get("bot_self_ids")
         identities = (
@@ -571,7 +584,13 @@ class LarkAdapter(PlatformAdapter[Client]):
     def _log_profile_failure(
         self, operation: str, code: int | None, reason: str | None
     ) -> None:
-        """记录可降级的资料查询；同一实例五分钟内只提示一次同类权限错误。"""
+        """记录可降级的资料查询；同一实例五分钟内只提示一次同类权限错误。
+
+        Args:
+            operation: 失败的资料查询操作名称。
+            code: 飞书返回的业务错误码。
+            reason: 飞书返回的错误原因。
+        """
         if code in (99991672, 99991676):
             key = (operation, code)
             now = monotonic()
@@ -600,7 +619,14 @@ class LarkAdapter(PlatformAdapter[Client]):
         return list((await self._member_index(group_id)).values())
 
     async def _member_index(self, group_id: str) -> dict[str, UnifiedMember]:
-        """短时复用完整的群成员快照，同时查询同一群只翻一次页。"""
+        """复用群成员快照，并合并同一实例内的并发查询。
+
+        Args:
+            group_id: 当前机器人所在的飞书群 ID。
+
+        Returns:
+            按成员 open_id 索引的资料快照，可能只包含部分可见成员。
+        """
         async with self._member_lock:
             cached = self._members.get(group_id)
             if cached and cached[0] > monotonic():
@@ -617,7 +643,14 @@ class LarkAdapter(PlatformAdapter[Client]):
     async def _fetch_members(
         self, group_id: str
     ) -> tuple[dict[str, UnifiedMember], bool]:
-        """读取群成员和完整性标记，部分结果只作短时降级。"""
+        """分页读取当前机器人可见的群成员。
+
+        Args:
+            group_id: 目标飞书群 ID。
+
+        Returns:
+            按 open_id 索引的成员资料及名单是否完整的标记。
+        """
         members: dict[str, UnifiedMember] = {}
         seen_tokens: set[str] = set()
         token = ""
@@ -801,7 +834,16 @@ class LarkAdapter(PlatformAdapter[Client]):
     async def send_text_report(
         self, group_id: str, content: str, fallback_content: str | None = None
     ) -> bool:
-        """发送纯文本报告，只有超过飞书消息大小限制时才分段。"""
+        """发送纯文本报告，只有超过飞书消息大小限制时才分段。
+
+        Args:
+            group_id: 目标飞书群 ID。
+            content: 待发送的报告正文。
+            fallback_content: 平台通用接口提供的备用正文，飞书已使用纯文本。
+
+        Returns:
+            正文非空且每个分段均发送成功时为 True。
+        """
         for chunk in _text_chunks(content):
             if not await self.send_text(group_id, chunk):
                 return False

@@ -60,6 +60,7 @@ class BotManager:
             str, PlatformAdapter[object]
         ] = {}  # {platform_id: PlatformAdapter} - DDD 集成
         self._platforms: dict[str, object] = {}  # 存储平台对象以访问配置
+        # 配置中的补充 ID 可跨实例使用，自动探测的身份只归属于其来源实例。
         self._configured_self_ids: list[str] = []
         self._instance_self_ids: dict[str, list[str]] = {}
         self._context = None
@@ -149,6 +150,7 @@ class BotManager:
                 if identity and identity not in own_ids:
                     own_ids.append(identity)
             if same_client and platform_id in self._adapters:
+                # 同一客户端保留原适配器及其缓存，只同步新增的本机身份。
                 adapter_ids = self._adapters[platform_id].bot_self_ids
                 adapter_ids.extend(uid for uid in own_ids if uid not in adapter_ids)
                 return
@@ -194,7 +196,11 @@ class BotManager:
     def set_bot_self_ids(
         self, bot_self_ids: Sequence[str | int] | str | int | None
     ) -> None:
-        """设置机器人 ID 列表（支持单个 ID 或 ID 列表）"""
+        """更新配置提供的补充机器人身份，并同步至现有适配器。
+
+        Args:
+            bot_self_ids: 单个 ID、ID 列表或不提供新值时的 None。
+        """
         if not isinstance(bot_self_ids, (str, int)) and bot_self_ids is not None:
             self._configured_self_ids = [str(uid) for uid in bot_self_ids if uid]
         elif bot_self_ids:
@@ -252,6 +258,7 @@ class BotManager:
             from .adapters.lark_adapter import lark_client
 
             return lark_client(platform)
+        # 兼容未实现 get_client() 或尚未通过它暴露客户端的宿主适配器。
         get_client = getattr(platform, "get_client", None)
         client = get_client() if callable(get_client) else None
         return (
@@ -669,7 +676,14 @@ class BotManager:
         }
 
     def update_from_event(self, event: AstrMessageEvent) -> bool:
-        """从事件更新bot实例（用于手动命令）"""
+        """为手动命令登记当前事件所属的机器人客户端。
+
+        Args:
+            event: AstrBot 收到的当前平台消息事件。
+
+        Returns:
+            找到客户端并完成登记时为 True，客户端未就绪时为 False。
+        """
         # 兼容不同平台的 bot 实例属性名 (OneBot 使用 bot, Discord 使用 client)
         bot_instance = getattr(event, "bot", None) or getattr(event, "client", None)
 
