@@ -40,7 +40,11 @@ class BaseAnalyzer(ABC, Generic[TDataObject, TInputData]):
     config_manager: ConfigManager
 
     def _filtered_bot_ids(self) -> list[str]:
-        """直接调用分析器时也遵循机器人发言过滤开关。"""
+        """直接调用分析器时也遵循机器人发言过滤开关。
+
+        Returns:
+            开启过滤时返回配置的机器人 ID，否则返回空列表。
+        """
         return (
             self.config_manager.get_bot_self_ids()
             if self.config_manager.get_filter_bot_messages()

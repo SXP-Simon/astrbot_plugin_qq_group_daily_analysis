@@ -32,6 +32,7 @@ def extract_analysis_messages(
 
     Returns:
         正文、发送者和回复关系分开保存；仅有回复关系的消息也会保留。
+        提及使用内容段中的展示文字或成员引用，图片和平台原始载荷不进入提示词。
     """
     bot_ids = set(bot_self_ids)
     result: list[AnalysisTextMessage] = []
