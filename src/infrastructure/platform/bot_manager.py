@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from ...entrypoints.plugin_host import PluginHostProtocol
     from ..config.config_manager import ConfigManager
+    from .adapters.lark_adapter import AvatarDownloads
 
 
 class BotManager:
@@ -52,6 +53,7 @@ class BotManager:
     _auth_log_cache: OrderedDict[str, tuple[bool, str]]
 
     def __init__(self, config_manager: ConfigManager) -> None:
+        self._avatar_downloads: AvatarDownloads | None = None
         self.config_manager = config_manager
         self._bot_instances: dict[str, object] = {}  # {platform_id: bot_instance}
         self._adapters: dict[
@@ -71,6 +73,11 @@ class BotManager:
         self._auth_log_cache = (
             OrderedDict()
         )  # {cache_key: (enabled, rule)} 生命周期去重日志缓存 (FIFO 淘汰防膨胀)
+
+    async def close(self) -> None:
+        """插件卸载时关闭所有飞书实例共用的头像下载连接。"""
+        if self._avatar_downloads:
+            await self._avatar_downloads.close()
 
     def set_context(self, context: Context | None) -> None:
         """设置AstrBot上下文，并传递给所有支持的适配器"""
@@ -118,11 +125,18 @@ class BotManager:
                 platform_name = self.detect_platform_name(bot_instance)
 
             if platform_name == "lark":
-                from .adapters.lark_adapter import lark_app_id
+                from .adapters.lark_adapter import AvatarDownloads, lark_app_id
 
                 client_id = lark_app_id(bot_instance)
                 # 旧版飞书宿主会按显示名猜测事件身份。用当前客户端的应用 ID 识别自身。
-                event_self_id = None
+                open_id = getattr(self._platforms.get(platform_id), "bot_open_id", None)
+                event_self_id = (
+                    open_id
+                    if isinstance(open_id, str) and open_id.startswith("ou_")
+                    else None
+                )
+                if self._avatar_downloads is None:
+                    self._avatar_downloads = AvatarDownloads()
             else:
                 client_id = self._extract_bot_self_id(bot_instance)
 
@@ -153,6 +167,11 @@ class BotManager:
                 platform_config = getattr(platform_instance, "config", None)
                 if is_string_key_mapping(platform_config):
                     adapter_config["appid"] = platform_config.get("appid", "")
+                if platform_name == "lark":
+                    adapter_config.update(
+                        avatar_downloads=self._avatar_downloads,
+                        bot_open_id=event_self_id,
+                    )
                 adapter = PlatformAdapterFactory.create(
                     platform_name, bot_instance, adapter_config
                 )
@@ -345,6 +364,9 @@ class BotManager:
         platform = getattr(bot_instance, "platform", None)
         if isinstance(platform, str):
             return platform
+
+        if type(bot_instance).__module__.partition(".")[0] == "lark_oapi":
+            return "lark"
 
         # 检查已知的 API 特征（平台无关的方式）
         # OneBot/aiocqhttp 特征: 有 call_action 方法

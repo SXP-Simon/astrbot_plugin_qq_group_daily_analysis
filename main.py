@@ -458,6 +458,7 @@ class GroupDailyAnalysis(Star):
 
             if self.report_generator:
                 await self.report_generator.close()
+            await self.bot_manager.close()
 
             if hasattr(self, "event_dedup_store"):
                 try:

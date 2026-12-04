@@ -626,7 +626,7 @@ class ReportDispatcher:
                         sent = bool(
                             await adapter.send_text_report(group_id, text_report)
                         )
-                if not sent:
+                if not sent and not (adapter and adapter.get_platform_name() == "lark"):
                     sent = bool(
                         await self.message_sender.send_text(
                             group_id,

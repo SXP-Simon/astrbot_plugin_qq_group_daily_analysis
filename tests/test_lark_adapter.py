@@ -1,4 +1,7 @@
+import asyncio
 import json
+
+import httpx
 from time import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -15,6 +18,8 @@ from src.application.services.analysis_application_service import (
     AnalysisApplicationService,
 )
 from src.application.services.report_query_service import ReportQueryService
+from src.domain.services.analysis_domain_service import AnalysisDomainService
+from src.domain.value_objects.unified_message import MessageContentType
 from src.domain.services.message_cleaner_service import MessageCleanerService
 from src.infrastructure.analysis.utils.analysis_messages import (
     extract_analysis_messages,
@@ -73,6 +78,7 @@ async def test_reads_paginated_history_in_time_order():
     newer = Message(
         {
             "message_id": "om_new",
+            "parent_id": "om_old",
             "create_time": str(now * 1000),
             "msg_type": "post",
             "sender": {"id": "ou_alice", "sender_type": "user"},
@@ -119,11 +125,13 @@ async def test_reads_paginated_history_in_time_order():
         ("om_old", "小林", "早些"),
         ("om_new", "小林", "晚些"),
     ]
+    assert messages[1].reply_to_id == "om_old"
+    assert AnalysisDomainService().analyze_user_activity(messages)["ou_alice"]["reply_count"] == 1
     requests = [call.args[0] for call in history.await_args_list]
     assert requests[0].container_id == "oc_group"
     assert requests[0].start_time == str(now - 60)
     assert requests[1].page_token == "next"
-    assert requests[1].page_size == 1
+    assert requests[1].page_size == 50
 
 
 @pytest.mark.asyncio
@@ -543,8 +551,10 @@ async def test_avatar_data_uses_image_response_without_bot_credentials(monkeypat
     client = Client.builder().app_id("cli_test").app_secret("test").build()
     adapter = LarkAdapter(client)
     types = iter(["image/png", "text/html"])
+    connections = []
 
     async def download(request):
+        connections.append(request.transport)
         assert "Authorization" not in request.headers
         return web.Response(body=b"png", content_type=next(types))
 
@@ -558,6 +568,10 @@ async def test_avatar_data_uses_image_response_without_bot_credentials(monkeypat
             == "data:image/png;base64,cG5n"
         )
         assert await adapter.get_user_avatar_data("ou_member") is None
+        assert connections[0] is connections[1]
+        session = adapter.avatar_downloads.session()
+        await adapter.avatar_downloads.close()
+        assert session.closed
 
 
 def test_bot_events_keep_each_accounts_own_ids():
@@ -649,3 +663,280 @@ async def test_lark_history_filters_only_the_current_bot(with_open_id, monkeypat
         assert result["success"]
         sent_to_analyzer = analyzer.analyze_topics.await_args.args[0]
         assert {msg.message_id for msg in sent_to_analyzer} == expected
+
+
+def sdk_adapter(**services):
+    return LarkAdapter(
+        SimpleNamespace(im=SimpleNamespace(v1=SimpleNamespace(**services)))
+    )
+
+
+@pytest.mark.asyncio
+async def test_empty_posts_mentions_and_media_are_counted_at_the_history_boundary():
+    rows = [
+        ("empty", [[], [{"tag": "hr"}], [{"tag": "text", "text": " "}]]),
+        ("media", [[{"tag": "emotion", "emoji_type": "OK"}, {"tag": "media"}]]),
+        ("mention", [[{"tag": "at", "user_id": "@_user_5"}], [{"tag": "hr"}]]),
+    ]
+    items = [
+        Message(
+            {
+                "message_id": mid,
+                "msg_type": "post",
+                "sender": {"id": "ou_member"},
+                "create_time": str(int(time()) * 1000),
+                "body": {"content": json.dumps({"content": content})},
+            }
+        )
+        for mid, content in rows
+    ]
+    adapter = sdk_adapter(
+        message=SimpleNamespace(
+            alist=AsyncMock(return_value=response(items=items, has_more=False))
+        ),
+        chat_members=SimpleNamespace(
+            aget=AsyncMock(side_effect=httpx.ConnectError("offline"))
+        ),
+    )
+    messages = await adapter.fetch_messages("oc_group")
+    assert [m.message_id for m in messages] == ["mention", "media"]
+    assert messages[0].text_content == "@_user_5"
+    assert [p.type for p in messages[1].contents] == [
+        MessageContentType.EMOJI,
+        MessageContentType.VIDEO,
+    ]
+    stats = AnalysisDomainService().analyze_user_activity(messages)["ou_member"]
+    assert (stats["emoji_count"], stats["char_count"]) == (1, 0)
+
+
+@pytest.mark.asyncio
+async def test_member_snapshot_retries_partial_pages_then_shares_complete_index(
+    monkeypatch,
+):
+    clock = Mock(return_value=100.0)
+    monkeypatch.setattr(
+        "src.infrastructure.platform.adapters.lark_adapter.monotonic", clock
+    )
+    member = SimpleNamespace(member_id="ou_member", name="小林")
+    page = lambda token: response(items=[member], has_more=True, page_token=token)
+    query = AsyncMock(
+        side_effect=[
+            page("a"),
+            page("b"),
+            page("a"),
+            httpx.ReadTimeout("offline"),
+            response(items=[member], has_more=False),
+        ]
+    )
+    adapter = sdk_adapter(chat_members=SimpleNamespace(aget=query))
+    assert (await adapter.get_member_info("oc_group", "ou_member")).nickname == "小林"
+    assert await adapter.get_member_info("oc_group", "ou_absent") is None
+    assert query.await_count == 3
+    clock.return_value += 6
+    assert await adapter.get_member_info("oc_group", "ou_member") is None
+    clock.return_value += 6
+    members = await asyncio.gather(
+        *(adapter.get_member_info("oc_group", "ou_member") for _ in range(8))
+    )
+    assert [m.nickname for m in members] == ["小林"] * 8
+    assert await adapter.get_member_info("oc_group", "ou_absent") is None
+    assert query.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_history_before_window_and_cyclic_chat_list():
+    stamp = int(time()) - 3600
+    history = AsyncMock()
+    adapter = sdk_adapter(
+        message=SimpleNamespace(
+            aget=AsyncMock(
+                return_value=response(
+                    items=[
+                        SimpleNamespace(
+                            chat_id="oc_group", create_time=str(stamp * 1000)
+                        )
+                    ]
+                )
+            ),
+            alist=history,
+        ),
+        chat=SimpleNamespace(
+            alist=AsyncMock(
+                side_effect=[
+                    response(items=[], has_more=True, page_token=token)
+                    for token in ("a", "b", "a")
+                ]
+            ),
+            aget=AsyncMock(side_effect=httpx.ReadTimeout("offline")),
+        ),
+    )
+    assert (
+        await adapter.fetch_messages("oc_group", since_ts=stamp + 1, before_id="anchor")
+        == []
+    )
+    history.assert_not_awaited()
+    with pytest.raises(RuntimeError, match="分页"):
+        await adapter.get_group_list()
+    assert await adapter.get_group_info("oc_group") is None
+
+
+@pytest.mark.asyncio
+async def test_report_keeps_paragraphs_and_splits_only_at_feishu_byte_limit():
+    create = AsyncMock(return_value=response())
+    adapter = sdk_adapter(message=SimpleNamespace(acreate=create))
+    text = "第一段\\n\\n第二段"
+    assert await adapter.send_text_report("oc_group", text)
+
+    def chunks():
+        return [
+            json.loads(c.args[0].request_body.content)["text"]
+            for c in create.await_args_list
+        ]
+
+    assert chunks() == [text]
+    create.reset_mock()
+    large = text + "\\n" + '中😀"\\\\' * 15000
+    assert await adapter.send_text_report("oc_group", large)
+    assert "".join(chunks()) == large and len(chunks()) > 1
+    for call in create.await_args_list:
+        body = call.args[0].request_body
+        assert (
+            len(
+                json.dumps(
+                    {
+                        "receive_id": body.receive_id,
+                        "msg_type": body.msg_type,
+                        "content": body.content,
+                    }
+                ).encode()
+            )
+            < 150_000
+        )
+    create.side_effect = httpx.ReadTimeout("offline")
+    assert not await adapter.send_text_report("oc_group", text)
+
+
+@pytest.mark.asyncio
+async def test_avatar_batch_deduplicates_and_limits_parallel_requests(monkeypatch):
+    adapter = sdk_adapter()
+    pending = peak = 0
+
+    async def lookup(uid, size):
+        nonlocal pending, peak
+        pending += 1
+        peak = max(peak, pending)
+        await asyncio.sleep(0)
+        pending -= 1
+        return uid
+
+    query = AsyncMock(side_effect=lookup)
+    monkeypatch.setattr(adapter, "get_user_avatar_url", query)
+    ids = [f"ou_{n}" for n in range(9)] * 2
+    assert await adapter.batch_get_avatar_urls(ids) == {uid: uid for uid in ids}
+    assert query.await_count == 9 and 1 < peak <= 4
+
+
+@pytest.mark.asyncio
+async def test_reply_mentions_filter_only_commands_for_the_current_bot(monkeypatch):
+    client = Client.builder().app_id("cli_own").app_secret("test").build()
+    adapter = LarkAdapter(client, {"bot_self_ids": ["configured"]})
+    assert set(adapter.bot_self_ids) == {"configured", "cli_own"}
+    assert BotManager(Mock()).detect_platform_name(client) == "lark"
+    rows = [
+        Message(
+            {
+                "message_id": uid,
+                "parent_id": "om_parent",
+                "msg_type": "text",
+                "sender": {"id": "ou_sender"},
+                "create_time": str(int(time()) * 1000),
+                "mentions": [{"key": "@_user_1", "id": uid, "name": uid}],
+                "body": {"content": '{"text":"@_user_1 /路径"}'},
+            }
+        )
+        for uid in ("ou_bot", "ou_peer")
+    ]
+    monkeypatch.setattr(
+        client.im.v1.message,
+        "alist",
+        AsyncMock(return_value=response(items=rows, has_more=False)),
+    )
+    monkeypatch.setattr(
+        client.im.v1.chat_members,
+        "aget",
+        AsyncMock(return_value=response(items=[], has_more=False)),
+    )
+    info = AsyncMock(
+        return_value=SimpleNamespace(
+            success=lambda: True,
+            raw=SimpleNamespace(content=b'{"bot":{"open_id":"ou_bot"}}'),
+        )
+    )
+    monkeypatch.setattr(client, "arequest", info)
+    for _ in range(2):
+        messages = await adapter.fetch_messages("oc_group")
+        cleaned = MessageCleanerService().clean_messages(
+            messages, adapter.bot_self_ids, filter_bot_messages=False
+        )
+        assert [m.message_id for m in cleaned] == ["ou_peer"]
+        assert [
+            m["content"]
+            for m in extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
+        ] == ["[回复:om_parent] @ou_peer /路径"]
+    info.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["file", "upload", "post"])
+async def test_manual_image_failure_delivers_plain_report_once(
+    tmp_path, monkeypatch, failure
+):
+    from frontend_stop_support import (
+        CaptionConfig,
+        HostEvent,
+        StubTaskManager,
+        make_handler,
+    )
+
+    path = tmp_path / "image.png"
+    if failure != "file":
+        path.write_bytes(b"test")
+    monkeypatch.setattr(
+        "src.infrastructure.platform.adapters.lark_adapter.Image",
+        lambda **_: SimpleNamespace(
+            convert_to_file_path=AsyncMock(return_value=str(path))
+        ),
+    )
+    upload = AsyncMock(return_value=response(image_key="key"))
+    if failure == "upload":
+        upload.side_effect = httpx.ConnectError("offline")
+    create = AsyncMock(
+        side_effect=[httpx.ReadTimeout("offline"), response()]
+        if failure == "post"
+        else [response()]
+    )
+    adapter = sdk_adapter(
+        image=SimpleNamespace(acreate=upload), message=SimpleNamespace(acreate=create)
+    )
+    report = "日报\\n\\n第一节\\n\\n第二节"
+    generator = SimpleNamespace(
+        generate_image_report=AsyncMock(return_value=(str(path), None)),
+        generate_text_report=lambda _: report,
+    )
+    handler = make_handler(object(), StubTaskManager(), generator, CaptionConfig())
+    handler.save_report_to_history = Mock()
+    result = {
+        "group_id": "oc_group",
+        "platform_id": "feishu",
+        "analysis_result": {},
+        "adapter": adapter,
+    }
+    async for _ in handler.send_analysis_report(HostEvent(), result):
+        pass
+    texts = [
+        json.loads(c.args[0].request_body.content)["text"]
+        for c in create.await_args_list
+        if c.args[0].request_body.msg_type == "text"
+    ]
+    assert texts == [report]
+    assert not await adapter.send_file("oc_group", str(tmp_path / "missing"))
