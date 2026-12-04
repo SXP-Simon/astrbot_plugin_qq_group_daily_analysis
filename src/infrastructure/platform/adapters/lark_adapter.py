@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypedDict, runtime_checkable
 
+import aiohttp
+import httpx
 from astrbot.api.message_components import Image
 from lark_oapi import Client
+from lark_oapi.api.contact.v3 import GetUserRequest
 from lark_oapi.api.im.service import ImService
 from lark_oapi.api.im.v1 import (
     CreateFileRequest,
@@ -39,7 +43,7 @@ from ....utils.logger import logger
 from ..base import PlatformAdapter
 
 if TYPE_CHECKING:
-    from lark_oapi.api.im.v1 import Message
+    from lark_oapi.api.im.v1 import GetChatResponseBody, Message
     from lark_oapi.api.im.v1.version import V1
 
     from ....domain.value_objects.platform_capabilities import PlatformCapabilities
@@ -247,6 +251,7 @@ class LarkAdapter(PlatformAdapter[Client]):
 
         messages: list[UnifiedMessage] = []
         token = ""
+        seen_tokens: set[str] = set()
         passed_anchor = False
         while len(messages) < target:
             builder = (
@@ -322,9 +327,12 @@ class LarkAdapter(PlatformAdapter[Client]):
                 )
                 if len(messages) == target:
                     break
-            if not page.has_more or not page.page_token or page.page_token == token:
+            if len(messages) == target or not page.has_more:
                 break
+            if not page.page_token or page.page_token in seen_tokens:
+                raise RuntimeError("飞书群历史分页游标未前进，消息记录不完整")
             token = page.page_token
+            seen_tokens.add(token)
         if any(message.sender_name == message.sender_id for message in messages):
             names = {
                 member.user_id: member.nickname
@@ -377,12 +385,9 @@ class LarkAdapter(PlatformAdapter[Client]):
         Returns:
             统一格式的群资料，飞书拒绝查询时返回 None。
         """
-        response = await self._im.chat.aget(
-            GetChatRequest.builder().chat_id(group_id).build()
-        )
-        if not response.success() or response.data is None:
+        group = await self._get_chat(group_id)
+        if group is None:
             return None
-        group = response.data
         return UnifiedGroup(
             group_id,
             group.name or group_id,
@@ -390,6 +395,20 @@ class LarkAdapter(PlatformAdapter[Client]):
             description=group.description,
             platform=self.platform_name,
         )
+
+    async def _get_chat(self, group_id: str) -> GetChatResponseBody | None:
+        """读取群资料和头像共用的会话信息。
+
+        Args:
+            group_id: 目标群 ID。
+
+        Returns:
+            飞书返回的群资料，查询失败时为空。
+        """
+        response = await self._im.chat.aget(
+            GetChatRequest.builder().chat_id(group_id).build()
+        )
+        return response.data if response.success() else None
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
         """分页读取可见的群成员。
@@ -467,9 +486,34 @@ class LarkAdapter(PlatformAdapter[Client]):
             size: 期望的头像尺寸。
 
         Returns:
-            当前飞书适配器未提供头像链接，返回 None。
+            通讯录可见成员的头像链接；无权限或无头像时为空。
         """
-        return None
+        if not user_id.startswith("ou_") or self.bot.contact is None:
+            return None
+        request = GetUserRequest.builder().user_id_type("open_id").user_id(user_id)
+        try:
+            response = await self.bot.contact.v3.user.aget(request.build())
+        except httpx.RequestError:
+            return None
+        if not response.success() or not response.data or not response.data.user:
+            return None
+        avatar = response.data.user.avatar
+        if avatar is None:
+            return None
+        sizes = (
+            (72, avatar.avatar_72),
+            (240, avatar.avatar_240),
+            (640, avatar.avatar_640),
+        )
+        for width, url in sizes:
+            if width >= size and url:
+                return url
+        return (
+            avatar.avatar_origin
+            or avatar.avatar_640
+            or avatar.avatar_240
+            or avatar.avatar_72
+        )
 
     async def get_user_avatar_data(self, user_id: str, size: int = 100) -> str | None:
         """查询成员头像数据。
@@ -479,9 +523,28 @@ class LarkAdapter(PlatformAdapter[Client]):
             size: 期望的头像尺寸。
 
         Returns:
-            当前飞书适配器未提供头像数据，返回 None。
+            可内嵌的头像数据，头像不可读取时为空。
         """
-        return None
+        url = await self.get_user_avatar_url(user_id, size)
+        if not url:
+            return None
+        try:
+            async with (
+                aiohttp.ClientSession(
+                    timeout=aiohttp.ClientTimeout(total=15), trust_env=True
+                ) as session,
+                session.get(url) as response,
+            ):
+                response.raise_for_status()
+                mime = response.content_type
+                if not mime.startswith("image/"):
+                    return None
+                content = await response.read()
+        except (aiohttp.ClientError, TimeoutError):
+            return None
+        if not content:
+            return None
+        return f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}"
 
     async def get_group_avatar_url(self, group_id: str, size: int = 100) -> str | None:
         """查询群头像链接。
@@ -491,9 +554,10 @@ class LarkAdapter(PlatformAdapter[Client]):
             size: 期望的头像尺寸。
 
         Returns:
-            当前飞书适配器未提供群头像，返回 None。
+            群资料中的头像链接；飞书提供单一尺寸。
         """
-        return None
+        group = await self._get_chat(group_id)
+        return group.avatar if group else None
 
     async def batch_get_avatar_urls(
         self, user_ids: list[str], size: int = 100
@@ -505,9 +569,12 @@ class LarkAdapter(PlatformAdapter[Client]):
             size: 期望的头像尺寸。
 
         Returns:
-            各成员 ID 对应的空头像链接。
+            各成员 ID 对应的头像链接，不可见的成员为空。
         """
-        return dict.fromkeys(user_ids)
+        return {
+            uid: await self.get_user_avatar_url(uid, size)
+            for uid in dict.fromkeys(user_ids)
+        }
 
     async def _send(
         self,

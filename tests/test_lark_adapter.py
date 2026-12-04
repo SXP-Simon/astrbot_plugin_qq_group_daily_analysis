@@ -4,6 +4,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from lark_oapi.api.contact.v3 import User
 from lark_oapi import Client
 from lark_oapi.api.im.v1 import Message
 
@@ -476,6 +479,85 @@ async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries(
         m["content"]
         for m in extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
     ] == ["@测试 机器人 看 /群分析 的说明", "Meeting notes hello world next line"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tokens", [[None], ["a", "a"], ["a", "b", "a"]])
+async def test_incomplete_lark_history_is_reported(tokens, monkeypatch):
+    """还有下一页却没有新游标时，不将部分历史作为完整报告的输入。"""
+    client = Client.builder().app_id("cli_test").app_secret("test").build()
+    history = AsyncMock(
+        side_effect=[response(items=[], has_more=True, page_token=t) for t in tokens]
+    )
+    monkeypatch.setattr(client.im.v1.message, "alist", history)
+    with pytest.raises(RuntimeError, match="消息记录不完整"):
+        await LarkAdapter(client).fetch_messages("oc_group")
+    assert history.await_count == len(tokens)
+
+
+@pytest.mark.asyncio
+async def test_member_and_group_avatars_use_their_respective_apis(monkeypatch):
+    """通讯录按尺寸返回成员头像，缺少权限只影响该成员；群头像来自群资料。"""
+    client = Client.builder().app_id("cli_test").app_secret("test").build()
+    adapter = LarkAdapter(client)
+    avatar = {
+        "avatar_72": "https://example.test/small",
+        "avatar_640": "https://example.test/large",
+    }
+    visible = User({"avatar": avatar})
+    denied = SimpleNamespace(success=lambda: False, data=None)
+
+    async def get_user(request):
+        assert request.user_id_type == "open_id"
+        return response(user=visible) if request.user_id == "ou_visible" else denied
+
+    lookup = AsyncMock(side_effect=get_user)
+    monkeypatch.setattr(client.contact.v3.user, "aget", lookup)
+    assert await adapter.batch_get_avatar_urls(
+        ["ou_visible", "ou_external", "ou_visible", "cli_app"], 40
+    ) == {
+        "ou_visible": avatar["avatar_72"],
+        "ou_external": None,
+        "cli_app": None,
+    }
+    assert lookup.await_count == 2
+    assert await adapter.get_user_avatar_url("ou_visible", 240) == avatar["avatar_640"]
+    assert await adapter.get_user_avatar_url("ou_visible", 1024) == avatar["avatar_640"]
+    visible.avatar = None
+    assert await adapter.get_user_avatar_url("ou_visible") is None
+
+    group = AsyncMock(
+        side_effect=[response(avatar="https://example.test/group"), denied]
+    )
+    monkeypatch.setattr(client.im.v1.chat, "aget", group)
+    assert (
+        await adapter.get_group_avatar_url("oc_group") == "https://example.test/group"
+    )
+    assert group.await_args.args[0].chat_id == "oc_group"
+    assert await adapter.get_group_avatar_url("oc_hidden") is None
+
+
+@pytest.mark.asyncio
+async def test_avatar_data_uses_image_response_without_bot_credentials(monkeypatch):
+    """下载飞书返回的图片并保留类型，非图片响应不作为头像使用。"""
+    client = Client.builder().app_id("cli_test").app_secret("test").build()
+    adapter = LarkAdapter(client)
+    types = iter(["image/png", "text/html"])
+
+    async def download(request):
+        assert "Authorization" not in request.headers
+        return web.Response(body=b"png", content_type=next(types))
+
+    app = web.Application()
+    app.router.add_get("/avatar", download)
+    async with TestServer(app) as server:
+        url = str(server.make_url("/avatar"))
+        monkeypatch.setattr(adapter, "get_user_avatar_url", AsyncMock(return_value=url))
+        assert (
+            await adapter.get_user_avatar_data("ou_member")
+            == "data:image/png;base64,cG5n"
+        )
+        assert await adapter.get_user_avatar_data("ou_member") is None
 
 
 def test_bot_events_keep_each_accounts_own_ids():

@@ -105,6 +105,35 @@ def test_standard_text_report_api_has_no_qq_platform_switches():
     assert list(parameters) == ["self", "analysis_result"]
 
 
+def test_plain_text_report_resolves_only_known_lark_members():
+    """文本回退保留普通方括号，也能将紧邻中文的飞书编号转换为昵称。"""
+    stats = SimpleNamespace(
+        message_count=2,
+        participant_count=2,
+        total_characters=10,
+        emoji_count=0,
+        most_active_period="12:00-13:00",
+        golden_quotes=[],
+    )
+    topic = SimpleNamespace(
+        topic="测试",
+        contributors=["ou_alice"],
+        detail="由[ou_alice]和ou_bob完成 [TODO] [ou_other]",
+    )
+    result = {
+        "statistics": stats,
+        "topics": [topic],
+        "user_titles": [],
+        "user_analysis": {
+            "ou_alice": {"nickname": "小林"},
+            "ou_bob": {"nickname": "ou_bob"},
+        },
+    }
+    report = build_generator_without_io().generate_text_report(result)
+    assert "参与者: 小林" in report
+    assert "由小林和群友完成 [TODO] [ou_other]" in report
+
+
 def test_non_qq_text_report_does_not_use_qq_histogram_path():
     generator = build_generator_without_io()
     statistics = SimpleNamespace(

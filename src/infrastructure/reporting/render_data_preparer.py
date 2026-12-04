@@ -32,7 +32,7 @@ from ...shared.type_guards import (
     is_string_mapping,
 )
 from ...utils.logger import logger
-from .display_names import normalize_display_name
+from .display_names import normalize_display_name, resolve_lark_names
 from .profile_mappings import resolve_profile_info
 
 if TYPE_CHECKING:
@@ -328,27 +328,32 @@ class RenderDataPreparer:
         if not review:
             return ""
         review_data = review.to_dict() if isinstance(review, QualityReview) else review
-        if common_context["hide_user_names"]:
+        hide_names = common_context["hide_user_names"]
+        if hide_names or any(
+            uid.startswith("ou_") for uid in analysis_result.get("user_analysis") or {}
+        ):
             dimensions = review_data.get("dimensions", [])
             review_data = {
                 **review_data,
                 "title": self.sanitize_identity_text(
-                    str(review_data.get("title", "")), analysis_result, True
+                    str(review_data.get("title", "")), analysis_result, hide_names
                 ),
                 "subtitle": self.sanitize_identity_text(
-                    str(review_data.get("subtitle", "")), analysis_result, True
+                    str(review_data.get("subtitle", "")), analysis_result, hide_names
                 ),
                 "summary": self.sanitize_identity_text(
-                    str(review_data.get("summary", "")), analysis_result, True
+                    str(review_data.get("summary", "")), analysis_result, hide_names
                 ),
                 "dimensions": [
                     {
                         **dimension,
                         "name": self.sanitize_identity_text(
-                            str(dimension.get("name", "")), analysis_result, True
+                            str(dimension.get("name", "")), analysis_result, hide_names
                         ),
                         "comment": self.sanitize_identity_text(
-                            str(dimension.get("comment", "")), analysis_result, True
+                            str(dimension.get("comment", "")),
+                            analysis_result,
+                            hide_names,
                         ),
                     }
                     for dimension in (dimensions if is_object_list(dimensions) else [])
@@ -512,7 +517,8 @@ class RenderDataPreparer:
                 )
             else:
                 contributors = "、".join(
-                    normalize_display_name(name) for name in topic.contributors
+                    normalize_display_name(resolve_lark_names(name, user_analysis))
+                    for name in topic.contributors
                 )
             topics_list.append(
                 {
@@ -564,7 +570,7 @@ class RenderDataPreparer:
                 cdn_base_url=cdn_base_url,
             )
             title_reason = title.reason
-            if hide_user_names:
+            if hide_user_names or allow_alphanumeric_user_ids:
                 title_reason = await self.render_mentions(
                     title.reason,
                     avatar_url_getter,
@@ -573,12 +579,18 @@ class RenderDataPreparer:
                     avatar_cache_namespace,
                     avatar_reuse_registry,
                     avatar_reuse_aliases,
-                    hide_user_names=True,
+                    hide_user_names=hide_user_names,
                     allow_alphanumeric_user_ids=allow_alphanumeric_user_ids,
                 )
             title_data: dict[str, object] = {
-                "name": "" if hide_user_names else normalize_display_name(title.name),
-                "title": title.title,
+                "name": ""
+                if hide_user_names
+                else normalize_display_name(
+                    resolve_lark_names(title.name, user_analysis)
+                ),
+                "title": self.sanitize_identity_text(
+                    title.title, analysis_result, hide_user_names
+                ),
                 "mbti": title.mbti,
                 "reason": title_reason,
                 "avatar_data": avatar_data,
@@ -637,7 +649,9 @@ class RenderDataPreparer:
                     ),
                     "sender": ""
                     if hide_user_names
-                    else normalize_display_name(golden_quote.sender),
+                    else normalize_display_name(
+                        resolve_lark_names(golden_quote.sender, user_analysis)
+                    ),
                     "reason": processed_reason,
                     "avatar_url": avatar_url,
                 }
@@ -920,7 +934,7 @@ class RenderDataPreparer:
             处理后的脱敏文本。
         """
         if not hide_user_names:
-            return str(text)
+            return resolve_lark_names(str(text), analysis_result.get("user_analysis"))
         sanitized = str(text)
         user_analysis = analysis_result.get("user_analysis") or {}
         known_ids = {

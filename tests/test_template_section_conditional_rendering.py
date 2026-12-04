@@ -69,6 +69,40 @@ async def fake_avatar(uid, ns=None):
     return None
 
 
+@pytest.mark.asyncio
+async def test_lark_references_in_rendered_report_sections(tmp_path):
+    """用正式模板验证画像评语、话题、金句和群聊评价中的成员引用。"""
+    generator = ReportGenerator(MockConfigManager(), tmp_path)
+    uid = "ou_member"
+    result = create_analysis_result()
+    result["user_analysis"] = {uid: {"nickname": "小岚"}}
+    result["topics"][0].detail = f"[{uid}] 提议周末去公园"
+    title = result["user_titles"][0]
+    title.user_id, title.reason = uid, f"与 [{uid}] 一起选路线"
+    quote = result["statistics"].golden_quotes[0]
+    quote.user_id, quote.content = uid, f"[{uid}] 的公园见闻"
+    result["chat_quality_review"] = {
+        "title": "讨论",
+        "subtitle": "",
+        "summary": f"[{uid}] 把集合地点说清楚了",
+        "dimensions": [{"name": "日常", "percentage": 100, "comment": f"[{uid}] 发起讨论"}],
+    }
+    try:
+        payload = await generator.prepare_render_data(
+            result,
+            template_theme="scrapbook",
+            avatar_url_getter=fake_avatar,
+            avatar_cache_namespace="demo",
+            allow_alphanumeric_user_ids=True,
+        )
+        for section in ("topics_html", "titles_html", "quotes_html", "chat_quality_html"):
+            assert uid not in payload[section]
+            assert "小岚" in payload[section]
+        assert "user-capsule" in payload["titles_html"]
+    finally:
+        await generator.close()
+
+
 def create_analysis_result(empty=False):
     if empty:
         topics = []

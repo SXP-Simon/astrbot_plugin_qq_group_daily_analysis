@@ -294,7 +294,15 @@ LARK_CAPABILITIES = PlatformCapabilities(
     supports_image_message=True,
     supports_file_message=True,
     supports_reply_message=True,
-    supports_user_avatar=False,
+    supports_user_avatar=True,
+    supports_group_avatar=True,
+    avatar_needs_api_call=True,
+    avatar_sizes=(72, 240, 640),
+)
+
+# 报告正文中允许按字母数字标识引用已知成员的平台。
+ALPHANUMERIC_USER_ID_PLATFORMS = frozenset(
+    {"qq_official", "qq_official_webhook", "lark"}
 )
 
 # 能力查找表（映射平台标识到能力对象）

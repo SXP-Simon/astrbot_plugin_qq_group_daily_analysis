@@ -551,9 +551,12 @@ AI:     (自动调用 group_daily_analysis_trigger)
 | 用途 | 应用权限 |
 | --- | --- |
 | 读取群历史 | `im:message.group_msg`，以及 `im:message:readonly` 或 `im:message` |
-| 定时发现群聊、读取群名 | `im:chat:read` |
+| 定时发现群聊、读取群名及群头像 | `im:chat:read` |
 | 补全群成员昵称 | `im:chat.members:read` |
+| 显示成员头像（可选） | 开通[获取单个用户信息](https://open.feishu.cn/document/server-docs/contact-v3/user/get)所需的通讯录权限，并将目标成员纳入应用可见范围。头像不可见时报告使用默认图。 |
 | 发送报告、上传图片和文件 | `im:message:send_as_bot`、`im:resource` |
+
+开通群历史权限后，普通发言无需 @ 机器人也能参与分析。默认过滤机器人自身消息和以 `/` 开头的命令。
 
 AstrBot 管理员可在群中使用 `/群分析`。启用「每日群漫画」并配置绘图服务后，在群中使用 `/群漫画`，完成的图片会发回原群。定时推送或群白名单可填写 `机器人实例ID:GroupMessage:oc_群ID`。
 

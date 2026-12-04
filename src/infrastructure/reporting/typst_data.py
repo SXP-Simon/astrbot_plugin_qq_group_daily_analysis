@@ -89,7 +89,7 @@ class TypstDataPreparer:
                 {
                     "sender": ""
                     if self.identity.hide_names
-                    else normalize_display_name(quote.sender),
+                    else normalize_display_name(self.identity.plain(quote.sender)),
                     "content": await self.identity.rich_text(quote.content),
                     "reason": await self.identity.rich_text(quote.reason),
                     "avatar": await self.identity.avatar(str(quote.user_id or "")),
@@ -169,7 +169,7 @@ class TypstDataPreparer:
                 {
                     "name": ""
                     if self.identity.hide_names
-                    else normalize_display_name(portrait.name),
+                    else normalize_display_name(self.identity.plain(portrait.name)),
                     "title": self.identity.plain(portrait.title),
                     "profile": self.identity.plain(str(profile["profile_display"])),
                     "mbti": self.identity.plain(portrait.mbti),

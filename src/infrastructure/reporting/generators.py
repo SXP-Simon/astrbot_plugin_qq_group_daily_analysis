@@ -34,6 +34,7 @@ from .avatar_service import (
     AvatarService,
 )
 from .custom_t2i_client import render_custom_t2i
+from .display_names import resolve_lark_names
 from .image_backends import CustomImageBackend, HostImageBackend, NativeImageBackend
 from .image_preparation import ImageReportRequest
 from .image_rendering import ImageReportSession
@@ -663,7 +664,7 @@ class ReportGenerator(IReportGenerator):
             report += f'{i}. "{golden_quote.content}" —— {golden_quote.sender}\n'
             report += f"   {golden_quote.reason}\n\n"
 
-        return report
+        return resolve_lark_names(report, analysis_result.get("user_analysis"))
 
     async def generate_markdown_report(
         self,

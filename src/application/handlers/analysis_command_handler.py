@@ -26,6 +26,7 @@ from ...domain.repositories.platform_adapter_repository import (
     MarkdownImageSupportProtocol,
     PlatformAdapterProtocol,
 )
+from ...domain.value_objects.platform_capabilities import ALPHANUMERIC_USER_ID_PLATFORMS
 from ...domain.value_objects.task_event import TaskEvent
 from ...infrastructure.reporting.html_renderer import bind_group_html_renderer
 from ...infrastructure.reporting.report_image import save_report_image
@@ -527,7 +528,8 @@ class AnalysisCommandHandler:
 
         output_format_list = self.config_manager.get_output_format()
         output_format = output_format_list[0] if output_format_list else "image"
-        is_qq_official = adapter.get_platform_name() in {
+        platform_name = adapter.get_platform_name()
+        is_qq_official = platform_name in {
             "qq_official",
             "qq_official_webhook",
         }
@@ -579,7 +581,8 @@ class AnalysisCommandHandler:
                         avatar_url_getter=avatar_url_getter,
                         nickname_getter=nickname_getter,
                         avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=is_qq_official,
+                        allow_alphanumeric_user_ids=platform_name
+                        in ALPHANUMERIC_USER_ID_PLATFORMS,
                         template_theme=template_theme,
                     ),
                     stop_request,
@@ -630,7 +633,8 @@ class AnalysisCommandHandler:
                         avatar_url_getter=avatar_url_getter,
                         nickname_getter=nickname_getter,
                         avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=is_qq_official,
+                        allow_alphanumeric_user_ids=platform_name
+                        in ALPHANUMERIC_USER_ID_PLATFORMS,
                         template_theme=template_theme,
                         trace_id=cur_trace_id,
                     ),

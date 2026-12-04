@@ -14,6 +14,7 @@ from urllib.parse import quote
 from ...domain.repositories.platform_adapter_repository import (
     MarkdownImageSupportProtocol,
 )
+from ...domain.value_objects.platform_capabilities import ALPHANUMERIC_USER_ID_PLATFORMS
 from ...shared.constants import AnalysisStage
 from ...shared.trace_context import TraceContext, strip_control_characters
 from ...shared.type_guards import is_object_list, is_string_mapping
@@ -67,6 +68,13 @@ class ReportDispatcher:
     def _is_qq_official(self, platform_id: str | None) -> bool:
         adapter = self.message_sender.bot_manager.get_adapter(platform_id)
         return bool(adapter and adapter.get_platform_name() == "qq_official")
+
+    def _allows_alphanumeric_user_ids(self, platform_id: str | None) -> bool:
+        """判断当前实例的报告是否允许使用字母数字成员 ID。"""
+        adapter = self.message_sender.bot_manager.get_adapter(platform_id)
+        return bool(
+            adapter and adapter.get_platform_name() in ALPHANUMERIC_USER_ID_PLATFORMS
+        )
 
     # 复用多平台通用 Markdown 结构化排版的平台（如 Telegram、Discord、Satori）：
     # 身份自动降级为昵称文本，排版与结构化报告一致。
@@ -198,7 +206,9 @@ class ReportDispatcher:
                         html_render,
                         avatar_url_getter=avatar_url_getter,
                         avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                        allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
+                            platform_id
+                        ),
                         template_theme=template_theme,
                     )
             else:
@@ -211,7 +221,9 @@ class ReportDispatcher:
                     html_render,
                     avatar_url_getter=avatar_url_getter,
                     avatar_cache_namespace=platform_id,
-                    allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                    allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
+                        platform_id
+                    ),
                     template_theme=template_theme,
                 )
         except Exception as e:
@@ -407,7 +419,9 @@ class ReportDispatcher:
                         group_id,
                         avatar_url_getter=avatar_url_getter,
                         avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                        allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
+                            platform_id
+                        ),
                         template_theme=template_theme,
                         trace_id=trace_id,
                     )
@@ -420,7 +434,9 @@ class ReportDispatcher:
                     group_id,
                     avatar_url_getter=avatar_url_getter,
                     avatar_cache_namespace=platform_id,
-                    allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                    allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
+                        platform_id
+                    ),
                     template_theme=template_theme,
                     trace_id=trace_id,
                 )
