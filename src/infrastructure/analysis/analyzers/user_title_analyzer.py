@@ -199,7 +199,7 @@ class UserTitleAnalyzer(BaseAnalyzer[UserTitle, UserTitleInput]):
         """
         try:
             # 获取机器人 ID 列表用于过滤
-            bot_self_ids = self.config_manager.get_bot_self_ids()
+            bot_self_ids = self._filtered_bot_ids()
 
             user_summaries: list[UserSummary] = []
 

@@ -470,7 +470,7 @@ async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries(
     ).fetch_messages("oc_group")
     cleaner = MessageCleanerService()
     assert len(cleaner.clean_messages(messages, filter_commands=False)) == len(rows)
-    cleaned = cleaner.clean_messages(messages)
+    cleaned = cleaner.clean_messages(messages, bot_self_ids=["ou_bot"])
     assert [(m.message_id, m.text_content) for m in cleaned] == [
         ("chat", "@测试 机器人 看 /群分析 的说明"),
         ("post", "Meeting notes\nhello world\nnext line"),

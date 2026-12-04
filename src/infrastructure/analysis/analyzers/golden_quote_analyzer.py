@@ -207,7 +207,7 @@ class GoldenQuoteAnalyzer(BaseAnalyzer[GoldenQuote, list[AnalysisTextMessage]]):
         messages_text = extract_analysis_messages(
             messages,
             use_card=self.config_manager.get_enable_user_card(),
-            bot_self_ids=self.config_manager.get_bot_self_ids(),
+            bot_self_ids=self._filtered_bot_ids(),
         )
         return [
             message for message in messages_text if 2 <= len(message["content"]) <= 500

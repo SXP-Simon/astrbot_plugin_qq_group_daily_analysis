@@ -68,7 +68,7 @@ class ChatQualityAnalyzer(BaseAnalyzer[QualityReview, list[UnifiedMessage]]):
         text_messages = extract_analysis_messages(
             data,
             use_card=self.config_manager.get_enable_user_card(),
-            bot_self_ids=self.config_manager.get_bot_self_ids(),
+            bot_self_ids=self._filtered_bot_ids(),
         )
         if not text_messages:
             return ""

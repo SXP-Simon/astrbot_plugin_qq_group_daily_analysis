@@ -41,9 +41,7 @@ def extract_analysis_messages(
     }
     result: list[AnalysisTextMessage] = []
     for message in messages:
-        if message.sender_id in bot_ids or message.text_content.lstrip().startswith(
-            "/"
-        ):
+        if message.sender_id in bot_ids:
             continue
 
         parts: list[str] = []

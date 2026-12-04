@@ -53,6 +53,7 @@ def make_analyzer(kind):
     analyzer.incremental_max_count = None
     analyzer.config_manager = SimpleNamespace(
         get_enable_user_card=lambda: True,
+        get_filter_bot_messages=lambda: True,
         get_bot_self_ids=lambda: ["bot-openid"],
         get_max_topics=lambda: 3,
         get_max_golden_quotes=lambda: 3,

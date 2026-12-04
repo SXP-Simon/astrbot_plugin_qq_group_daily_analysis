@@ -190,7 +190,7 @@ class TopicAnalyzer(BaseAnalyzer[SummaryTopic, list[AnalysisTextMessage]]):
         text_messages = extract_analysis_messages(
             messages,
             use_card=self.config_manager.get_enable_user_card(),
-            bot_self_ids=self.config_manager.get_bot_self_ids(),
+            bot_self_ids=self._filtered_bot_ids(),
         )
         for message in text_messages:
             message["content"] = (
@@ -258,7 +258,7 @@ class TopicAnalyzer(BaseAnalyzer[SummaryTopic, list[AnalysisTextMessage]]):
 
                 # 填充 contributor_ids。QQ 官方 member_openid 并非纯数字，
                 # 因此仅接受本批次已知用户或已配置机器人 ID，而不是用 isdigit 过滤。
-                bot_ids = {str(uid) for uid in self.config_manager.get_bot_self_ids()}
+                bot_ids = {str(uid) for uid in self._filtered_bot_ids()}
                 known_ids = set(id_to_nickname) | bot_ids
                 valid_ids: list[str] = []
                 for raw_uid in raw_ids:

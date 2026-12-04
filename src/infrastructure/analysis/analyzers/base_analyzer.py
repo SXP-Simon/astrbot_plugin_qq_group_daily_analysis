@@ -39,6 +39,14 @@ class BaseAnalyzer(ABC, Generic[TDataObject, TInputData]):
     context: Context
     config_manager: ConfigManager
 
+    def _filtered_bot_ids(self) -> list[str]:
+        """直接调用分析器时也遵循机器人发言过滤开关。"""
+        return (
+            self.config_manager.get_bot_self_ids()
+            if self.config_manager.get_filter_bot_messages()
+            else []
+        )
+
     def __init__(
         self,
         context: Context,
