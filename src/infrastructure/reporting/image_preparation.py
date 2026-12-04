@@ -38,6 +38,7 @@ class ImagePreparationSource(Protocol):
         environment: str | None = None,
         resources: RenderingResourceConfig | None = None,
         font_mode: FontMode = "network",
+        rich_title_mentions: bool = False,
     ) -> RenderTemplateContext: ...
 
     def render_prepared_html(
@@ -118,6 +119,7 @@ class ImageHtmlPreparation:
                 avatar_cache_namespace=identity.namespace,
                 hide_user_names=identity.hide_names,
                 allow_alphanumeric_user_ids=identity.extended_ids,
+                rich_title_mentions=identity.rich_title_mentions,
                 environment=environment,
                 resources=resources,
                 font_mode=font_mode,

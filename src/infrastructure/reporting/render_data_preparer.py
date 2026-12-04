@@ -32,7 +32,11 @@ from ...shared.type_guards import (
     is_string_mapping,
 )
 from ...utils.logger import logger
-from .display_names import normalize_display_name, resolve_lark_names
+from .display_names import (
+    is_placeholder_display_name,
+    normalize_display_name,
+    resolve_lark_names,
+)
 from .profile_mappings import resolve_profile_info
 
 if TYPE_CHECKING:
@@ -330,7 +334,8 @@ class RenderDataPreparer:
         review_data = review.to_dict() if isinstance(review, QualityReview) else review
         hide_names = common_context["hide_user_names"]
         if hide_names or any(
-            uid.startswith("ou_") for uid in analysis_result.get("user_analysis") or {}
+            uid.startswith(("ou_", "cli_"))
+            for uid in analysis_result.get("user_analysis") or {}
         ):
             dimensions = review_data.get("dimensions", [])
             review_data = {
@@ -376,6 +381,8 @@ class RenderDataPreparer:
         golden_quotes: Sequence[GoldenQuote],
         user_analysis: Mapping[str, object] | None,
         hide_user_names: bool,
+        rich_title_mentions: bool = False,
+        extended_ids: bool = False,
     ) -> set[str]:
         """收集本次展示内容需要的头像，区分匿名贡献者及普通文本引用。
 
@@ -412,16 +419,18 @@ class RenderDataPreparer:
                     if str(user_id).strip()
                 )
             mention_sources.append(str(topic.detail or ""))
-        mention_sources.extend(
-            str(golden_quote.reason or "") for golden_quote in golden_quotes
-        )
-        if hide_user_names:
+        for quote in golden_quotes:
+            mention_sources.extend((quote.content, quote.reason))
+        if hide_user_names or rich_title_mentions:
             mention_sources.extend(str(title.reason or "") for title in user_titles)
+        pattern = (
+            r"[A-Za-z0-9_-]+"
+            if extended_ids or hide_user_names
+            else r"\[([A-Za-z0-9_-]{1,128})\]"
+        )
         for source in mention_sources:
             avatar_user_ids.update(
-                matched_user_id
-                for matched_user_id in re.findall(r"\[([A-Za-z0-9_-]{1,128})\]", source)
-                if matched_user_id in known_user_ids
+                known_user_ids.intersection(re.findall(pattern, source or ""))
             )
         return avatar_user_ids
 
@@ -438,6 +447,7 @@ class RenderDataPreparer:
         environment: str | None = None,
         resources: RenderingResourceConfig | None = None,
         font_mode: FontMode = "network",
+        rich_title_mentions: bool = False,
     ) -> RenderTemplateContext:
         """组装模板引擎所需的完整数据字典。
 
@@ -450,6 +460,7 @@ class RenderDataPreparer:
             avatar_cache_namespace: 平台隔离的头像缓存命名空间。
             hide_user_names: 是否匿名化渲染（纯头像模式）。
             allow_alphanumeric_user_ids: 是否允许字母数字用户 ID 识别。
+            rich_title_mentions: 是否在称号理由中显示带头像的成员引用。
             environment: 当前渲染方案的资源环境，省略时采用第一优先级方案。
             resources: 当前轮次的资源地址快照，相同环境也可使用不同地址。
             font_mode: 图片T2I的字体加载方式；独立 HTML 导出保持在线字体。
@@ -484,6 +495,8 @@ class RenderDataPreparer:
             stats.golden_quotes[:max_golden_quotes],
             user_analysis,
             hide_user_names,
+            rich_title_mentions,
+            allow_alphanumeric_user_ids,
         )
         if avatar_user_ids:
             await asyncio.gather(
@@ -570,7 +583,7 @@ class RenderDataPreparer:
                 cdn_base_url=cdn_base_url,
             )
             title_reason = title.reason
-            if hide_user_names or allow_alphanumeric_user_ids:
+            if hide_user_names or rich_title_mentions:
                 title_reason = await self.render_mentions(
                     title.reason,
                     avatar_url_getter,
@@ -964,28 +977,4 @@ class RenderDataPreparer:
         """
         return Markup(html.escape(text, quote=False).replace("\n", "<br>"))
 
-    @staticmethod
-    def is_placeholder_display_name(name: str | None, user_id: str) -> bool:
-        """判断展示名称是否为占位值。
-
-        Args:
-            name: 待判断的昵称字符串。
-            user_id: 用户唯一标识。
-
-        Returns:
-            bool: 是否为占位名称。
-        """
-        if not name:
-            return True
-        normalized = str(name).strip()
-        if not normalized:
-            return True
-        if normalized.lower() in {
-            "unknown",
-            "none",
-            "null",
-            "nil",
-            "undefined",
-        }:
-            return True
-        return normalized == str(user_id).strip()
+    is_placeholder_display_name = staticmethod(is_placeholder_display_name)

@@ -26,9 +26,9 @@ from ...domain.repositories.platform_adapter_repository import (
     MarkdownImageSupportProtocol,
     PlatformAdapterProtocol,
 )
-from ...domain.value_objects.platform_capabilities import ALPHANUMERIC_USER_ID_PLATFORMS
 from ...domain.value_objects.task_event import TaskEvent
 from ...infrastructure.reporting.html_renderer import bind_group_html_renderer
+from ...infrastructure.reporting.report_identity import report_identity
 from ...infrastructure.reporting.report_image import save_report_image
 from ...shared.constants import PLUGIN_NAME, AnalysisStage
 from ...shared.trace_context import TraceContext, strip_control_characters
@@ -534,19 +534,7 @@ class AnalysisCommandHandler:
             "qq_official_webhook",
         }
 
-        async def avatar_url_getter(
-            user_id: str, avatar_size: int | None = None
-        ) -> str | None:
-            return await adapter.get_user_avatar_url(user_id, size=avatar_size or 40)
-
-        async def nickname_getter(user_id: str) -> str | None:
-            try:
-                member = await adapter.get_member_info(group_id, user_id)
-                if member:
-                    return member.card or member.nickname
-            except Exception:
-                pass
-            return None
+        identity = report_identity(adapter, group_id, platform_id)
 
         trace = TraceContext.current()
         task_theme = (
@@ -578,11 +566,7 @@ class AnalysisCommandHandler:
                         analysis_result,
                         group_id,
                         html_render,
-                        avatar_url_getter=avatar_url_getter,
-                        nickname_getter=nickname_getter,
-                        avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=platform_name
-                        in ALPHANUMERIC_USER_ID_PLATFORMS,
+                        **identity,
                         template_theme=template_theme,
                     ),
                     stop_request,
@@ -630,11 +614,7 @@ class AnalysisCommandHandler:
                     self.report_generator.generate_html_report(
                         analysis_result,
                         group_id,
-                        avatar_url_getter=avatar_url_getter,
-                        nickname_getter=nickname_getter,
-                        avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=platform_name
-                        in ALPHANUMERIC_USER_ID_PLATFORMS,
+                        **identity,
                         template_theme=template_theme,
                         trace_id=cur_trace_id,
                     ),

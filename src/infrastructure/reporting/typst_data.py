@@ -75,11 +75,21 @@ class TypstDataPreparer:
                 {
                     "title": self.identity.plain(topic.topic),
                     "detail": await self.identity.rich_text(topic.detail),
-                    "contributors": await self.identity.rich_text(
-                        "、".join(
-                            normalize_display_name(name) for name in topic.contributors
-                        )
-                    ),
+                    "contributors": [
+                        {"text": "", "avatar": await self.identity.avatar(uid)}
+                        for uid in dict.fromkeys(topic.contributor_ids or [])
+                        if uid
+                    ]
+                    if self.identity.hide_names
+                    else [
+                        {
+                            "text": "、".join(
+                                normalize_display_name(self.identity.plain(name))
+                                for name in topic.contributors
+                            ),
+                            "avatar": "",
+                        }
+                    ],
                 }
             )
         portraits = await self._prepare_portraits(profile_manifest, cdn_base_url, theme)
@@ -173,9 +183,9 @@ class TypstDataPreparer:
                     "title": self.identity.plain(portrait.title),
                     "profile": self.identity.plain(str(profile["profile_display"])),
                     "mbti": self.identity.plain(portrait.mbti),
-                    "reason": [
-                        {"text": self.identity.plain(portrait.reason), "avatar": ""}
-                    ],
+                    "reason": await self.identity.rich_text(portrait.reason)
+                    if self.identity.hide_names or self.identity.rich_title_mentions
+                    else [{"text": self.identity.plain(portrait.reason), "avatar": ""}],
                     "avatar": await self.identity.avatar(
                         str(portrait.user_id), oval=theme == "maria"
                     ),

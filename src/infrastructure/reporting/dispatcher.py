@@ -14,12 +14,12 @@ from urllib.parse import quote
 from ...domain.repositories.platform_adapter_repository import (
     MarkdownImageSupportProtocol,
 )
-from ...domain.value_objects.platform_capabilities import ALPHANUMERIC_USER_ID_PLATFORMS
 from ...shared.constants import AnalysisStage
 from ...shared.trace_context import TraceContext, strip_control_characters
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .html_renderer import bind_group_html_renderer
+from .report_identity import report_identity
 from .report_image import save_report_image
 
 if TYPE_CHECKING:
@@ -68,13 +68,6 @@ class ReportDispatcher:
     def _is_qq_official(self, platform_id: str | None) -> bool:
         adapter = self.message_sender.bot_manager.get_adapter(platform_id)
         return bool(adapter and adapter.get_platform_name() == "qq_official")
-
-    def _allows_alphanumeric_user_ids(self, platform_id: str | None) -> bool:
-        """判断当前实例的报告是否允许使用字母数字成员 ID。"""
-        adapter = self.message_sender.bot_manager.get_adapter(platform_id)
-        return bool(
-            adapter and adapter.get_platform_name() in ALPHANUMERIC_USER_ID_PLATFORMS
-        )
 
     # 复用多平台通用 Markdown 结构化排版的平台（如 Telegram、Discord、Satori）：
     # 身份自动降级为昵称文本，排版与结构化报告一致。
@@ -168,17 +161,12 @@ class ReportDispatcher:
         )
         image_url = None
         try:
-            # 定义头像获取回调，请求小尺寸头像以优化性能
-            async def avatar_url_getter(
-                user_id: str, size: int | None = None
-            ) -> str | None:
-                if not platform_id:
-                    return None
-                adapter = self.message_sender.bot_manager.get_adapter(platform_id)
-                if adapter:
-                    return await adapter.get_user_avatar_url(user_id, size=size or 40)
-                return None
-
+            adapter = (
+                self.message_sender.bot_manager.get_adapter(platform_id)
+                if platform_id
+                else None
+            )
+            identity = report_identity(adapter, group_id, platform_id)
             trace = TraceContext.current()
             override_theme = (
                 str(trace.metadata.get("override_template_name") or "").strip()
@@ -204,11 +192,7 @@ class ReportDispatcher:
                         analysis_result,
                         group_id,
                         html_render,
-                        avatar_url_getter=avatar_url_getter,
-                        avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
-                            platform_id
-                        ),
+                        **identity,
                         template_theme=template_theme,
                     )
             else:
@@ -219,11 +203,7 @@ class ReportDispatcher:
                     analysis_result,
                     group_id,
                     html_render,
-                    avatar_url_getter=avatar_url_getter,
-                    avatar_cache_namespace=platform_id,
-                    allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
-                        platform_id
-                    ),
+                    **identity,
                     template_theme=template_theme,
                 )
         except Exception as e:
@@ -382,17 +362,12 @@ class ReportDispatcher:
 
         html_path = None
         try:
-
-            async def avatar_url_getter(
-                user_id: str, size: int | None = None
-            ) -> str | None:
-                if not platform_id:
-                    return None
-                adapter = self.message_sender.bot_manager.get_adapter(platform_id)
-                if adapter:
-                    return await adapter.get_user_avatar_url(user_id, size=size or 40)
-                return None
-
+            adapter = (
+                self.message_sender.bot_manager.get_adapter(platform_id)
+                if platform_id
+                else None
+            )
+            identity = report_identity(adapter, group_id, platform_id)
             trace = TraceContext.current()
             override_theme = (
                 str(trace.metadata.get("override_template_name") or "").strip()
@@ -417,11 +392,7 @@ class ReportDispatcher:
                     ) = await self.report_generator.generate_html_report(
                         analysis_result,
                         group_id,
-                        avatar_url_getter=avatar_url_getter,
-                        avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
-                            platform_id
-                        ),
+                        **identity,
                         template_theme=template_theme,
                         trace_id=trace_id,
                     )
@@ -432,11 +403,7 @@ class ReportDispatcher:
                 ) = await self.report_generator.generate_html_report(
                     analysis_result,
                     group_id,
-                    avatar_url_getter=avatar_url_getter,
-                    avatar_cache_namespace=platform_id,
-                    allow_alphanumeric_user_ids=self._allows_alphanumeric_user_ids(
-                        platform_id
-                    ),
+                    **identity,
                     template_theme=template_theme,
                     trace_id=trace_id,
                 )

@@ -17,7 +17,7 @@ def resolve_lark_names(text: str, members: Mapping[str, object] | None) -> str:
     Returns:
         保留普通文本和未知引用的展示文字。
     """
-    if not members or "ou_" not in text:
+    if not members or ("ou_" not in text and "cli_" not in text):
         return text
 
     def replace(match: re.Match[str]) -> str:
@@ -32,10 +32,13 @@ def resolve_lark_names(text: str, members: Mapping[str, object] | None) -> str:
             if is_string_mapping(profile)
             else ""
         )
-        return name if name and name != uid else "群友"
+        return "群友" if is_placeholder_display_name(name, uid) else name
 
     return re.sub(
-        r"\[(ou_[\w-]+)\]|(?<![\w-])(ou_[\w-]+)", replace, text, flags=re.ASCII
+        r"\[((?:ou|cli)_[\w-]+)\]|(?<![\w-])((?:ou|cli)_[\w-]+)",
+        replace,
+        text,
+        flags=re.ASCII,
     )
 
 
@@ -55,3 +58,29 @@ def normalize_display_name(name: str) -> str:
             if char.isspace() or unicodedata.category(char) != "Cc"
         ).split()
     )
+
+
+def is_placeholder_display_name(name: str | None, user_id: str) -> bool:
+    """判断展示名称是否为占位值。
+
+    Args:
+        name: 待判断的昵称字符串。
+        user_id: 用户唯一标识。
+
+    Returns:
+        bool: 是否为占位名称。
+    """
+    if not name:
+        return True
+    normalized = str(name).strip()
+    if not normalized:
+        return True
+    if normalized.lower() in {
+        "unknown",
+        "none",
+        "null",
+        "nil",
+        "undefined",
+    }:
+        return True
+    return normalized == str(user_id).strip()

@@ -37,6 +37,7 @@ class TypstIdentityResolver:
             if quote.user_id:
                 users.setdefault(str(quote.user_id), {"nickname": quote.sender})
         self.result: AnalysisResultPayload = {**result, "user_analysis": users}
+        self.rich_title_mentions = identity.rich_title_mentions
         self.hide_names, self.extended_ids = identity.hide_names, identity.extended_ids
         self.avatar_getter, self.nickname_getter, self.namespace = (
             identity.avatar_getter,
@@ -143,7 +144,11 @@ class TypstIdentityResolver:
             if is_string_mapping(stats)
             else ""
         )
-        if not name and self.nickname_getter and not self.hide_names:
+        if (
+            RenderDataPreparer.is_placeholder_display_name(name, uid)
+            and self.nickname_getter
+            and not self.hide_names
+        ):
             try:
                 async with asyncio.timeout_at(self.assets.network_deadline):
                     name = normalize_display_name(

@@ -471,3 +471,40 @@ async def test_miku_title_subset_priority_and_existing_full_font(native, monkeyp
         assert all((directory / name).is_file() for name in installed)
     finally:
         await native.close()
+
+
+@pytest.mark.asyncio
+async def test_lark_native_data_matches_html_field_rules(native, monkeypatch):
+    directory = native.data_dir / "typst/fonts"
+    directory.mkdir(parents=True)
+    (directory / "test.ttf").write_bytes(b"font")
+    captured = {}
+
+    async def worker(job, fonts, timeout, raster_ppi=144):
+        captured.update(json.loads((job / "data.json").read_text(encoding="utf-8")))
+        (job / "report.png").write_bytes(png_bytes())
+
+    monkeypatch.setattr(
+        "src.infrastructure.reporting.typst_renderer.run_typst_worker", worker
+    )
+    result = create_analysis_result()
+    result["user_analysis"] = {
+        "ou_member": {"nickname": "小岚"},
+        "cli_app": {"nickname": "null"},
+    }
+    result["topics"][0].contributors = ["[cli_app]", "ou_member"]
+    result["user_titles"][0].reason = "谢谢 [ou_member]"
+    try:
+        image, _ = await native.generate_image_report(
+            result,
+            "oc_group",
+            allow_alphanumeric_user_ids=True,
+            rich_title_mentions=True,
+        )
+        assert image
+        assert captured["topics"][0]["contributors"] == [
+            {"text": "群友、小岚", "avatar": ""}
+        ]
+        assert captured["portraits"][0]["reason"][1]["text"] == "小岚"
+    finally:
+        await native.close()

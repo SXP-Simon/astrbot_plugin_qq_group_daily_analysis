@@ -94,6 +94,7 @@ async def test_lark_references_in_rendered_report_sections(tmp_path):
             avatar_url_getter=fake_avatar,
             avatar_cache_namespace="demo",
             allow_alphanumeric_user_ids=True,
+            rich_title_mentions=True,
         )
         for section in ("topics_html", "titles_html", "quotes_html", "chat_quality_html"):
             assert uid not in payload[section]
