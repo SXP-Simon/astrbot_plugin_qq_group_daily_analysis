@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 
 import httpx
 from time import time
@@ -27,6 +28,8 @@ from src.infrastructure.analysis.utils.analysis_messages import (
 from src.infrastructure.config.config_manager import ConfigManager
 from src.infrastructure.platform.adapters.lark_adapter import LarkAdapter
 from src.infrastructure.platform.bot_manager import BotManager
+from src.infrastructure.reporting.avatar_service import AvatarService
+from src.infrastructure.reporting.report_identity import report_identity
 from src.shared.trace_context import TraceContext
 
 
@@ -438,6 +441,7 @@ async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries(
             },
         ),
         ("chat", "text", {"text": "@_user_1 看 /群分析 的说明"}),
+        ("code", "post", {"content": [[{"tag": "code_block", "text": "a = 1\nb = 2"}]]}),
         (
             "post",
             "post",
@@ -446,6 +450,7 @@ async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries(
                 "content": [
                     [{"tag": "text", "text": "hello "}, {"tag": "a", "text": "world"}],
                     [{"tag": "text", "text": "next line"}],
+                    [{"tag": "code_block", "text": "return value"}],
                 ],
             },
         ),
@@ -481,12 +486,16 @@ async def test_command_filter_and_rich_post_reach_analysis_with_text_boundaries(
     cleaned = cleaner.clean_messages(messages, bot_self_ids=["ou_bot"])
     assert [(m.message_id, m.text_content) for m in cleaned] == [
         ("chat", "@测试 机器人 看 /群分析 的说明"),
-        ("post", "Meeting notes\nhello world\nnext line"),
+        ("code", "a = 1\nb = 2"),
+        ("post", "Meeting notes\nhello world\nnext line\nreturn value"),
     ]
     assert [
         m["content"]
         for m in extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
-    ] == ["@测试 机器人 看 /群分析 的说明", "Meeting notes hello world next line"]
+    ] == [
+        "@测试 机器人 看 /群分析 的说明", "a = 1 b = 2",
+        "Meeting notes hello world next line return value",
+    ]
 
 
 @pytest.mark.asyncio
@@ -513,7 +522,7 @@ async def test_member_and_group_avatars_use_their_respective_apis(monkeypatch):
         "avatar_640": "https://example.test/large",
     }
     visible = User({"avatar": avatar})
-    denied = SimpleNamespace(success=lambda: False, data=None)
+    denied = SimpleNamespace(success=lambda: False, code=41050, msg="no user authority", data=None)
 
     async def get_user(request):
         assert request.user_id_type == "open_id"
@@ -543,6 +552,93 @@ async def test_member_and_group_avatars_use_their_respective_apis(monkeypatch):
     )
     assert group.await_args.args[0].chat_id == "oc_group"
     assert await adapter.get_group_avatar_url("oc_hidden") is None
+
+
+@pytest.mark.asyncio
+async def test_avatar_scope_warning_is_per_instance_and_expires(monkeypatch, caplog):
+    """同批成员缺权只提示一次；其他机器人和五分钟后的诊断独立。"""
+    caplog.set_level(logging.DEBUG)
+    clock = [10.0]
+    monkeypatch.setattr(
+        "src.infrastructure.platform.adapters.lark_adapter.monotonic", lambda: clock[0]
+    )
+    client = Client.builder().app_id("cli_test").app_secret("test").build()
+    denied = SimpleNamespace(
+        success=lambda: False, code=99991672, msg="scope required", data=None
+    )
+    lookup = AsyncMock(return_value=denied)
+    monkeypatch.setattr(client.contact.v3.user, "aget", lookup)
+    first = LarkAdapter(client, {"platform_id": "first"})
+    second = LarkAdapter(client, {"platform_id": "second"})
+    await first.batch_get_avatar_urls(["ou_a", "ou_b", "ou_c"])
+    await second.get_user_avatar_url("ou_a")
+    clock[0] += 301
+    await first.get_user_avatar_url("ou_a")
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert [("first" in msg, "second" in msg) for msg in warnings] == [
+        (True, False),
+        (False, True),
+        (True, False),
+    ]
+    assert all("99991672" in msg and "scope required" in msg for msg in warnings)
+    assert lookup.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_report_avatar_logs_lookup_field_and_download_separately(
+    tmp_path, monkeypatch, caplog
+):
+    """从报告实际使用的头像入口验证默认图、日志等级和签名地址脱敏。"""
+    caplog.set_level(logging.DEBUG)
+    client = Client.builder().app_id("cli_test").app_secret("test").build()
+    adapter = LarkAdapter(client)
+    identity = report_identity(adapter, "oc_group", "test-bot")
+    service = AvatarService(tmp_path)
+    app = web.Application()
+
+    async def reject_download(request):
+        return web.Response(status=403)
+
+    app.router.add_get("/avatar", reject_download)
+    async with TestServer(app) as server:
+        url = str(server.make_url("/avatar?signature=private-example"))
+        lookup = AsyncMock(
+            side_effect=[
+                SimpleNamespace(
+                    success=lambda: False, code=41050, msg="no user authority"
+                ),
+                response(user=User({})),
+                response(user=User({"avatar": {}})),
+                response(user=User({"avatar": {"avatar_72": url}})),
+            ]
+        )
+        monkeypatch.setattr(client.contact.v3.user, "aget", lookup)
+        try:
+            for uid, reason in [
+                ("ou_hidden", "41050"),
+                ("ou_missing", "接口未返回头像字段"),
+                ("ou_empty", "图片地址均为空"),
+                ("ou_download", "HTTP 403"),
+            ]:
+                caplog.clear()
+                image = await service.get_user_avatar(
+                    uid,
+                    identity["avatar_url_getter"],
+                    identity["avatar_cache_namespace"],
+                )
+                assert image == service.get_default_avatar_base64()
+                assert any(
+                    reason in r.getMessage() and r.levelno == logging.DEBUG
+                    for r in caplog.records
+                )
+                assert not any(r.levelno >= logging.WARNING for r in caplog.records)
+                assert all(
+                    "private-example" not in r.getMessage()
+                    for r in caplog.records
+                    if "[群分析插件]" in r.getMessage()
+                )
+        finally:
+            await service.close()
 
 
 @pytest.mark.asyncio
@@ -883,6 +979,61 @@ async def test_reply_mentions_filter_only_commands_for_the_current_bot(monkeypat
         assert row["reply_to_id"] == "om_parent"
         assert row["content"] == "@ou_peer /路径"
     info.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["history", "text"])
+async def test_permission_denial_reaches_manual_task_failure(caplog, failure):
+    """历史拒绝或最终投递失败均记为任务错误，并能找到对应的飞书回执。"""
+    from frontend_stop_support import (
+        CaptionConfig,
+        FastSuccessService,
+        HostEvent,
+        StubTaskManager,
+        make_handler,
+    )
+
+    denied = SimpleNamespace(
+        success=lambda: False, code=99991672, msg="scope required", data=None
+    )
+    adapter = sdk_adapter(
+        message=SimpleNamespace(
+            alist=AsyncMock(return_value=denied),
+            acreate=AsyncMock(return_value=denied),
+        )
+    )
+    service = FastSuccessService()
+
+    async def analyze(**_):
+        if failure == "history":
+            await adapter.fetch_messages("oc_group")
+        return {
+            "success": True,
+            "adapter": adapter,
+            "group_id": "oc_group",
+            "analysis_result": {},
+        }
+
+    service.execute_daily_analysis = analyze
+    config = CaptionConfig()
+    config.get_output_format = lambda: ["text"]
+    handler = make_handler(
+        service,
+        StubTaskManager(),
+        SimpleNamespace(generate_text_report=lambda _: "报告"),
+        config,
+    )
+    event = HostEvent()
+    messages = [result.text async for result in handler.handle_daily_analysis(event)]
+    reason = "历史读取失败" if failure == "history" else "文本报告投递失败"
+    assert reason in messages[-1]
+    assert any(
+        r.levelno == logging.ERROR and reason in r.getMessage() for r in caplog.records
+    )
+    assert any(
+        "99991672" in r.getMessage() and "scope required" in r.getMessage()
+        for r in caplog.records
+    )
 
 
 @pytest.mark.asyncio

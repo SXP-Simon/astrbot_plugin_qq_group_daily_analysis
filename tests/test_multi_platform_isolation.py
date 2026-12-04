@@ -309,7 +309,7 @@ async def test_multiple_supported_platforms_scanning_and_routing():
 
 @pytest.mark.asyncio
 async def test_onebot_and_lark_scanning_and_routing():
-    """Verify OneBot and Lark groups are discovered and routed independently."""
+    """验证 OneBot 与飞书分别发现群聊，并由对应实例投递。"""
     config_mgr = FakeConfigManager(whitelist=["*"])
     bot_mgr = BotManager(config_mgr)
 

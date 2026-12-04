@@ -313,8 +313,9 @@ class DeliveryAdapter(StubAdapter):
     def get_platform_name(self):
         return self.platform
 
-    async def send_text_report(self, *args, **kwargs):
+    async def send_text_report(self, *args, **kwargs) -> bool:
         self.sent.append("text")
+        return True
 
     async def send_image(self, group_id, image_url, caption=""):
         self.sent.append(image_url)

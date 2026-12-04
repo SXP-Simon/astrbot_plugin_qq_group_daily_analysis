@@ -13,6 +13,7 @@ import re
 import time
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
+from urllib.parse import urlsplit
 
 import aiohttp
 from diskcache import Cache
@@ -160,12 +161,9 @@ class AvatarService:
                             if len(parts) == 2:
                                 return base64.b64decode(parts[1])
                         else:
-                            logger.warning(
-                                "自定义头像地址获取器返回了非 HTTP 地址: "
-                                f"{result[:50]}..."
-                            )
+                            logger.debug("头像查询返回了不支持的地址格式")
                 except Exception as e:
-                    logger.warning(f"使用自定义头像地址获取器失败: {e}")
+                    logger.debug("头像查询异常（%s）", type(e).__name__)
 
             if not avatar_url:
                 if (
@@ -195,7 +193,7 @@ class AvatarService:
                             ):
                                 return content
                             else:
-                                logger.warning(
+                                logger.debug(
                                     f"下载的头像数据格式无效 ({safe_avatar_url})"
                                 )
                                 return None
@@ -205,16 +203,15 @@ class AvatarService:
                                 response.status not in {408, 429}
                                 and response.status < 500
                             ):
-                                logger.warning(
+                                logger.debug(
                                     f"下载头像失败 {safe_avatar_url}: {failure_reason}"
                                 )
                                 return None
                 except (TimeoutError, aiohttp.ClientError) as e:
-                    failure_reason = f"{type(e).__name__}: {e!r}"
+                    failure_reason = type(e).__name__
                 except Exception as e:
-                    logger.warning(
-                        f"下载头像发生未知错误 {safe_avatar_url}: "
-                        f"{type(e).__name__}: {e!r}"
+                    logger.debug(
+                        "下载头像异常 %s（%s）", safe_avatar_url, type(e).__name__
                     )
                     return None
 
@@ -226,8 +223,8 @@ class AvatarService:
                     )
                     await asyncio.sleep(0.5 * attempt)
 
-            logger.warning(
-                f"下载头像网络错误，已重试 {AVATAR_DOWNLOAD_RETRY_TIMES} 次 "
+            logger.debug(
+                f"下载头像失败，共尝试 {AVATAR_DOWNLOAD_RETRY_TIMES} 次 "
                 f"{safe_avatar_url}: {failure_reason}"
             )
             return None
@@ -311,9 +308,10 @@ class AvatarService:
         Returns:
             脱敏后的 URL 字符串。
         """
-        if not url:
+        try:
+            return urlsplit(url or "").hostname or ""
+        except ValueError:
             return ""
-        return re.sub(r"/bot[^/]+/", "/bot<redacted>/", url)
 
     @staticmethod
     def build_avatar_ref(avatar_key: str | None, avatar_url: str) -> str:
