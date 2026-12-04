@@ -1,5 +1,17 @@
 # 更新日志 (CHANGELOG)
 
+## [v6.1.0] - 支持飞书群分析、定时报告和群漫画
+
+### 飞书群聊
+
+* 复用 AstrBot 内置的飞书机器人接入，支持手动 `/群分析`、定时报告和 `/群漫画`。在应用获批群历史权限后，可读取时间窗口内未 @ 机器人的发言，按机器人实例向原群发送文字、图片和文件。 [#310](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/310)
+* 报告可显示飞书成员昵称和头像。头像受应用通讯录数据范围限制，查询失败时使用默认头像，报告仍可生成。群成员名单受安全策略限制时保留已取得的成员，日志可区分权限、查询和下载失败。
+* 接入时为 AstrBot 使用的同一个飞书应用启用机器人能力，订阅接收消息事件。所需权限获批并发布应用版本后，把机器人加入目标群。定时推送和群名单可填写 `机器人实例ID:GroupMessage:oc_群ID`。权限表、头像可见范围及日志排查见 [README 的「飞书群聊」](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/blob/v6.1.0/README.md#飞书群聊)。
+
+### WebUI 演示
+
+* 新增 WebUI Mock 演示的 GitHub Pages 构建与部署流程，演示使用模拟数据。 [#311](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/311)
+
 ## [v6.0.6] - 修复 AstrBot 4.30 兼容性问题
 
 ### QQ 官方消息
