@@ -79,7 +79,7 @@ class ReportQueryService:
                 return clean_gid, self._get_cached_group_name(clean_gid), []
             return None, "", []
 
-        # 2. 剥离 UMO 前缀，检查是否为纯数字群号
+        # 2. 剥离 UMO 前缀。先保留完整飞书群 ID，再处理传统平台的数字群号。
         candidate_num = clean_input
         if ":" in candidate_num:
             candidate_num = candidate_num.rsplit(":", 1)[-1]
@@ -205,6 +205,7 @@ class ReportQueryService:
             start_date: 起始日期 (YYYY-MM-DD)，若为空表示查最新一份。
             end_date: 截止日期 (YYYY-MM-DD)。
             report_section: 模块筛选（话题、金句、用户称号、聊天质量分析、全部）。
+            platform_id: 只查询此机器人实例下的历史，旧调用可省略。
 
         Returns:
             str: 格式化的 Markdown 结果文本。
