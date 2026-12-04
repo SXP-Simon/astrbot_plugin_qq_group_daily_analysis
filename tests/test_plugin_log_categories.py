@@ -36,6 +36,7 @@ from src.infrastructure.logging.plugin_log_buffer import PluginLogBuffer
     ("auto_scheduler.py", "Scheduler"),
     ("task_guard.py", "Resilience"),
     ("comic_analyzer.py", "Comic"),
+    ("lark_adapter.py", "Lark"),
     ("llm_analyzer.py", "LLM"),
     ("trace_context.py", "Trace"),
     ("generators.py", "Render"),
@@ -56,6 +57,7 @@ def test_source_category_wins_over_incidental_message_words(filename, tag):
     ("增量分析完成", "Incremental"), ("任务取消", "Tasks"),
     ("发送报告成功", "Dispatch"), ("[Satori] guild.get 失败", "Satori"),
     ("Discord guild 请求失败", "Discord"), ("未知来源启动完成", "General"),
+    ("飞书群列表分页游标未前进", "Lark"),
     ("clock ready", "General"),
 ])
 def test_legacy_logs_keep_keyword_fallback(message, tag):

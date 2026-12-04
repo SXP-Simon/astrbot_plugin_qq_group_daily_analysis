@@ -261,6 +261,54 @@ async def test_get_platform_id_for_group_validates_adapter_presence():
 
 @pytest.mark.asyncio
 async def test_multiple_supported_platforms_scanning_and_routing():
+    """Verify multiple supported platforms (e.g. 2 OneBot accounts) scan and route independently."""
+    config_mgr = FakeConfigManager(whitelist=["*"])
+    bot_mgr = BotManager(config_mgr)
+
+    bot1_client = MagicMock()
+    bot1_client.call_action = AsyncMock()
+    bot2_client = MagicMock()
+    bot2_client.call_action = AsyncMock()
+
+    bot1_platform = FakePlatform("onebot_account_1", "aiocqhttp", bot1_client)
+    bot2_platform = FakePlatform("onebot_account_2", "aiocqhttp", bot2_client)
+
+    fake_context = MagicMock()
+    fake_context.platform_manager = MagicMock()
+    fake_context.platform_manager.get_insts.return_value = [
+        bot1_platform,
+        bot2_platform,
+    ]
+
+    bot_mgr.set_context(fake_context)
+    await bot_mgr.auto_discover_bot_instances()
+
+    adapter1 = bot_mgr.get_adapter("onebot_account_1")
+    adapter2 = bot_mgr.get_adapter("onebot_account_2")
+
+    assert adapter1 is not None
+    assert adapter2 is not None
+    assert adapter1 is not adapter2
+
+    adapter1.get_group_list = AsyncMock(return_value=["101", "102"])
+    adapter2.get_group_list = AsyncMock(return_value=["201", "202"])
+
+    scheduler = AutoScheduler(
+        config_manager=config_mgr,
+        analysis_service=MagicMock(),
+        bot_manager=bot_mgr,
+    )
+
+    all_groups = await scheduler._get_all_groups()
+    assert len(all_groups) == 4
+    assert ("onebot_account_1", "101") in all_groups
+    assert ("onebot_account_1", "102") in all_groups
+    assert ("onebot_account_2", "201") in all_groups
+    assert ("onebot_account_2", "202") in all_groups
+
+
+@pytest.mark.asyncio
+async def test_onebot_and_lark_scanning_and_routing():
     """Verify OneBot and Lark groups are discovered and routed independently."""
     config_mgr = FakeConfigManager(whitelist=["*"])
     bot_mgr = BotManager(config_mgr)

@@ -27,6 +27,7 @@ class Platform(str, Enum):
 
     ONEBOT = "onebot"
     AIOCQHTTP = "aiocqhttp"
+    LARK = "lark"
     TELEGRAM = "telegram"
     DISCORD = "discord"
     SLACK = "slack"
@@ -110,6 +111,7 @@ DEFAULT_NPM_CDN_URL = f"{DEFAULT_CDN_HOST}/npm"
 
 # 平台标识符
 SUPPORTED_PLATFORMS = [
+    Platform.LARK.value,
     Platform.ONEBOT.value,
     Platform.TELEGRAM.value,
     Platform.DISCORD.value,
