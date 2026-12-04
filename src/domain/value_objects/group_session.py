@@ -16,6 +16,12 @@ def lark_chat_id(session_id: str) -> str | None:
     return chat_id if chat_id.startswith("oc_") and len(chat_id) > 3 else None
 
 
+def canonical_group_target(target: str) -> str:
+    """飞书独立会话按群管理，保留平台实例前缀及其他平台的原始会话。"""
+    prefix, separator, session = target.rpartition(":")
+    return prefix + separator + (lark_chat_id(session) or session)
+
+
 @dataclass(frozen=True, order=True)
 class GroupSession:
     """以真实平台实例 ID 和原始群标识定位会话。

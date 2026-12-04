@@ -10,6 +10,8 @@ import time as time_mod
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from ...domain.value_objects.group_session import canonical_group_target
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
@@ -442,7 +444,7 @@ class SettingsCommandHandler:
             AsyncGenerator[MessageEventResult, None]: 结果消息生成器。
         """
         mode = self.config_manager.get_group_list_mode()
-        target_id = event.unified_msg_origin or group_id
+        target_id = canonical_group_target(event.unified_msg_origin or group_id)
 
         if mode == "whitelist":
             glist = list(self.config_manager.get_group_list())
@@ -457,16 +459,12 @@ class SettingsCommandHandler:
                 yield event.plain_result("ℹ️ 当前群已在白名单中")
         elif mode == "blacklist":
             glist = list(self.config_manager.get_group_list())
-            removed = False
-            if target_id in glist:
-                glist.remove(target_id)
-                removed = True
-            if group_id in glist:
-                glist.remove(group_id)
-                removed = True
-
-            if removed:
-                self.config_manager.set_group_list(glist)
+            targets = {target_id, canonical_group_target(group_id)}
+            remaining = [
+                entry for entry in glist if canonical_group_target(entry) not in targets
+            ]
+            if len(remaining) != len(glist):
+                self.config_manager.set_group_list(remaining)
                 if self.auto_scheduler and self.context:
                     self.auto_scheduler.schedule_jobs(self.context)
                 await self.refresh_incremental_target_states()
@@ -489,20 +487,16 @@ class SettingsCommandHandler:
             AsyncGenerator[MessageEventResult, None]: 结果消息生成器。
         """
         mode = self.config_manager.get_group_list_mode()
-        target_id = event.unified_msg_origin or group_id
+        target_id = canonical_group_target(event.unified_msg_origin or group_id)
 
         if mode == "whitelist":
             glist = list(self.config_manager.get_group_list())
-            removed = False
-            if target_id in glist:
-                glist.remove(target_id)
-                removed = True
-            if group_id in glist:
-                glist.remove(group_id)
-                removed = True
-
-            if removed:
-                self.config_manager.set_group_list(glist)
+            targets = {target_id, canonical_group_target(group_id)}
+            remaining = [
+                entry for entry in glist if canonical_group_target(entry) not in targets
+            ]
+            if len(remaining) != len(glist):
+                self.config_manager.set_group_list(remaining)
                 if self.auto_scheduler and self.context:
                     self.auto_scheduler.schedule_jobs(self.context)
                 await self.refresh_incremental_target_states()
