@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,6 +11,7 @@ import pytest
 
 from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
 from src.infrastructure.platform.bot_manager import BotManager
+from src.infrastructure.platform.factory import PlatformAdapterFactory
 from src.infrastructure.scheduler.auto_scheduler import AutoScheduler
 
 
@@ -355,6 +358,34 @@ async def test_onebot_and_lark_scanning_and_routing():
     assert ("onebot_account_1", "102") in all_groups
     assert ("lark_main", "oc_group_1") in all_groups
     assert ("lark_main", "oc_group_2") in all_groups
+
+
+@pytest.mark.asyncio
+async def test_missing_lark_sdk_does_not_interrupt_other_platform_discovery(monkeypatch):
+    """飞书适配器加载失败时仍发现并使用后续平台，手动事件也会安全返回。"""
+    manager = BotManager(FakeConfigManager())
+    mock_client = MagicMock()
+    lark = FakePlatform("feishu", "lark", mock_client)
+    onebot = FakePlatform("qq", "aiocqhttp", MagicMock())
+    context = MagicMock()
+    context.platform_manager.get_insts.return_value = [lark, onebot]
+    manager.set_context(context)
+    real_import = importlib.import_module
+
+    def import_module(name, package=None):
+        if name == ".adapters.lark_adapter":
+            raise ImportError("lark_oapi unavailable")
+        return real_import(name, package)
+
+    monkeypatch.delitem(PlatformAdapterFactory._adapters, "lark", raising=False)
+    monkeypatch.setattr(importlib, "import_module", import_module)
+
+    discovered = await manager.auto_discover_bot_instances()
+    assert discovered["feishu"] is lark
+    assert manager.get_adapter("feishu") is None
+    assert isinstance(manager.get_adapter("qq"), OneBotAdapter)
+    event = SimpleNamespace(platform_meta=lark.metadata, bot=mock_client)
+    assert manager.update_from_event(event) is False
 
 
 @pytest.mark.asyncio

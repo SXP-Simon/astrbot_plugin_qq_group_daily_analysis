@@ -126,6 +126,8 @@ class BotManager:
                 platform_name = self.detect_platform_name(bot_instance)
 
             if platform_name == "lark":
+                if PlatformAdapterFactory.get_adapter_class(platform_name) is None:
+                    return
                 from .adapters.lark_adapter import AvatarDownloads, lark_app_id
 
                 client_id = lark_app_id(bot_instance)
@@ -244,20 +246,26 @@ class BotManager:
         return None
 
     @staticmethod
-    def _platform_client(platform: object, platform_name: str | None) -> object | None:
+    def _platform_client(
+        platform: object, platform_name: str | None, *, event_client: object = None
+    ) -> object | None:
         """从宿主平台获取群 API 客户端。
 
         Args:
             platform: AstrBot 平台实例。
             platform_name: 平台适配器类型。
+            event_client: 手动命令上可用的飞书客户端。
 
         Returns:
             平台用于读写群消息的客户端，未初始化时返回 None。
         """
         if platform_name == "lark":
+            # 由工厂处理可选依赖加载失败，扫描可以继续发现其他平台。
+            if PlatformAdapterFactory.get_adapter_class(platform_name) is None:
+                return None
             from .adapters.lark_adapter import lark_client
 
-            return lark_client(platform)
+            return lark_client(platform, event_client)
         # 兼容未实现 get_client() 或尚未通过它暴露客户端的宿主适配器。
         get_client = getattr(platform, "get_client", None)
         client = get_client() if callable(get_client) else None
@@ -697,13 +705,13 @@ class BotManager:
 
         platform_name = getattr(getattr(event, "platform_meta", None), "name", None)
         if platform_name == "lark":
-            from .adapters.lark_adapter import lark_client
-
             platform = self._platforms.get(platform_id) if platform_id else None
             if platform is None and platform_id and self._context:
                 platform = self._context.get_platform_inst(platform_id)
-            bot_instance = lark_client(
-                platform or getattr(event, "platform", None), bot_instance
+            bot_instance = self._platform_client(
+                platform or getattr(event, "platform", None),
+                platform_name,
+                event_client=bot_instance,
             )
 
         if bot_instance:
