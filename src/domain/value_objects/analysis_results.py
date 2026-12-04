@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
@@ -256,8 +257,14 @@ class GoldenQuote:
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> GoldenQuote:
         """从字典反序列化生成 GoldenQuote 值对象。"""
+        # 旧报告可能把飞书消息关系一并存进引文，只处理句首的旧格式。
+        content = re.sub(
+            r"^(?:\[(?:消息|回复):om_x?[0-9a-fA-F]{31,32}\]\s+)+",
+            "",
+            str(data.get("content", "") or ""),
+        )
         return cls(
-            content=str(data.get("content", "") or ""),
+            content=content,
             sender=str(data.get("sender", "") or ""),
             reason=str(data.get("reason", "") or ""),
             user_id=str(data.get("user_id", "") or ""),

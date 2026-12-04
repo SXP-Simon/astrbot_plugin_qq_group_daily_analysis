@@ -333,15 +333,7 @@ class IncrementalMergeService:
         Returns:
             list[GoldenQuote]: 金句列表，格式与传统分析结果一致
         """
-        quotes: list[GoldenQuote] = []
-        for quote_dict in state.golden_quotes:
-            quote = GoldenQuote(
-                content=quote_dict.get("content", ""),
-                sender=quote_dict.get("sender", ""),
-                reason=quote_dict.get("reason", ""),
-                user_id=str(quote_dict.get("user_id", "")),
-            )
-            quotes.append(quote)
+        quotes = [GoldenQuote.from_dict(item) for item in state.golden_quotes]
 
         logger.debug(f"从增量状态构建了 {len(quotes)} 条金句")
         return quotes

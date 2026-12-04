@@ -73,7 +73,7 @@ def test_event_history_and_prompt_preserve_mention_and_reply(platform):
     assert message.sender_id == "sender-openid"
     clean = MessageCleanerService().clean_messages([message])
     prompt_messages = extract_analysis_messages(clean, use_card=False, bot_self_ids=[])
-    assert "[回复:original-message]" in prompt_messages[0]["content"]
+    assert prompt_messages[0]["reply_to_id"] == "original-message"
     assert "@[target-openid]" in prompt_messages[0]["content"]
     assert "明天一起去" in prompt_messages[0]["content"]
     assert all("raw_data" not in asdict(part) for part in message.contents)
@@ -178,12 +178,10 @@ def test_discord_mentions_custom_emoji_and_stickers_survive_cleaning():
     cleaned = MessageCleanerService().clean_messages([message])
     assert cleaned[0].get_emoji_count() == 2
     assert cleaned[0].reply_to_id == "parent"
-    prompt = extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])[0][
-        "content"
-    ]
-    assert "@[123]" in prompt
-    assert "[回复:parent]" in prompt
-    assert "<a:smile:" not in prompt
+    row, = extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
+    assert "@[123]" in row["content"]
+    assert row["reply_to_id"] == "parent"
+    assert "<a:smile:" not in row["content"]
 
 
 @pytest.mark.parametrize(

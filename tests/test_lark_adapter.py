@@ -879,10 +879,9 @@ async def test_reply_mentions_filter_only_commands_for_the_current_bot(monkeypat
             messages, adapter.bot_self_ids, filter_bot_messages=False
         )
         assert [m.message_id for m in cleaned] == ["ou_peer"]
-        assert [
-            m["content"]
-            for m in extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
-        ] == ["[回复:om_parent] @ou_peer /路径"]
+        row, = extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
+        assert row["reply_to_id"] == "om_parent"
+        assert row["content"] == "@ou_peer /路径"
     info.assert_awaited_once()
 
 

@@ -1,6 +1,7 @@
 import asyncio
 from types import SimpleNamespace
 import pytest
+from src.application.services.analysis_serializer import AnalysisResultSerializer
 from src.domain.value_objects import (
     SummaryTopic,
     UserTitle,
@@ -100,6 +101,30 @@ async def test_lark_references_in_rendered_report_sections(tmp_path):
             assert uid not in payload[section]
             assert "小岚" in payload[section]
         assert "user-capsule" in payload["titles_html"]
+    finally:
+        await generator.close()
+
+
+@pytest.mark.asyncio
+async def test_miku_rerenders_legacy_lark_reply_as_spoken_text(tmp_path):
+    """历史快照中的回复标记不进入金句气泡，正文里的方括号保留。"""
+    original = "@测试助手 这幅画怎么有三只手？[回复:收到]"
+    message_id = "om_x" + "a" * 31
+    parent_id = "om_" + "b" * 32
+    data = AnalysisResultSerializer.deserialize({
+        "statistics": {"golden_quotes": [{
+            "sender": "群友甲", "reason": "问到了点子上",
+            "content": f"[消息:{message_id}] [回复:{parent_id}] {original}",
+        }]},
+    })
+    generator = ReportGenerator(MockConfigManager("HatsuneMiku"), tmp_path)
+    try:
+        payload = await generator.prepare_render_data(data, template_theme="HatsuneMiku")
+        html = generator.html_templates.render_template(
+            "image_template.html", template_theme="HatsuneMiku", **payload
+        )
+        assert "今日圣经" in html and original in html
+        assert message_id not in html and parent_id not in html
     finally:
         await generator.close()
 
