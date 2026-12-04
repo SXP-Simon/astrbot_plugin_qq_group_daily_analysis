@@ -20,12 +20,28 @@ _DISCORD_MENTION = re.compile(r"<@!?(\d+)>")
 
 
 def message_bot_ids(configured: list[str], detected: list[str]) -> list[str]:
-    """合并配置和本机器人实例的身份，供各分析入口共同使用。"""
+    """合并配置和本机器人实例的身份，供各分析入口共同使用。
+
+    Args:
+        configured: 管理员为消息过滤配置的补充 ID。
+        detected: 当前机器人实例检测到的自身 ID。
+
+    Returns:
+        按首次出现顺序去重的机器人 ID。
+    """
     return list(dict.fromkeys([*configured, *detected]))
 
 
 def is_command(message: UnifiedMessage, bot_ids: set[str]) -> bool:
-    """识别直接命令或明确发给本机器人的命令，忽略引用段和前导空白。"""
+    """识别直接命令或明确发给本机器人的命令，忽略引用段和前导空白。
+
+    Args:
+        message: 已统一成消息段的群聊消息。
+        bot_ids: 当前机器人实例和配置提供的 ID。
+
+    Returns:
+        正文直接以斜杠开头，或在提及本机器人后出现斜杠时为 True。
+    """
     for part in message.contents:
         if part.type == MessageContentType.REPLY:
             continue
@@ -78,6 +94,7 @@ class MessageCleanerService:
             if filter_bot_messages and msg.sender_id in bot_ids:
                 continue
 
+            # 2. 在清理提及或引用之前识别命令，保留判断命令对象所需的信息。
             if filter_commands and is_command(msg, bot_ids):
                 continue
 
