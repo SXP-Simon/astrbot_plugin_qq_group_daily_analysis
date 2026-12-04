@@ -17,7 +17,14 @@ def lark_chat_id(session_id: str) -> str | None:
 
 
 def canonical_group_target(target: str) -> str:
-    """飞书独立会话按群管理，保留平台实例前缀及其他平台的原始会话。"""
+    """飞书独立会话按群管理，保留平台实例前缀及其他平台的原始会话。
+
+    Args:
+        target: 纯群 ID 或包含平台实例前缀的 AstrBot 会话标识。
+
+    Returns:
+        供群名单保存和查询使用的会话标识。
+    """
     prefix, separator, session = target.rpartition(":")
     return prefix + separator + (lark_chat_id(session) or session)
 
