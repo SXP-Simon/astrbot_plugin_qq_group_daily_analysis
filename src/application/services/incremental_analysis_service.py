@@ -12,7 +12,10 @@ import time as time_mod
 from typing import TYPE_CHECKING
 
 from ...domain.entities.incremental_state import IncrementalBatch
-from ...domain.services.message_cleaner_service import MessageCleanerService
+from ...domain.services.message_cleaner_service import (
+    MessageCleanerService,
+    message_bot_ids,
+)
 from ...domain.value_objects import DailyAnalysisExecutionResult, TokenUsage
 from ...shared.constants import AnalysisStage
 from ...shared.trace_context import TraceContext
@@ -216,9 +219,11 @@ class IncrementalAnalysisService:
                 return {"success": False, "reason": "no_messages", "messages_count": 0}
 
             cleaner = MessageCleanerService()
-            bot_self_ids = self.config_manager.get_bot_self_ids()
-            if not self.config_manager.get_filter_bot_messages():
-                bot_self_ids = []
+            filter_bot_messages = self.config_manager.get_filter_bot_messages()
+            known_ids = message_bot_ids(
+                self.config_manager.get_bot_self_ids() or [], adapter.bot_self_ids
+            )
+            bot_self_ids = known_ids if filter_bot_messages else []
             logger.debug(
                 "增量消息清洗配置: group=%s, filter_bot_messages=%s, bot_self_id_count=%s",
                 group_id,
@@ -227,7 +232,9 @@ class IncrementalAnalysisService:
             )
             async with pipeline.step(AnalysisStage.CLEAN_MESSAGES) as step:
                 unified_messages = cleaner.clean_messages(
-                    raw_messages, bot_self_ids=bot_self_ids, filter_commands=True
+                    raw_messages,
+                    bot_self_ids=known_ids,
+                    filter_bot_messages=filter_bot_messages,
                 )
                 step.set_payload(
                     raw_count=raw_count,

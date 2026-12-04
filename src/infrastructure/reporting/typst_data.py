@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from ..config.config_manager import ConfigManager
     from .avatar_service import AvatarService
     from .typst_contracts import (
+        TextRun,
         TypstIdentityOptions,
         TypstPortrait,
         TypstQuote,
@@ -71,15 +72,35 @@ class TypstDataPreparer:
         stats = result["statistics"]
         topics: list[TypstTopic] = []
         for topic in result["topics"][: config.get_max_topics()]:
+            names = [normalize_display_name(name) for name in topic.contributors]
+            contributors: list[TextRun]
+            if self.identity.hide_names and topic.contributor_ids:
+                contributors = [
+                    {"text": "", "avatar": await self.identity.avatar(uid)}
+                    for uid in dict.fromkeys(topic.contributor_ids)
+                    if uid
+                ]
+            elif self.identity.hide_names:
+                # 旧快照没有独立的贡献者 ID，从已有引用中补头像，不显示原始文字。
+                contributors = [
+                    run
+                    for run in await self.identity.rich_text("、".join(names))
+                    if run["avatar"]
+                ]
+            elif self.identity.rich_title_mentions:
+                contributors = [
+                    {
+                        "text": "、".join(self.identity.plain(name) for name in names),
+                        "avatar": "",
+                    }
+                ]
+            else:
+                contributors = await self.identity.rich_text("、".join(names))
             topics.append(
                 {
                     "title": self.identity.plain(topic.topic),
                     "detail": await self.identity.rich_text(topic.detail),
-                    "contributors": await self.identity.rich_text(
-                        "、".join(
-                            normalize_display_name(name) for name in topic.contributors
-                        )
-                    ),
+                    "contributors": contributors,
                 }
             )
         portraits = await self._prepare_portraits(profile_manifest, cdn_base_url, theme)
@@ -89,7 +110,7 @@ class TypstDataPreparer:
                 {
                     "sender": ""
                     if self.identity.hide_names
-                    else normalize_display_name(quote.sender),
+                    else normalize_display_name(self.identity.plain(quote.sender)),
                     "content": await self.identity.rich_text(quote.content),
                     "reason": await self.identity.rich_text(quote.reason),
                     "avatar": await self.identity.avatar(str(quote.user_id or "")),
@@ -169,13 +190,13 @@ class TypstDataPreparer:
                 {
                     "name": ""
                     if self.identity.hide_names
-                    else normalize_display_name(portrait.name),
+                    else normalize_display_name(self.identity.plain(portrait.name)),
                     "title": self.identity.plain(portrait.title),
                     "profile": self.identity.plain(str(profile["profile_display"])),
                     "mbti": self.identity.plain(portrait.mbti),
-                    "reason": [
-                        {"text": self.identity.plain(portrait.reason), "avatar": ""}
-                    ],
+                    "reason": await self.identity.rich_text(portrait.reason)
+                    if self.identity.hide_names or self.identity.rich_title_mentions
+                    else [{"text": self.identity.plain(portrait.reason), "avatar": ""}],
                     "avatar": await self.identity.avatar(
                         str(portrait.user_id), oval=theme == "maria"
                     ),

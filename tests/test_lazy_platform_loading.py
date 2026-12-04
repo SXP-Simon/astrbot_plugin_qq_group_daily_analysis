@@ -1,18 +1,13 @@
-"""Tests for on-demand lazy platform loading and Lark removal."""
+"""Tests for on-demand platform loading."""
 
-import pytest
 from src.domain.value_objects.platform_capabilities import get_capabilities
 from src.infrastructure.platform.factory import PlatformAdapterFactory
-from src.shared.constants import Platform
 
 
-def test_feishu_and_lark_are_not_supported():
-    """Verify Lark/Feishu is completely removed from platform factory and domain objects."""
-    assert not PlatformAdapterFactory.is_supported("lark")
-    assert not PlatformAdapterFactory.is_supported("feishu")
-    assert get_capabilities("lark") is None
-    assert get_capabilities("feishu") is None
-    assert not hasattr(Platform, "LARK")
+def test_lark_capabilities():
+    caps = get_capabilities("lark")
+    assert caps is not None and caps.can_analyze()
+    assert caps.can_send_report("image")
 
 
 def test_supported_platforms_registration():
@@ -27,6 +22,7 @@ def test_supported_platforms_registration():
         "qq_official",
         "qq_official_webhook",
         "satori",
+        "lark",
     ]:
         assert name in supported
         assert PlatformAdapterFactory.is_supported(name)
@@ -46,6 +42,10 @@ def test_lazy_adapter_resolution():
     assert satori_cls is not None
     assert satori_cls.__name__ == "SatoriAdapter"
 
+    lark_cls = PlatformAdapterFactory.get_adapter_class("lark")
+    assert lark_cls is not None
+    assert lark_cls.__name__ == "LarkAdapter"
+
 
 def test_lazy_imports_from_platform_package():
     """Verify __getattr__ dynamically resolves exports from platform package."""
@@ -59,11 +59,7 @@ def test_lazy_imports_from_platform_package():
     assert hasattr(adapters, "QQOfficialAdapter")
     assert hasattr(adapters, "SatoriAdapter")
 
-    with pytest.raises(AttributeError):
-        _ = platform.LarkAdapter
-
-    with pytest.raises(AttributeError):
-        _ = adapters.LarkAdapter
+    assert platform.LarkAdapter is adapters.LarkAdapter
 
 
 def test_importing_factory_does_not_import_sdk_modules():

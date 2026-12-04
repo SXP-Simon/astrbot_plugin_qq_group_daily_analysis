@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from ...entrypoints.plugin_host import PluginHostProtocol
     from ..config.config_manager import ConfigManager
+    from .adapters.lark_adapter import AvatarDownloads
 
 
 class BotManager:
@@ -45,7 +46,6 @@ class BotManager:
     _bot_instances: dict[str, object]
     _adapters: dict[str, PlatformAdapter[object]]
     _platforms: dict[str, object]
-    _bot_self_ids: list[str]
     _context: Context | None
     _is_initialized: bool
     _default_platform: str
@@ -53,13 +53,16 @@ class BotManager:
     _auth_log_cache: OrderedDict[str, tuple[bool, str]]
 
     def __init__(self, config_manager: ConfigManager) -> None:
+        self._avatar_downloads: AvatarDownloads | None = None
         self.config_manager = config_manager
         self._bot_instances: dict[str, object] = {}  # {platform_id: bot_instance}
         self._adapters: dict[
             str, PlatformAdapter[object]
         ] = {}  # {platform_id: PlatformAdapter} - DDD 集成
         self._platforms: dict[str, object] = {}  # 存储平台对象以访问配置
-        self._bot_self_ids: list[str] = []  # 支持多个机器人账号 ID (原 _bot_qq_ids)
+        # 配置中的补充 ID 可跨实例使用，自动探测的身份只归属于其来源实例。
+        self._configured_self_ids: list[str] = []
+        self._instance_self_ids: dict[str, list[str]] = {}
         self._context = None
         self._is_initialized = False
         self._default_platform = (
@@ -71,6 +74,11 @@ class BotManager:
         self._auth_log_cache = (
             OrderedDict()
         )  # {cache_key: (enabled, rule)} 生命周期去重日志缓存 (FIFO 淘汰防膨胀)
+
+    async def close(self) -> None:
+        """插件卸载时关闭所有飞书实例共用的头像下载连接。"""
+        if self._avatar_downloads:
+            await self._avatar_downloads.close()
 
     def set_context(self, context: Context | None) -> None:
         """设置AstrBot上下文，并传递给所有支持的适配器"""
@@ -99,33 +107,62 @@ class BotManager:
         bot_instance: object,
         platform_id: str | None = None,
         platform_name: str | None = None,
+        *,
+        event_self_id: str | None = None,
     ) -> None:
-        """
-        设置bot实例，支持指定平台ID
+        """保存当前接入的机器人和身份，并按需创建适配器。
 
-        同时会创建对应的 PlatformAdapter（如果平台被支持）。
+        Args:
+            bot_instance: 当前机器人客户端。
+            platform_id: 接入实例 ID。
+            platform_name: 适配器类型。
+            event_self_id: 宿主事件提供的机器人身份。
         """
         if not platform_id:
             platform_id = self._get_platform_id_from_instance(bot_instance)
 
         if bot_instance and platform_id:
-            # 如果 bot_instance 没变，且已经有适配器，跳过重新创建，防止丢失内部状态（如缓存等）
-            old_instance = self._bot_instances.get(platform_id)
-            if bot_instance is old_instance and platform_id in self._adapters:
-                bot_self_id = self._extract_bot_self_id(bot_instance)
-                if bot_self_id and bot_self_id not in self._bot_self_ids:
-                    self._bot_self_ids.append(str(bot_self_id))
-                return
-
-            self._bot_instances[platform_id] = bot_instance
-
-            # 为 DDD 集成创建 PlatformAdapter
             if platform_name is None:
                 platform_name = self.detect_platform_name(bot_instance)
 
+            if platform_name == "lark":
+                if PlatformAdapterFactory.get_adapter_class(platform_name) is None:
+                    return
+                from .adapters.lark_adapter import AvatarDownloads, lark_app_id
+
+                client_id = lark_app_id(bot_instance)
+                # 旧版飞书宿主会按显示名猜测事件身份。用当前客户端的应用 ID 识别自身。
+                open_id = getattr(self._platforms.get(platform_id), "bot_open_id", None)
+                event_self_id = (
+                    open_id
+                    if isinstance(open_id, str) and open_id.startswith("ou_")
+                    else None
+                )
+                if self._avatar_downloads is None:
+                    self._avatar_downloads = AvatarDownloads()
+            else:
+                client_id = self._extract_bot_self_id(bot_instance)
+
+            same_client = self._bot_instances.get(platform_id) is bot_instance
+            if not same_client:
+                self._instance_self_ids[platform_id] = []
+                self._adapters.pop(platform_id, None)
+            own_ids = self._instance_self_ids.setdefault(platform_id, [])
+            for identity in (client_id, event_self_id):
+                if identity and identity not in own_ids:
+                    own_ids.append(identity)
+            if same_client and platform_id in self._adapters:
+                # 同一客户端保留原适配器及其缓存，只同步新增的本机身份。
+                adapter_ids = self._adapters[platform_id].bot_self_ids
+                adapter_ids.extend(uid for uid in own_ids if uid not in adapter_ids)
+                return
+
+            effective_ids = list(dict.fromkeys([*own_ids, *self._configured_self_ids]))
+
+            self._bot_instances[platform_id] = bot_instance
             if platform_name and PlatformAdapterFactory.is_supported(platform_name):
                 adapter_config: dict[str, object] = {
-                    "bot_self_ids": self._bot_self_ids.copy(),
+                    "bot_self_ids": effective_ids,
                     "platform_id": str(platform_id),
                     "filter_bot_messages": self.config_manager.get_filter_bot_messages(),
                     "plugin_instance": self._plugin_instance,
@@ -134,10 +171,16 @@ class BotManager:
                 platform_config = getattr(platform_instance, "config", None)
                 if is_string_key_mapping(platform_config):
                     adapter_config["appid"] = platform_config.get("appid", "")
+                if platform_name == "lark":
+                    adapter_config.update(
+                        avatar_downloads=self._avatar_downloads,
+                        bot_open_id=event_self_id,
+                    )
                 adapter = PlatformAdapterFactory.create(
                     platform_name, bot_instance, adapter_config
                 )
                 if adapter:
+                    adapter.bot_self_ids = effective_ids
                     # 如果有 context，传递给适配器
                     if self._context is not None:
                         adapter.set_context(self._context)
@@ -146,24 +189,31 @@ class BotManager:
                         f"已为 {platform_id} ({platform_name}) 创建 PlatformAdapter"
                     )
 
-            # 自动提取机器人 ID
-            bot_self_id = self._extract_bot_self_id(bot_instance)
-            if bot_self_id and bot_self_id not in self._bot_self_ids:
-                self._bot_self_ids.append(str(bot_self_id))
+    @property
+    def _bot_self_ids(self) -> list[str]:
+        """汇总已知身份，供状态页和未指定平台的查询使用。"""
+        detected = (uid for ids in self._instance_self_ids.values() for uid in ids)
+        return list(dict.fromkeys([*self._configured_self_ids, *detected]))
 
     def set_bot_self_ids(
         self, bot_self_ids: Sequence[str | int] | str | int | None
     ) -> None:
-        """设置机器人 ID 列表（支持单个 ID 或 ID 列表）"""
+        """更新配置提供的补充机器人身份，并同步至现有适配器。
+
+        Args:
+            bot_self_ids: 单个 ID、ID 列表或不提供新值时的 None。
+        """
         if not isinstance(bot_self_ids, (str, int)) and bot_self_ids is not None:
-            self._bot_self_ids = [str(uid) for uid in bot_self_ids if uid]
+            self._configured_self_ids = [str(uid) for uid in bot_self_ids if uid]
         elif bot_self_ids:
-            self._bot_self_ids = [str(bot_self_ids)]
+            self._configured_self_ids = [str(bot_self_ids)]
 
         # 同步更新所有现有适配器的 ID 列表
-        for adapter in self._adapters.values():
-            if hasattr(adapter, "bot_self_ids"):
-                adapter.bot_self_ids = self._bot_self_ids.copy()
+        for platform_id, adapter in self._adapters.items():
+            own_ids = self._instance_self_ids.get(platform_id, [])
+            adapter.bot_self_ids = list(
+                dict.fromkeys([*own_ids, *self._configured_self_ids])
+            )
 
     def get_bot_instance(self, platform_id: str | None = None) -> object | None:
         """获取指定平台的bot实例，如果不指定则返回第一个可用的实例"""
@@ -195,57 +245,73 @@ class BotManager:
         logger.error("没有任何可用的bot实例")
         return None
 
+    @staticmethod
+    def _platform_client(
+        platform: object, platform_name: str | None, *, event_client: object = None
+    ) -> object | None:
+        """从宿主平台获取群 API 客户端。
+
+        Args:
+            platform: AstrBot 平台实例。
+            platform_name: 平台适配器类型。
+            event_client: 手动命令上可用的飞书客户端。
+
+        Returns:
+            平台用于读写群消息的客户端，未初始化时返回 None。
+        """
+        if platform_name == "lark":
+            # 由工厂处理可选依赖加载失败，扫描可以继续发现其他平台。
+            if PlatformAdapterFactory.get_adapter_class(platform_name) is None:
+                return None
+            from .adapters.lark_adapter import lark_client
+
+            return lark_client(platform, event_client)
+        # 兼容未实现 get_client() 或尚未通过它暴露客户端的宿主适配器。
+        get_client = getattr(platform, "get_client", None)
+        client = get_client() if callable(get_client) else None
+        return (
+            client
+            or getattr(platform, "bot", None)
+            or getattr(platform, "client", None)
+        )
+
     def _refresh_from_stored_platforms(self):
         """尝试从已存储的平台对象中刷新 bot 实例 (Lazy Load)"""
         for platform_id, platform in self._platforms.items():
-            bot_client = None
-            # 优先尝试 get_client()
-            get_client = getattr(platform, "get_client", None)
-            if callable(get_client):
-                bot_client = get_client()
-
-            # 如果 get_client() 返回 None，尝试直接访问属性
-            if not bot_client:
-                bot_client = getattr(platform, "bot", None)
-            if not bot_client:
-                # AstrBot v4.14.4 DiscordPlatformAdapter 使用 'client' 属性
-                bot_client = getattr(platform, "client", None)
-
-            if bot_client:
-                # 检查是否已存在且是否发生变化（防止重复创建适配器）
-                old_client = self._bot_instances.get(platform_id)
-
-                # 如果 client 对象没变且已经有适配器，跳过
-                if bot_client is old_client and platform_id in self._adapters:
-                    continue
-
-                platform_name = None
-                metadata_obj = getattr(platform, "metadata", None)
-                if metadata_obj is not None:
-                    # 优先使用 type
-                    if is_string_key_mapping(metadata_obj):
-                        platform_name = metadata_obj.get("type") or metadata_obj.get(
-                            "name"
-                        )
+            platform_name = None
+            metadata_obj = getattr(platform, "metadata", None)
+            if metadata_obj is not None:
+                # 优先使用 type
+                if is_string_key_mapping(metadata_obj):
+                    platform_name = metadata_obj.get("type") or metadata_obj.get("name")
+                else:
+                    type_val = getattr(metadata_obj, "type", None)
+                    if isinstance(type_val, str):
+                        platform_name = type_val
                     else:
-                        type_val = getattr(metadata_obj, "type", None)
-                        if isinstance(type_val, str):
-                            platform_name = type_val
-                        else:
-                            name_val = getattr(metadata_obj, "name", None)
-                            if isinstance(name_val, str):
-                                platform_name = name_val
+                        name_val = getattr(metadata_obj, "name", None)
+                        if isinstance(name_val, str):
+                            platform_name = name_val
 
-                # 兼容不同版本的元数据获取
-                if not platform_name:
-                    meta = getattr(platform, "meta", None)
-                    if callable(meta):
-                        try:
-                            metadata = meta()
-                            platform_name = getattr(metadata, "name", None)
-                        except Exception:
-                            pass
+            # 兼容不同版本的元数据获取
+            if not platform_name:
+                meta = getattr(platform, "meta", None)
+                if callable(meta):
+                    try:
+                        metadata = meta()
+                        platform_name = getattr(metadata, "name", None)
+                    except Exception:
+                        pass
 
+            bot_client = self._platform_client(
+                platform, platform_name if isinstance(platform_name, str) else None
+            )
+            if bot_client:
+                if (
+                    bot_client is self._bot_instances.get(platform_id)
+                    and platform_id in self._adapters
+                ):
+                    continue
                 # 仅当未从元数据获取到平台名称时，尝试从 bot 实例后备检测
                 if not platform_name and bot_client:
                     detected = self.detect_platform_name(bot_client)
@@ -313,6 +379,9 @@ class BotManager:
         platform = getattr(bot_instance, "platform", None)
         if isinstance(platform, str):
             return platform
+
+        if type(bot_instance).__module__.partition(".")[0] == "lark_oapi":
+            return "lark"
 
         # 检查已知的 API 特征（平台无关的方式）
         # OneBot/aiocqhttp 特征: 有 call_action 方法
@@ -497,17 +566,6 @@ class BotManager:
         )
 
         for platform in platforms:
-            # 获取bot实例
-            bot_client = None
-            platform_get_client = getattr(platform, "get_client", None)
-            if callable(platform_get_client):
-                bot_client = platform_get_client()
-
-            if not bot_client:
-                bot_client = getattr(platform, "bot", None)
-            if not bot_client:
-                bot_client = getattr(platform, "client", None)
-
             # 健壮地获取元数据
             metadata = getattr(platform, "metadata", None)
             platform_meta_method = getattr(platform, "meta", None)
@@ -554,6 +612,7 @@ class BotManager:
                         if isinstance(dict_name, str):
                             platform_name = dict_name
 
+                bot_client = self._platform_client(platform, platform_name)
                 # 仅当未从元数据获取到平台名称时，尝试从 bot 实例后备检测
                 if not platform_name and bot_client:
                     detected = self.detect_platform_name(bot_client)
@@ -625,40 +684,49 @@ class BotManager:
         }
 
     def update_from_event(self, event: AstrMessageEvent) -> bool:
-        """从事件更新bot实例（用于手动命令）"""
+        """为手动命令登记当前事件所属的机器人客户端。
+
+        Args:
+            event: AstrBot 收到的当前平台消息事件。
+
+        Returns:
+            找到客户端并完成登记时为 True，客户端未就绪时为 False。
+        """
         # 兼容不同平台的 bot 实例属性名 (OneBot 使用 bot, Discord 使用 client)
         bot_instance = getattr(event, "bot", None) or getattr(event, "client", None)
 
+        platform_id = None
+        if hasattr(event, "get_platform_id"):
+            platform_id = event.get_platform_id()
+        elif hasattr(event, "platform_meta") and hasattr(event.platform_meta, "id"):
+            platform_id = event.platform_meta.id
+        elif hasattr(event, "platform") and isinstance(event.platform, str):
+            platform_id = event.platform
+
+        platform_name = getattr(getattr(event, "platform_meta", None), "name", None)
+        if platform_name == "lark":
+            platform = self._platforms.get(platform_id) if platform_id else None
+            if platform is None and platform_id and self._context:
+                platform = self._context.get_platform_inst(platform_id)
+            bot_instance = self._platform_client(
+                platform or getattr(event, "platform", None),
+                platform_name,
+                event_client=bot_instance,
+            )
+
         if bot_instance:
-            # 从事件中获取平台ID
-            platform_id = None
-            if hasattr(event, "get_platform_id"):
-                platform_id = event.get_platform_id()
-            elif hasattr(event, "platform_meta") and hasattr(event.platform_meta, "id"):
-                platform_id = event.platform_meta.id
-            elif hasattr(event, "platform") and isinstance(event.platform, str):
-                platform_id = event.platform
-
-            self.set_bot_instance(bot_instance, platform_id)
-
-            # 优先从事件中提取机器人自身 ID，避免获取到 functools.partial 等异常对象
-            bot_self_id = None
-            if hasattr(event, "get_self_id"):
-                val = event.get_self_id()
-                if val and not callable(val) and "partial" not in str(val):
-                    bot_self_id = str(val)
-
-            if not bot_self_id:
-                bot_self_id = self._extract_bot_self_id(bot_instance)
-
-            if bot_self_id:
-                # 将单个ID转换为列表，保持统一处理
-                self.set_bot_self_ids([bot_self_id])
-            else:
-                # 如果bot实例没有ID，尝试使用配置的ID列表
-                config_self_ids = self.config_manager.get_bot_self_ids()
-                if config_self_ids:
-                    self.set_bot_self_ids(config_self_ids)
+            raw_id = event.get_self_id() if hasattr(event, "get_self_id") else None
+            self.set_bot_instance(
+                bot_instance,
+                platform_id,
+                platform_name
+                if isinstance(platform_name, str)
+                and PlatformAdapterFactory.is_supported(platform_name)
+                else None,
+                event_self_id=str(raw_id)
+                if isinstance(raw_id, (str, int)) and raw_id
+                else None,
+            )
             return True
         return False
 

@@ -11,6 +11,7 @@ from .factory import PlatformAdapterFactory
 
 if TYPE_CHECKING:
     from .adapters.discord_adapter import DiscordAdapter
+    from .adapters.lark_adapter import LarkAdapter
     from .adapters.onebot_adapter import OneBotAdapter
     from .adapters.qq_official_adapter import QQOfficialAdapter
     from .adapters.satori_adapter import SatoriAdapter
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DiscordAdapter",
+    "LarkAdapter",
     "OneBotAdapter",
     "PlatformAdapter",
     "PlatformAdapterFactory",
@@ -27,6 +29,7 @@ __all__ = [
 ]
 
 _LAZY_EXPORTS = {
+    "LarkAdapter": (".adapters.lark_adapter", "LarkAdapter"),
     "OneBotAdapter": (".adapters.onebot_adapter", "OneBotAdapter"),
     "QQOfficialAdapter": (".adapters.qq_official_adapter", "QQOfficialAdapter"),
     "TelegramAdapter": (".adapters.telegram_adapter", "TelegramAdapter"),

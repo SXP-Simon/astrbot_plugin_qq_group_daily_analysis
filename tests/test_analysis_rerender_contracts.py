@@ -221,3 +221,27 @@ async def test_rerender_cleans_only_filename_trace_and_preserves_artifact_owner(
             generator.generate_html_report.await_args.kwargs["trace_id"]
             == original_trace
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fmt", ["html", "image"])
+async def test_lark_rerender_uses_original_bot_and_namespace(recovery, tmp_path, fmt):
+    service, generator = recovery
+    service.bot_manager.resolve_platform_id.side_effect = lambda value: value
+    adapter = service.bot_manager.get_adapter.return_value
+    adapter.get_platform_name.return_value = "lark"
+    adapter.get_user_avatar_url = AsyncMock(return_value="avatar")
+    render = getattr(generator, f"generate_{fmt}_report")
+    source = tmp_path / "source"
+    source.write_bytes(b"report")
+    render.return_value = (str(source), None)
+    result = await service.rerender_report(
+        "oc_group", "2026-10-01", "default", platform_id="second", render_format=fmt
+    )
+    assert result["success"]
+    service.bot_manager.get_adapter.assert_called_once_with("second")
+    options = render.await_args.kwargs
+    assert options["avatar_cache_namespace"] == "second"
+    assert options["allow_alphanumeric_user_ids"] and options["rich_title_mentions"]
+    assert await options["avatar_url_getter"]("ou_member") == "avatar"
+    adapter.get_user_avatar_url.assert_awaited_once_with("ou_member", size=40)

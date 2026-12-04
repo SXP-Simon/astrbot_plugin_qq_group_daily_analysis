@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class AnalysisTextMessage(TypedDict):
@@ -18,6 +18,8 @@ class AnalysisTextMessage(TypedDict):
     sender: str
     content: str
     user_id: str
+    message_id: NotRequired[str]
+    reply_to_id: NotRequired[str | None]
 
 
 class MessageContentType(Enum):

@@ -20,3 +20,15 @@ def test_avatar_selection_collects_only_relevant_identity_sources(anonymous):
 
 def test_empty_sections_do_not_require_any_avatar():
     assert RenderDataPreparer._collect_avatar_user_ids([], [], [], {"known": {}}, True) == set()
+
+
+def test_lark_title_prefetch_recognizes_bracket_and_bare_references():
+    titles = [
+        UserTitle(
+            "成员", "ou_author", "称号", "", "感谢 [ou_first] 和 cli_app，保留 [TODO]"
+        )
+    ]
+    known = {"ou_first": {}, "cli_app": {}}
+    assert RenderDataPreparer._collect_avatar_user_ids(
+        [], titles, [], known, False, True, True
+    ) == {"ou_author", "ou_first", "cli_app"}

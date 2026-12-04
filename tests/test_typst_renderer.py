@@ -471,3 +471,86 @@ async def test_miku_title_subset_priority_and_existing_full_font(native, monkeyp
         assert all((directory / name).is_file() for name in installed)
     finally:
         await native.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hide_names", [False, True])
+async def test_legacy_typst_contributors_keep_avatars(native, monkeypatch, hide_names):
+    """老报告只有贡献者引用时也能显示头像，匿名模式不暴露文字。"""
+    directory = native.data_dir / "typst/fonts"
+    directory.mkdir(parents=True)
+    (directory / "test.ttf").write_bytes(b"font")
+    captured = {}
+
+    async def worker(job, fonts, timeout, raster_ppi=144):
+        captured.update(json.loads((job / "data.json").read_text(encoding="utf-8")))
+        (job / "report.png").write_bytes(png_bytes())
+
+    monkeypatch.setattr(
+        "src.infrastructure.reporting.typst_renderer.run_typst_worker", worker
+    )
+    native._avatar_service.get_user_avatar = AsyncMock(return_value="test-avatar")
+    monkeypatch.setattr(
+        TypstAssets,
+        "localize",
+        AsyncMock(
+            side_effect=lambda source, *args, **kwargs: (
+                "avatar.png" if source == "test-avatar" else ""
+            ),
+        ),
+    )
+    result = create_analysis_result()
+    result["user_analysis"] = {"123456": {"nickname": "老群友"}}
+    result["topics"][0].contributors = ["[123456]", "其他参与者"]
+    result["topics"][0].contributor_ids = []
+    try:
+        image, _ = await native.generate_image_report(
+            result,
+            "12345",
+            hide_user_names=hide_names,
+        )
+        assert image
+        runs = captured["topics"][0]["contributors"]
+        assert [run["text"] for run in runs if run["avatar"]] == [
+            "" if hide_names else "老群友"
+        ]
+        assert any("其他参与者" in run["text"] for run in runs) is not hide_names
+    finally:
+        await native.close()
+
+
+@pytest.mark.asyncio
+async def test_lark_native_data_matches_html_field_rules(native, monkeypatch):
+    directory = native.data_dir / "typst/fonts"
+    directory.mkdir(parents=True)
+    (directory / "test.ttf").write_bytes(b"font")
+    captured = {}
+
+    async def worker(job, fonts, timeout, raster_ppi=144):
+        captured.update(json.loads((job / "data.json").read_text(encoding="utf-8")))
+        (job / "report.png").write_bytes(png_bytes())
+
+    monkeypatch.setattr(
+        "src.infrastructure.reporting.typst_renderer.run_typst_worker", worker
+    )
+    result = create_analysis_result()
+    result["user_analysis"] = {
+        "ou_member": {"nickname": "小岚"},
+        "cli_app": {"nickname": "null"},
+    }
+    result["topics"][0].contributors = ["[cli_app]", "ou_member"]
+    result["user_titles"][0].reason = "谢谢 [ou_member]"
+    try:
+        image, _ = await native.generate_image_report(
+            result,
+            "oc_group",
+            allow_alphanumeric_user_ids=True,
+            rich_title_mentions=True,
+        )
+        assert image
+        assert captured["topics"][0]["contributors"] == [
+            {"text": "群友、小岚", "avatar": ""}
+        ]
+        assert captured["portraits"][0]["reason"][1]["text"] == "小岚"
+    finally:
+        await native.close()

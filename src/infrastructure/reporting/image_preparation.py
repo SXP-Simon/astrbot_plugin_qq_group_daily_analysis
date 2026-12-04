@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 class ImagePreparationSource(Protocol):
-    """Existing preparation and external-result inspection boundaries."""
+    """图片报告使用的数据准备和渲染结果检查接口。"""
 
     async def prepare_render_data(
         self,
@@ -38,7 +38,31 @@ class ImagePreparationSource(Protocol):
         environment: str | None = None,
         resources: RenderingResourceConfig | None = None,
         font_mode: FontMode = "network",
-    ) -> RenderTemplateContext: ...
+        rich_title_mentions: bool = False,
+    ) -> RenderTemplateContext:
+        """为图片渲染准备模板上下文。
+
+        Args:
+            analysis_result: 待渲染的分析结果。
+            template_theme: 报告主题，省略时使用默认主题。
+            chart_template: 活跃度图表子模板。
+            avatar_url_getter: 异步查询成员头像的回调。
+            nickname_getter: 异步补全成员昵称的回调。
+            avatar_cache_namespace: 隔离不同机器人实例的头像缓存标识。
+            hide_user_names: 是否使用匿名展示。
+            allow_alphanumeric_user_ids: 是否识别带字母的成员 ID。
+            environment: 本次渲染资源的环境。
+            resources: 本次渲染使用的资源快照。
+            font_mode: 图片渲染时的字体加载方式。
+            rich_title_mentions: 是否为称号理由中的成员引用渲染头像。
+
+        Returns:
+            图片模板需要的统计、身份展示与资源数据。
+
+        Raises:
+            KeyError: 分析结果缺少必需字段。
+        """
+        ...
 
     def render_prepared_html(
         self,
@@ -118,6 +142,7 @@ class ImageHtmlPreparation:
                 avatar_cache_namespace=identity.namespace,
                 hide_user_names=identity.hide_names,
                 allow_alphanumeric_user_ids=identity.extended_ids,
+                rich_title_mentions=identity.rich_title_mentions,
                 environment=environment,
                 resources=resources,
                 font_mode=font_mode,

@@ -34,6 +34,7 @@ from .avatar_service import (
     AvatarService,
 )
 from .custom_t2i_client import render_custom_t2i
+from .display_names import resolve_lark_names
 from .image_backends import CustomImageBackend, HostImageBackend, NativeImageBackend
 from .image_preparation import ImageReportRequest
 from .image_rendering import ImageReportSession
@@ -374,6 +375,7 @@ class ReportGenerator(IReportGenerator):
         hide_user_names: bool = False,
         allow_alphanumeric_user_ids: bool = False,
         template_theme: str | None = None,
+        rich_title_mentions: bool = False,
     ) -> tuple[str | None, str | None]:
         """生成图片格式的分析报告。
 
@@ -386,6 +388,7 @@ class ReportGenerator(IReportGenerator):
             avatar_cache_namespace: 平台命名空间。
             hide_user_names: 是否脱敏隐藏用户名。
             allow_alphanumeric_user_ids: 是否允许字母数字用户 ID。
+            rich_title_mentions: 是否在称号理由中显示带头像的成员引用。
             template_theme: 指定渲染模板主题名称。
 
         Returns:
@@ -402,6 +405,7 @@ class ReportGenerator(IReportGenerator):
             namespace=avatar_cache_namespace,
             hide_names=hide_user_names,
             extended_ids=allow_alphanumeric_user_ids,
+            rich_title_mentions=rich_title_mentions,
         )
         request = ImageReportRequest(analysis_result, group_id, theme, identity)
         try:
@@ -445,6 +449,7 @@ class ReportGenerator(IReportGenerator):
         template_theme: str | None = None,
         custom_filename: str | None = None,
         trace_id: str | None = None,
+        rich_title_mentions: bool = False,
     ) -> tuple[str | None, str | None]:
         """生成 HTML 格式的分析报告并保存到磁盘。
 
@@ -456,6 +461,7 @@ class ReportGenerator(IReportGenerator):
             avatar_cache_namespace: 平台命名空间。
             hide_user_names: 是否隐藏用户名。
             allow_alphanumeric_user_ids: 是否允许字母数字用户 ID。
+            rich_title_mentions: 是否在称号理由中显示带头像的成员引用。
             template_theme: 模板主题名称。
             custom_filename: 自定义文件名。
             trace_id: 追踪 Trace ID，用于渲染文件名格式中的 ${trace_id} 变量（未提供时取当前 TraceContext）。
@@ -508,6 +514,7 @@ class ReportGenerator(IReportGenerator):
                 avatar_cache_namespace=avatar_cache_namespace,
                 hide_user_names=hide_user_names,
                 allow_alphanumeric_user_ids=allow_alphanumeric_user_ids,
+                rich_title_mentions=rich_title_mentions,
             )
             logger.debug(f"HTML 渲染数据准备完成，包含 {len(render_data)} 个字段")
 
@@ -663,7 +670,7 @@ class ReportGenerator(IReportGenerator):
             report += f'{i}. "{golden_quote.content}" —— {golden_quote.sender}\n'
             report += f"   {golden_quote.reason}\n\n"
 
-        return report
+        return resolve_lark_names(report, analysis_result.get("user_analysis"))
 
     async def generate_markdown_report(
         self,
@@ -804,6 +811,7 @@ class ReportGenerator(IReportGenerator):
         environment: str | None = None,
         resources: RenderingResourceConfig | None = None,
         font_mode: FontMode = "network",
+        rich_title_mentions: bool = False,
     ) -> RenderTemplateContext:
         """组装模板引擎所需的强类型上下文。
 
@@ -816,6 +824,7 @@ class ReportGenerator(IReportGenerator):
             avatar_cache_namespace: 隔离平台头像缓存的命名空间。
             hide_user_names: 是否隐藏用户名。
             allow_alphanumeric_user_ids: 是否允许字母数字用户 ID。
+            rich_title_mentions: 是否在称号理由中显示带头像的成员引用。
             environment: 本轮固定的资源环境，省略时采用第一优先级方案。
             resources: 本轮固定的 CDN 和字体地址。
             font_mode: 本轮图片T2I的字体加载方式。
@@ -835,6 +844,7 @@ class ReportGenerator(IReportGenerator):
             avatar_cache_namespace=avatar_cache_namespace,
             hide_user_names=hide_user_names,
             allow_alphanumeric_user_ids=allow_alphanumeric_user_ids,
+            rich_title_mentions=rich_title_mentions,
             environment=environment,
             resources=resources,
             font_mode=font_mode,

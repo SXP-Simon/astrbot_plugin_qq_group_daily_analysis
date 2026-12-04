@@ -23,7 +23,7 @@
   </tr>
 </table>
 
-_✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器人**、**Telegram**、**Discord**、**OneBot v11**、**Satori**，未来支持更多平台。 ✨_
+_✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器人**、**Telegram**、**Discord**、**OneBot v11**、**Satori**、**飞书**。 ✨_
 
 <img src="https://count.getloli.com/@astrbot-qq-group-daily-analysis?name=astrbot-qq-group-daily-analysis&theme=booru-jaypee&padding=6&offset=0&align=top&scale=1&pixelated=1&darkmode=auto" alt="count" />
 </div>
@@ -499,6 +499,7 @@ AI:     (自动调用 group_daily_analysis_trigger)
 | **QQ 官方机器人** | QQ Bot API v2（WebSocket/Webhook） | 官方统一 API                                                                                                                     | 需开启群全量消息；只分析启用后实时缓存的消息；图片/HTML 优先显示事件昵称，缺失时使用群内稳定匿名名；Markdown 文本使用成员艾特。                                      |
 | **Discord**       | Discord                            | Discord Gateway                                                                                                                  | **必须** 拥有 `Read Message History` (查看消息历史记录) 权限。                                                                                                       |
 | **Telegram**      | Telegram Bot API                   | Telegram Bot API                                                                                                                 | 若机器人不是群管理员，入群前需先在 BotFather 关闭隐私模式 (`/setprivacy` -> `Disable`)。若机器人已在群内且非管理员，关闭后需要先移出机器人再重新拉入，设置才会生效。 |
+| **飞书** | AstrBot 内置 `lark` | 飞书开放平台 IM API | 支持群历史、定时报告、图片和文件。 |
 
 > [!TIP]
 > **OneBot 协议端方言驱动架构特性**：
@@ -542,6 +543,43 @@ AI:     (自动调用 group_daily_analysis_trigger)
 > 2. 如果 Bot 已经在群里且不是管理员，关闭隐私模式后必须先移除再重新拉入群，否则新设置不会生效。
 >
 > 注：群聊隐私模式关闭流程：`@BotFather`→左下角Open→选择要调整的bot→Bot Settings→将`Group Privacy`关闭
+
+#### 飞书群聊
+
+插件复用 AstrBot 内置 `lark` 适配器，以当前机器人的应用身份调用飞书。先为该应用启用机器人能力、订阅「接收消息」事件（`im.message.receive_v1`），按下表开通应用权限并发布版本，按企业流程完成审批，再将同一机器人加入目标群。管理员可以在群里 @ 机器人发送 `/群分析`；启用「每日群漫画」并配置绘图服务后也可使用 `/群漫画`。[飞书消息与事件说明](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1)
+
+| 要使用的功能 | 在飞书开放平台为该应用开通的权限 |
+| --- | --- |
+| 读取群历史，包括没有 @ 机器人的发言 | 同时开通 `im:message.group_msg`（获取群内全部消息，敏感权限）和 `im:message:readonly`。已有 `im:message` 可替代后者。只订阅 @ 机器人的事件无法取得全群历史。[获取会话历史消息](https://open.feishu.cn/document/server-docs/im-v1/message/list) |
+| 发送文字报告或回复 | `im:message:send_as_bot`。已有 `im:message` 也可发送。机器人须有权在目标群发言。[发送消息](https://open.feishu.cn/document/server-docs/im-v1/message/create) |
+| 发送图片、漫画或报告文件 | 在发送消息权限之外，还需上传资源权限 `im:resource:upload` 或 `im:resource`。插件先上传资源，再将飞书返回的资源标识发回原群。[上传图片](https://open.feishu.cn/document/server-docs/im-v1/image/create) · [上传文件](https://open.feishu.cn/document/server-docs/im-v1/file/create) |
+| 定时发现机器人所在的群、读取群名和群头像 | `im:chat:read`。[列出群聊](https://open.feishu.cn/document/server-docs/group/chat/list) · [读取群资料](https://open.feishu.cn/document/server-docs/group/chat/get-2) |
+| 补全成员昵称 | `im:chat.members:read`。优先使用群历史中的发送者名称，缺失时按群成员列表补全。[获取群成员列表](https://open.feishu.cn/document/server-docs/group/chat-member/get) |
+| 在报告中显示成员头像（可选） | 推荐同时开通 `contact:contact.base:readonly`（允许查询通讯录）和 `contact:user.base:readonly`（允许返回头像字段）。若已有 `contact:contact:readonly_as_app`，它可同时满足这两项。还须在应用的「权限管理 → 数据权限 → 通讯录权限范围」中包含目标成员。插件使用 `open_id`，无须读取手机号、邮箱或员工编号。[获取单个用户信息与字段权限](https://open.feishu.cn/document/server-docs/contact-v3/user/get) |
+
+**群、消息与回复**
+
+- 定时推送及群名单建议填写 `机器人实例ID:GroupMessage:oc_群ID`。用 AstrBot 配置中的实际实例 ID，保留完整的 `oc_` 群号。开启独立会话后，插件从 `ou_成员ID%oc_群ID` 取出群号，同群不同管理员可以管理同一条名单。
+- 机器人在指定时间窗口内分页拉取历史，再按时间正序分析。插件的飞书适配上限为 7 天、10,000 条，实际取数还受分析配置限制。文本、富文本和代码块的文字可进入分析；图片、文件、语音等保留消息类型，已撤回和无法识别的消息跳过。
+- 日报、增量分析和群漫画都能按实例过滤机器人自己的发言。默认过滤直接的 `/命令` 和 `@本机器人 /命令`；普通发言里提到命令、或 `@其他群友 /路径` 会保留。回复关系用于统计和理解对话。给模型的记录用本批次短编号关联回复，金句引用群友原话。
+
+**头像从哪里来**
+
+图片和 HTML 报告使用群成员的 `ou_` 标识查询通讯录的 `user.avatar`。优先选择足够大的最小尺寸（72、240、640 像素），缺少合适尺寸时再选原图或最大可用图。插件从飞书返回的地址下载图片，缩小后嵌入报告。群头像单独取自群资料的 `avatar` 字段。能读到群名和成员昵称，也可能因该成员不在通讯录授权范围而看不到其个人头像。
+
+成员头像按机器人实例缓存，成功缓存 3 天。获取失败时报告继续生成，显示默认头像，60 秒后再次渲染可重试。改好权限后，可在群分析插件的 WebUI 重绘同一份历史报告验证。
+
+**如何看日志**
+
+在插件 WebUI 按任务查看日志。排查单个默认头像时打开 `DEBUG`，可搜索「头像查询」和「下载头像」。
+
+| 日志 | 含义与处理 |
+| --- | --- |
+| `DEBUG` 查询被拒，例如 `41050` | 飞书拒绝读取该成员。检查其是否在应用的通讯录权限范围内。 |
+| `DEBUG` 查询成功，未返回头像字段或地址为空 | 查询已经成功；检查头像字段权限和接口返回值。仅凭空字段无法断定缺权。 |
+| `DEBUG` 下载失败、响应为空或图片格式无效 | 已取得图片地址；按 HTTP 状态或网络异常排查 AstrBot 到图片服务的连接。 |
+| `WARNING` 查询权限不足，例如 `99991672` | 检查出错接口所需权限，以及已发布且生效的应用版本。同一机器人实例、同一资料接口和错误码在 5 分钟内只提示一次，其他成员仍可继续查询。[飞书权限错误排查](https://open.feishu.cn/document/faq/trouble-shooting/how-to-fix-the-99991672-error) |
+| `ERROR` 群历史读取失败或报告最终投递失败 | 在同一任务中查看飞书回执的错误码和原因。读历史失败检查群历史的两项权限及机器人是否在群；发送失败检查发言、发送消息及资源上传权限。图片发送失败后成功回退为文本时，任务仍可完成。 |
 
 ## 注意事项
 

@@ -31,43 +31,38 @@ def extract_analysis_messages(
         bot_self_ids: 需要排除的机器人 ID。
 
     Returns:
-        非空且非命令的文本消息。提及记为 @[用户ID]，回复记为
-        [回复:消息ID]，本批次被引用的消息标记为 [消息:消息ID]。
-        不下载图片，也不将平台原始数据拼入提示词。
+        正文、发送者和回复关系分开保存；仅有回复关系的消息也会保留。
+        提及使用内容段中的展示文字或成员引用，图片和平台原始载荷不进入提示词。
     """
     bot_ids = set(bot_self_ids)
-    referenced_ids = {
-        message.reply_to_id for message in messages if message.reply_to_id
-    }
     result: list[AnalysisTextMessage] = []
     for message in messages:
-        if message.sender_id in bot_ids or message.text_content.lstrip().startswith(
-            "/"
-        ):
+        if message.sender_id in bot_ids:
             continue
 
         parts: list[str] = []
         for content in message.contents:
             if content.type == MessageContentType.TEXT:
                 parts.append(content.text)
-            elif content.type == MessageContentType.AT and content.at_user_id:
-                parts.append(f" @[{content.at_user_id}] ")
+            elif content.type == MessageContentType.AT:
+                if content.text:
+                    parts.append(content.text)
+                elif content.at_user_id:
+                    parts.append(f" @[{content.at_user_id}] ")
         # 旧快照可能只保存文本；有文本段时以消息段为准，避免正文重复。
         if not any(
-            content.type == MessageContentType.TEXT for content in message.contents
+            content.type == MessageContentType.TEXT
+            or (content.type == MessageContentType.AT and content.text)
+            for content in message.contents
         ):
             parts.insert(0, message.text_content)
         text = "".join(parts).strip()
         if text.startswith("/"):
             continue
-        if message.reply_to_id:
-            text = f"[回复:{message.reply_to_id}] {text}"
         text = text.replace("\n", " ").replace("\r", " ").replace("\t", " ")
         text = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", text).strip()
-        if not text:
+        if not text and not message.reply_to_id:
             continue
-        if message.message_id in referenced_ids:
-            text = f"[消息:{message.message_id}] {text}"
 
         result.append(
             {
@@ -75,6 +70,37 @@ def extract_analysis_messages(
                 "sender": message.get_display_name(use_card=use_card),
                 "content": text,
                 "user_id": message.sender_id,
+                "message_id": message.message_id,
+                "reply_to_id": message.reply_to_id,
             }
         )
     return result
+
+
+def format_analysis_transcript(
+    messages: Sequence[AnalysisTextMessage], *, use_names: bool = False
+) -> str:
+    """用本批次的短编号串起回复关系，冒号后只保留群友原话。
+
+    Args:
+        messages: 本次实际交给模型的消息。
+        use_names: 是否用显示名标注发言者，默认使用用户 ID。
+
+    Returns:
+        逐行排列的聊天记录。即使原消息不在本批次，回复同一消息也共用编号。
+    """
+    refs: dict[str, int] = {}
+    for message in messages:
+        if parent := message.get("reply_to_id"):
+            refs.setdefault(parent, len(refs) + 1)
+
+    lines: list[str] = []
+    for message in messages:
+        header = f"[{message['time']}]"
+        if number := refs.get(message.get("message_id", "")):
+            header += f" [消息#{number}]"
+        if parent := message.get("reply_to_id"):
+            header += f" [回复#{refs[parent]}]"
+        sender = message["sender"] if use_names else message["user_id"]
+        lines.append(f"{header} [{sender}]: {message['content']}")
+    return "\n".join(lines)

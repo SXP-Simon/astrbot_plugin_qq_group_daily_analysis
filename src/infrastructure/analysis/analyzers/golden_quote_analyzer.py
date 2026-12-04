@@ -12,7 +12,10 @@ from ....domain.value_objects.unified_message import (
 )
 from ....utils.logger import logger
 from ....utils.template_utils import render_template
-from ..utils.analysis_messages import extract_analysis_messages
+from ..utils.analysis_messages import (
+    extract_analysis_messages,
+    format_analysis_transcript,
+)
 from ..utils.json_utils import extract_golden_quotes_with_regex
 from ..utils.response_validation import validate_golden_quote_items
 from ..utils.structured_output_schema import JSONObject, build_golden_quotes_schema
@@ -59,9 +62,7 @@ class GoldenQuoteAnalyzer(BaseAnalyzer[GoldenQuote, list[AnalysisTextMessage]]):
             return ""
 
         # 构建消息文本 (用 [user_id] 替代 nickname 以确保回填 100% 准确，避免 Emoji 等干扰)
-        messages_text = "\n".join(
-            [f"[{msg['time']}] [{msg['user_id']}]: {msg['content']}" for msg in data]
-        )
+        messages_text = format_analysis_transcript(data)
 
         max_golden_quotes = self.get_max_count()
 
@@ -207,7 +208,7 @@ class GoldenQuoteAnalyzer(BaseAnalyzer[GoldenQuote, list[AnalysisTextMessage]]):
         messages_text = extract_analysis_messages(
             messages,
             use_card=self.config_manager.get_enable_user_card(),
-            bot_self_ids=self.config_manager.get_bot_self_ids(),
+            bot_self_ids=self._filtered_bot_ids(),
         )
         return [
             message for message in messages_text if 2 <= len(message["content"]) <= 500

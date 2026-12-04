@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,6 +11,7 @@ import pytest
 
 from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
 from src.infrastructure.platform.bot_manager import BotManager
+from src.infrastructure.platform.factory import PlatformAdapterFactory
 from src.infrastructure.scheduler.auto_scheduler import AutoScheduler
 
 
@@ -165,19 +168,19 @@ async def test_auto_scheduler_multi_platform_scanning_isolation():
     config_mgr = FakeConfigManager(whitelist=["10001", "10002", "10003"])
     bot_mgr = BotManager(config_mgr)
 
-    # 1. Simulate AstrBot with 1 OneBot platform and 1 Lark platform
+    # 1. Simulate AstrBot with OneBot and an unsupported WebChat platform.
     onebot_client = MagicMock()
     onebot_client.call_action = AsyncMock()
-    lark_client = MagicMock()  # Unsupported client without adapter support
+    webchat_client = object()
 
     onebot_platform = FakePlatform("onebot_main", "aiocqhttp", onebot_client)
-    lark_platform = FakePlatform("lark_main", "lark", lark_client)
+    webchat_platform = FakePlatform("webchat_main", "webchat", webchat_client)
 
     fake_context = MagicMock()
     fake_context.platform_manager = MagicMock()
     fake_context.platform_manager.get_insts.return_value = [
         onebot_platform,
-        lark_platform,
+        webchat_platform,
     ]
 
     bot_mgr.set_context(fake_context)
@@ -185,7 +188,7 @@ async def test_auto_scheduler_multi_platform_scanning_isolation():
 
     # Verify adapter creation status
     assert "onebot_main" in bot_mgr._adapters
-    assert "lark_main" not in bot_mgr._adapters
+    assert "webchat_main" not in bot_mgr._adapters
 
     # Mock OneBotAdapter get_group_list
     onebot_adapter = bot_mgr.get_adapter("onebot_main")
@@ -207,7 +210,6 @@ async def test_auto_scheduler_multi_platform_scanning_isolation():
     assert len(all_groups) == 4
     for pid, gid in all_groups:
         assert pid == "onebot_main"
-        assert pid != "lark_main"
 
     # 3. Resolve scheduled targets
     scheduled_targets = await scheduler._get_scheduled_targets()
@@ -306,6 +308,84 @@ async def test_multiple_supported_platforms_scanning_and_routing():
     assert ("onebot_account_1", "102") in all_groups
     assert ("onebot_account_2", "201") in all_groups
     assert ("onebot_account_2", "202") in all_groups
+
+
+@pytest.mark.asyncio
+async def test_onebot_and_lark_scanning_and_routing():
+    """验证 OneBot 与飞书分别发现群聊，并由对应实例投递。"""
+    config_mgr = FakeConfigManager(whitelist=["*"])
+    bot_mgr = BotManager(config_mgr)
+
+    bot1_client = MagicMock()
+    bot1_client.call_action = AsyncMock()
+    from lark_oapi import Client
+
+    bot2_client = MagicMock(spec=Client)
+
+    bot1_platform = FakePlatform("onebot_account_1", "aiocqhttp", bot1_client)
+    bot2_platform = FakePlatform("lark_main", "lark", bot2_client)
+    bot2_platform.lark_api = bot2_client
+
+    fake_context = MagicMock()
+    fake_context.platform_manager = MagicMock()
+    fake_context.platform_manager.get_insts.return_value = [
+        bot1_platform,
+        bot2_platform,
+    ]
+
+    bot_mgr.set_context(fake_context)
+    await bot_mgr.auto_discover_bot_instances()
+
+    adapter1 = bot_mgr.get_adapter("onebot_account_1")
+    adapter2 = bot_mgr.get_adapter("lark_main")
+
+    assert adapter1 is not None
+    assert adapter2 is not None
+    assert adapter1 is not adapter2
+
+    adapter1.get_group_list = AsyncMock(return_value=["101", "102"])
+    adapter2.get_group_list = AsyncMock(return_value=["oc_group_1", "oc_group_2"])
+
+    scheduler = AutoScheduler(
+        config_manager=config_mgr,
+        analysis_service=MagicMock(),
+        bot_manager=bot_mgr,
+    )
+
+    all_groups = await scheduler._get_all_groups()
+    assert len(all_groups) == 4
+    assert ("onebot_account_1", "101") in all_groups
+    assert ("onebot_account_1", "102") in all_groups
+    assert ("lark_main", "oc_group_1") in all_groups
+    assert ("lark_main", "oc_group_2") in all_groups
+
+
+@pytest.mark.asyncio
+async def test_missing_lark_sdk_does_not_interrupt_other_platform_discovery(monkeypatch):
+    """飞书适配器加载失败时仍发现并使用后续平台，手动事件也会安全返回。"""
+    manager = BotManager(FakeConfigManager())
+    mock_client = MagicMock()
+    lark = FakePlatform("feishu", "lark", mock_client)
+    onebot = FakePlatform("qq", "aiocqhttp", MagicMock())
+    context = MagicMock()
+    context.platform_manager.get_insts.return_value = [lark, onebot]
+    manager.set_context(context)
+    real_import = importlib.import_module
+
+    def import_module(name, package=None):
+        if name == ".adapters.lark_adapter":
+            raise ImportError("lark_oapi unavailable")
+        return real_import(name, package)
+
+    monkeypatch.delitem(PlatformAdapterFactory._adapters, "lark", raising=False)
+    monkeypatch.setattr(importlib, "import_module", import_module)
+
+    discovered = await manager.auto_discover_bot_instances()
+    assert discovered["feishu"] is lark
+    assert manager.get_adapter("feishu") is None
+    assert isinstance(manager.get_adapter("qq"), OneBotAdapter)
+    event = SimpleNamespace(platform_meta=lark.metadata, bot=mock_client)
+    assert manager.update_from_event(event) is False
 
 
 @pytest.mark.asyncio

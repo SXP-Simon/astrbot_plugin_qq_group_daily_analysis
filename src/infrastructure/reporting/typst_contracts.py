@@ -87,6 +87,7 @@ class TypstIdentityOptions:
         namespace: 平台缓存命名空间。
         hide_names: 是否隐藏群友身份。
         extended_ids: 是否允许字母数字身份编号。
+        rich_title_mentions: 是否在称号理由中显示带头像的成员引用。
     """
 
     avatar_getter: Callable[[str], Awaitable[str | None]] | None = None
@@ -94,3 +95,4 @@ class TypstIdentityOptions:
     namespace: str | None = None
     hide_names: bool = False
     extended_ids: bool = False
+    rich_title_mentions: bool = False

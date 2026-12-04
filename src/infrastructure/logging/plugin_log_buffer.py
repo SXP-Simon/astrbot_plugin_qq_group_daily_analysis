@@ -50,6 +50,7 @@ class PluginLogBuffer:
             "Album": r".*album.*",
             "Satori": r"satori_.*",
             "Discord": r"discord_.*",
+            "Lark": r"lark_.*",
             "Telegram": r"telegram_.*",
             "QQOfficial": r"(qq_official_.*|qq_markdown_images)",
             "OneBot": r"(onebot_.*|napcat_.*|llbot_driver|standard_driver|driver_factory)",
@@ -88,6 +89,7 @@ class PluginLogBuffer:
             ("Album", "群相册", r"(album|相册)"),
             ("Satori", "Satori 平台", r"satori"),
             ("Discord", "Discord 平台", r"discord"),
+            ("Lark", "飞书平台", r"(飞书|\blark\b|lark_oapi)"),
             ("Telegram", "Telegram 平台", r"(telegram|telethon)"),
             (
                 "QQOfficial",

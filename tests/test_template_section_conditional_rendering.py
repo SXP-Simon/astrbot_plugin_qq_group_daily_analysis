@@ -1,6 +1,7 @@
 import asyncio
 from types import SimpleNamespace
 import pytest
+from src.application.services.analysis_serializer import AnalysisResultSerializer
 from src.domain.value_objects import (
     SummaryTopic,
     UserTitle,
@@ -67,6 +68,65 @@ class MockConfigManager:
 
 async def fake_avatar(uid, ns=None):
     return None
+
+
+@pytest.mark.asyncio
+async def test_lark_references_in_rendered_report_sections(tmp_path):
+    """用正式模板验证画像评语、话题、金句和群聊评价中的成员引用。"""
+    generator = ReportGenerator(MockConfigManager(), tmp_path)
+    uid = "ou_member"
+    result = create_analysis_result()
+    result["user_analysis"] = {uid: {"nickname": "小岚"}}
+    result["topics"][0].detail = f"[{uid}] 提议周末去公园"
+    title = result["user_titles"][0]
+    title.user_id, title.reason = uid, f"与 [{uid}] 一起选路线"
+    quote = result["statistics"].golden_quotes[0]
+    quote.user_id, quote.content = uid, f"[{uid}] 的公园见闻"
+    result["chat_quality_review"] = {
+        "title": "讨论",
+        "subtitle": "",
+        "summary": f"[{uid}] 把集合地点说清楚了",
+        "dimensions": [{"name": "日常", "percentage": 100, "comment": f"[{uid}] 发起讨论"}],
+    }
+    try:
+        payload = await generator.prepare_render_data(
+            result,
+            template_theme="scrapbook",
+            avatar_url_getter=fake_avatar,
+            avatar_cache_namespace="demo",
+            allow_alphanumeric_user_ids=True,
+            rich_title_mentions=True,
+        )
+        for section in ("topics_html", "titles_html", "quotes_html", "chat_quality_html"):
+            assert uid not in payload[section]
+            assert "小岚" in payload[section]
+        assert "user-capsule" in payload["titles_html"]
+    finally:
+        await generator.close()
+
+
+@pytest.mark.asyncio
+async def test_miku_rerenders_legacy_lark_reply_as_spoken_text(tmp_path):
+    """历史快照中的回复标记不进入金句气泡，正文里的方括号保留。"""
+    original = "@测试助手 这幅画怎么有三只手？[回复:收到]"
+    message_id = "om_x" + "a" * 31
+    parent_id = "om_" + "b" * 32
+    data = AnalysisResultSerializer.deserialize({
+        "statistics": {"golden_quotes": [{
+            "sender": "群友甲", "reason": "问到了点子上",
+            "content": f"[消息:{message_id}] [回复:{parent_id}] {original}",
+        }]},
+    })
+    generator = ReportGenerator(MockConfigManager("HatsuneMiku"), tmp_path)
+    try:
+        payload = await generator.prepare_render_data(data, template_theme="HatsuneMiku")
+        html = generator.html_templates.render_template(
+            "image_template.html", template_theme="HatsuneMiku", **payload
+        )
+        assert "今日圣经" in html and original in html
+        assert message_id not in html and parent_id not in html
+    finally:
+        await generator.close()
 
 
 def create_analysis_result(empty=False):

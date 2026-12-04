@@ -1,6 +1,7 @@
 """手动报告在有无追踪上下文时的渲染行为。"""
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from frontend_stop_support import (
@@ -12,8 +13,45 @@ from frontend_stop_support import (
 )
 
 from src.application.handlers.analysis_command_handler import AnalysisStoppedError
+from src.infrastructure.reporting.dispatcher import ReportDispatcher
 from src.shared import trace_context
 from src.shared.trace_context import TraceContext
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output", ["image", "html"])
+async def test_lark_manual_and_scheduled_reports_resolve_member_references(output):
+    """手动和定时报告都向渲染器传入同一实例的身份规则和头像命名空间。"""
+    adapter = DeliveryAdapter("lark")
+    render = AsyncMock(return_value=(None, None))
+    generator = SimpleNamespace(
+        generate_image_report=render,
+        generate_html_report=render,
+        generate_text_report=lambda _: "",
+    )
+    handler = make_handler(object(), StubTaskManager(), generator, OutputConfig(output))
+    result = {
+        "group_id": "oc_group",
+        "platform_id": "feishu",
+        "analysis_result": {},
+        "adapter": adapter,
+    }
+    async for _ in handler.send_analysis_report(HostEvent(), result):
+        pass
+
+    config = Mock()
+    config.get_output_format.return_value = [output]
+    sender = Mock()
+    sender.bot_manager.get_adapter.return_value = adapter
+    dispatcher = ReportDispatcher(config, generator, sender)
+    dispatcher.set_html_render(AsyncMock())
+    dispatcher._dispatch_text = AsyncMock(return_value=False)
+    await dispatcher.dispatch("oc_group", {}, "feishu")
+
+    assert render.await_count == 2
+    for call in render.await_args_list:
+        assert call.kwargs["allow_alphanumeric_user_ids"] is True
+        assert call.kwargs["avatar_cache_namespace"] == "feishu"
 
 
 @pytest.mark.asyncio

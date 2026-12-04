@@ -17,7 +17,10 @@ from ....shared.trace_context import TraceContext
 from ....shared.type_guards import is_object_list, is_string_mapping
 from ....utils.logger import logger
 from ....utils.template_utils import render_template
-from ..utils.analysis_messages import extract_analysis_messages
+from ..utils.analysis_messages import (
+    extract_analysis_messages,
+    format_analysis_transcript,
+)
 from ..utils.json_utils import extract_quality_with_regex, parse_json_object_response
 from ..utils.llm_utils import (
     call_provider_with_retry,
@@ -68,14 +71,11 @@ class ChatQualityAnalyzer(BaseAnalyzer[QualityReview, list[UnifiedMessage]]):
         text_messages = extract_analysis_messages(
             data,
             use_card=self.config_manager.get_enable_user_card(),
-            bot_self_ids=self.config_manager.get_bot_self_ids(),
+            bot_self_ids=self._filtered_bot_ids(),
         )
         if not text_messages:
             return ""
-        messages_text = "\n".join(
-            f"[{message['time']}] [{message['sender']}]: {message['content']}"
-            for message in text_messages[:1000]
-        )
+        messages_text = format_analysis_transcript(text_messages[:1000], use_names=True)
 
         prompt_template = self.config_manager.get_quality_analysis_prompt()
 

@@ -29,8 +29,25 @@ class IReportGenerator(ABC):
         hide_user_names: bool = False,
         allow_alphanumeric_user_ids: bool = False,
         template_theme: str | None = None,
+        rich_title_mentions: bool = False,
     ) -> tuple[str | None, str | None]:
-        """生成图片报告。"""
+        """生成图片报告。
+
+        Args:
+            analysis_result: 待渲染的分析结果快照。
+            group_id: 报告所属群 ID。
+            html_render_func: 可选的 HTML 转图片回调。
+            avatar_url_getter: 异步查询成员头像的回调。
+            nickname_getter: 异步查询成员昵称的回调。
+            avatar_cache_namespace: 本次报告所用实例的头像缓存标识。
+            hide_user_names: 是否隐藏成员姓名。
+            allow_alphanumeric_user_ids: 是否识别带字母的成员编号。
+            template_theme: 可选的报告主题覆盖。
+            rich_title_mentions: 是否在称号理由中显示成员参考头像。
+
+        Returns:
+            图片地址或路径，以及可用的 HTML 正文。
+        """
 
     @abstractmethod
     async def generate_html_report(
@@ -45,8 +62,26 @@ class IReportGenerator(ABC):
         template_theme: str | None = None,
         custom_filename: str | None = None,
         trace_id: str | None = None,
+        rich_title_mentions: bool = False,
     ) -> tuple[str | None, str | None]:
-        """生成 HTML 报告。"""
+        """生成并保存 HTML 报告。
+
+        Args:
+            analysis_result: 待渲染的分析结果快照。
+            group_id: 报告所属群 ID。
+            avatar_url_getter: 异步查询成员头像的回调。
+            nickname_getter: 异步查询成员昵称的回调。
+            avatar_cache_namespace: 本次报告所用实例的头像缓存标识。
+            hide_user_names: 是否隐藏成员姓名。
+            allow_alphanumeric_user_ids: 是否识别带字母的成员编号。
+            template_theme: 可选的报告主题覆盖。
+            custom_filename: 可选的导出文件名。
+            trace_id: 本次报告的任务追踪 ID。
+            rich_title_mentions: 是否在称号理由中显示成员参考头像。
+
+        Returns:
+            HTML 文件和随附数据文件的路径，未生成的文件对应 None。
+        """
 
     @abstractmethod
     def generate_text_report(self, analysis_result: AnalysisResultPayload) -> str:

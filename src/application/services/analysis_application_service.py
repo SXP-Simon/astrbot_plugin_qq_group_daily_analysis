@@ -11,7 +11,10 @@ import time as time_mod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...domain.services.message_cleaner_service import MessageCleanerService
+from ...domain.services.message_cleaner_service import (
+    MessageCleanerService,
+    message_bot_ids,
+)
 from ...domain.value_objects import (
     AnalysisResultPayload,
     DailyAnalysisExecutionResult,
@@ -670,13 +673,11 @@ class AnalysisApplicationService:
         Returns:
             CleanedDailyMessages: 清洗后的消息、机器人 ID 与识别语言。
         """
-        bot_self_ids = list(self.config_manager.get_bot_self_ids() or [])
-        for bot_id in adapter.bot_self_ids:
-            if bot_id and bot_id not in bot_self_ids:
-                bot_self_ids.append(bot_id)
         filter_bot_messages = self.config_manager.get_filter_bot_messages()
-        if not filter_bot_messages:
-            bot_self_ids = []
+        known_ids = message_bot_ids(
+            self.config_manager.get_bot_self_ids() or [], adapter.bot_self_ids
+        )
+        bot_self_ids = known_ids if filter_bot_messages else []
         logger.debug(
             "filter_bot_messages=%s, bot_self_ids=%s",
             filter_bot_messages,
@@ -686,7 +687,9 @@ class AnalysisApplicationService:
         async with pipeline.step(AnalysisStage.CLEAN_MESSAGES) as step:
             clean_start_ts = time_mod.perf_counter()
             unified_messages = MessageCleanerService().clean_messages(
-                raw_messages, bot_self_ids=bot_self_ids, filter_commands=True
+                raw_messages,
+                bot_self_ids=known_ids,
+                filter_bot_messages=filter_bot_messages,
             )
             detected_language = apply_auto_language_detection(
                 message.text_content for message in unified_messages
@@ -974,11 +977,14 @@ class AnalysisApplicationService:
                 return {"success": False, "reason": "no_messages"}
 
             cleaner = MessageCleanerService()
-            bot_self_ids = self.config_manager.get_bot_self_ids()
-            if not self.config_manager.get_filter_bot_messages():
-                bot_self_ids = []
+            filter_bot_messages = self.config_manager.get_filter_bot_messages()
+            known_ids = message_bot_ids(
+                self.config_manager.get_bot_self_ids() or [], adapter.bot_self_ids
+            )
             unified_messages = cleaner.clean_messages(
-                raw_messages, bot_self_ids=bot_self_ids, filter_commands=True
+                raw_messages,
+                bot_self_ids=known_ids,
+                filter_bot_messages=filter_bot_messages,
             )
             logger.info(
                 "手动漫画消息清洗完成: group=%s, platform=%s, cleaned_count=%s, dropped=%s",

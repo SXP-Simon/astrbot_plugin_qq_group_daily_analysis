@@ -27,6 +27,7 @@ from ...domain.value_objects.analysis_results import (
 )
 from ...infrastructure.persistence.unified_message_codec import restore_unified_messages
 from ...infrastructure.reporting.html_renderer import bind_group_html_renderer
+from ...infrastructure.reporting.report_identity import report_identity
 from ...infrastructure.reporting.report_image import save_report_image
 from ...shared.constants import PLUGIN_NAME, AnalysisStage
 from ...shared.trace_context import TraceContext, strip_control_characters
@@ -191,10 +192,13 @@ class AnalysisRecoveryService:
         image_url: str | None = None
         try:
             await asyncio.to_thread(reports_dir.mkdir, parents=True, exist_ok=True)
+            adapter = self.bot_manager.get_adapter(platform_id) if platform_id else None
+            identity = report_identity(adapter, group_id, platform_id)
             if render_format == "html":
                 html_path, _ = await self.report_generator.generate_html_report(
                     analysis_result=analysis_result,
                     group_id=group_id,
+                    **identity,
                     template_theme=template_name,
                     custom_filename=filename,
                     trace_id=trace_id,
@@ -214,6 +218,7 @@ class AnalysisRecoveryService:
                     html_render_func=bind_group_html_renderer(
                         self.html_render, group_id, platform_id
                     ),
+                    **identity,
                     template_theme=template_name,
                 )
                 if not image_url:

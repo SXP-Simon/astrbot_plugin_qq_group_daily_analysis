@@ -238,6 +238,7 @@ class TraceRoutes:
                 "aiocqhttp": "OneBot v11",
                 "qq_official": "QQ 官方机器人",
                 "qq_official_webhook": "QQ 官方 Webhook",
+                "lark": "飞书",
                 "telegram": "Telegram",
                 "discord": "Discord",
                 "satori": "Satori 协议",

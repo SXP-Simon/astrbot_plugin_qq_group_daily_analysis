@@ -13,7 +13,10 @@ from ....domain.value_objects.unified_message import (
 from ....shared.type_guards import is_object_list
 from ....utils.logger import logger
 from ....utils.template_utils import render_template
-from ..utils.analysis_messages import extract_analysis_messages
+from ..utils.analysis_messages import (
+    extract_analysis_messages,
+    format_analysis_transcript,
+)
 from ..utils.json_utils import extract_topics_with_regex
 from ..utils.response_validation import validate_topic_items
 from ..utils.structured_output_schema import JSONObject, build_topics_schema
@@ -63,9 +66,7 @@ class TopicAnalyzer(BaseAnalyzer[SummaryTopic, list[AnalysisTextMessage]]):
 
         # 构建消息文本
         # 使用用户提供的 ID-Only 格式: [HH:MM] [用户ID]: 消息内容
-        messages_text = "\n".join(
-            [f"[{msg['time']}] [{msg['user_id']}]: {msg['content']}" for msg in data]
-        )
+        messages_text = format_analysis_transcript(data)
 
         max_topics = self.get_max_count()
 
@@ -190,7 +191,7 @@ class TopicAnalyzer(BaseAnalyzer[SummaryTopic, list[AnalysisTextMessage]]):
         text_messages = extract_analysis_messages(
             messages,
             use_card=self.config_manager.get_enable_user_card(),
-            bot_self_ids=self.config_manager.get_bot_self_ids(),
+            bot_self_ids=self._filtered_bot_ids(),
         )
         for message in text_messages:
             message["content"] = (
@@ -200,7 +201,14 @@ class TopicAnalyzer(BaseAnalyzer[SummaryTopic, list[AnalysisTextMessage]]):
                 .replace("‘", "'")
                 .replace("’", "'")
             )
-        return [message for message in text_messages if len(message["content"]) > 2]
+        parents = {message.get("reply_to_id") for message in text_messages}
+        return [
+            message
+            for message in text_messages
+            if len(message["content"]) > 2
+            or message.get("reply_to_id")
+            or message.get("message_id", "") in parents
+        ]
 
     async def analyze_topics(
         self,
@@ -258,7 +266,7 @@ class TopicAnalyzer(BaseAnalyzer[SummaryTopic, list[AnalysisTextMessage]]):
 
                 # 填充 contributor_ids。QQ 官方 member_openid 并非纯数字，
                 # 因此仅接受本批次已知用户或已配置机器人 ID，而不是用 isdigit 过滤。
-                bot_ids = {str(uid) for uid in self.config_manager.get_bot_self_ids()}
+                bot_ids = {str(uid) for uid in self._filtered_bot_ids()}
                 known_ids = set(id_to_nickname) | bot_ids
                 valid_ids: list[str] = []
                 for raw_uid in raw_ids:

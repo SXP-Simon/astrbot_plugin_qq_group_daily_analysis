@@ -24,6 +24,7 @@ from src.infrastructure.analysis.analyzers.golden_quote_analyzer import (
 from src.infrastructure.analysis.analyzers.topic_analyzer import TopicAnalyzer
 from src.infrastructure.analysis.utils.analysis_messages import (
     extract_analysis_messages,
+    format_analysis_transcript,
 )
 from src.infrastructure.visualization.activity_charts import ActivityVisualizer
 
@@ -53,6 +54,7 @@ def make_analyzer(kind):
     analyzer.incremental_max_count = None
     analyzer.config_manager = SimpleNamespace(
         get_enable_user_card=lambda: True,
+        get_filter_bot_messages=lambda: True,
         get_bot_self_ids=lambda: ["bot-openid"],
         get_max_topics=lambda: 3,
         get_max_golden_quotes=lambda: 3,
@@ -81,7 +83,9 @@ def test_identity_and_relations_are_platform_neutral(platform, user_id):
             "time": "10:00",
             "sender": "群名片",
             "user_id": user_id,
-            "content": "[回复:message-before] @[member-other] 周末 见",
+            "message_id": "message-1",
+            "reply_to_id": "message-before",
+            "content": "@[member-other] 周末 见",
         }
     ]
     assert message.contents[1].text == "周末\n见\x00"
@@ -143,7 +147,9 @@ def test_mentions_and_reply_only_messages_keep_their_relation():
     result = extract_analysis_messages(
         [mention, reply], use_card=False, bot_self_ids=[]
     )
-    assert [row["content"] for row in result] == ["@[all]", "[回复:message-before]"]
+    assert [row["content"] for row in result] == ["@[all]", ""]
+    assert result[1]["reply_to_id"] == "message-before"
+    assert not make_analyzer(GoldenQuoteAnalyzer).extract_interesting_messages([reply])
 
 
 def test_reply_target_is_identifiable_without_labelling_unrelated_messages():
@@ -159,9 +165,12 @@ def test_reply_target_is_identifiable_without_labelling_unrelated_messages():
     result = extract_analysis_messages(
         [target, unrelated, make_message()], use_card=False, bot_self_ids=[]
     )
-    assert result[0]["content"] == "[消息:message-before] 周末去哪"
-    assert result[1]["content"] == "另一件事"
-    assert result[2]["content"].startswith("[回复:message-before]")
+    assert [row["content"] for row in result] == [
+        "周末去哪", "另一件事", "@[member-other] 周末 见"
+    ]
+    lines = format_analysis_transcript(result).splitlines()
+    assert "[消息#1]" in lines[0] and "[回复#1]" in lines[2]
+    assert "#" not in lines[1]
 
 
 def test_all_prompt_builders_use_the_same_relations():
@@ -176,12 +185,29 @@ def test_all_prompt_builders_use_the_same_relations():
     ]
     for prompt in prompts:
         assert "@[member-other]" in prompt
-        assert prompt.count("[回复:message-before]") == 1
+        assert prompt.count("[回复#1]") == 1
+        assert "message-before" not in prompt
+        assert prompt.split("]: ", 1)[1] == "@[member-other] 周末 见"
         assert "周末 见" in prompt
     assert "[member-openid]" in prompts[0]
     assert "[member-openid]" in prompts[1]
     assert "[群名片]" in prompts[2]
     assert quality.build_prompt([replace(message, sender_id="bot-openid")]) == ""
+
+
+def test_lark_quote_candidates_count_only_spoken_text():
+    analyzer = make_analyzer(GoldenQuoteAnalyzer)
+    parent_id = "om_x" + "b" * 31
+    reply = make_message(platform="lark", reply_to_id=parent_id, contents=())
+    text = "甲" * 500
+    rows = analyzer.extract_interesting_messages([
+        replace(reply, message_id="om_one", text_content=text),
+        replace(reply, message_id="om_two", text_content="同一个问题"),
+        replace(reply, message_id="om_three", text_content="啊"),
+    ])
+    assert [row["content"] for row in rows] == [text, "同一个问题"]
+    prompt = analyzer.build_prompt(rows)
+    assert prompt.count("[回复#1]") == 2 and "om_" not in prompt
 
 
 @pytest.mark.asyncio
@@ -290,4 +316,5 @@ def test_onebot_protocol_fields_stop_at_adapter_boundary():
     cleaned = MessageCleanerService().clean_messages([original])
     result = extract_analysis_messages(cleaned, use_card=False, bot_self_ids=[])
     assert result[0]["user_id"] == "123"
-    assert result[0]["content"] == "[回复:previous-message] @[456] 下次一起去"
+    assert result[0]["reply_to_id"] == "previous-message"
+    assert result[0]["content"] == "@[456] 下次一起去"

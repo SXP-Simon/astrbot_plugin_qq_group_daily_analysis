@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfoNotFoundError
 import pytest
 
 from src.domain.value_objects import TokenUsage
+from src.domain.value_objects.group_session import lark_chat_id
 from src.infrastructure.reporting.generators import ReportGenerator
 from src.infrastructure.reporting.templates import HTMLTemplates
 
@@ -296,6 +297,7 @@ def load_config_manager_class(plugin_data_dir: Path):
     namespace = {
         "__name__": "src.infrastructure.config.config_manager",
         "__package__": "src.infrastructure.config",
+        "lark_chat_id": lark_chat_id,
         "AstrBotConfig": object,
         "cast": __import__("typing").cast,
         "is_string_mapping": __import__("src.shared.type_guards", fromlist=["is_string_mapping"]).is_string_mapping,

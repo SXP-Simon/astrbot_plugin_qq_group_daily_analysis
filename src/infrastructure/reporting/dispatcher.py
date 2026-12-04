@@ -19,6 +19,7 @@ from ...shared.trace_context import TraceContext, strip_control_characters
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .html_renderer import bind_group_html_renderer
+from .report_identity import report_identity
 from .report_image import save_report_image
 
 if TYPE_CHECKING:
@@ -140,6 +141,17 @@ class ReportDispatcher:
         *,
         template_theme: str | None = None,
     ) -> bool:
+        """为指定群和机器人实例生成并发送图片报告。
+
+        Args:
+            group_id: 报告目标群 ID。
+            analysis_result: 本次分析的结果快照。
+            platform_id: 发起本次分析的机器人实例 ID。
+            template_theme: 可选的报告主题覆盖。
+
+        Returns:
+            图片或降级文本成功发送时为 True。
+        """
         trace_id = TraceContext.get()
         trace_ctx = TraceContext.current()
         if not self.report_generator:
@@ -160,17 +172,12 @@ class ReportDispatcher:
         )
         image_url = None
         try:
-            # 定义头像获取回调，请求小尺寸头像以优化性能
-            async def avatar_url_getter(
-                user_id: str, size: int | None = None
-            ) -> str | None:
-                if not platform_id:
-                    return None
-                adapter = self.message_sender.bot_manager.get_adapter(platform_id)
-                if adapter:
-                    return await adapter.get_user_avatar_url(user_id, size=size or 40)
-                return None
-
+            adapter = (
+                self.message_sender.bot_manager.get_adapter(platform_id)
+                if platform_id
+                else None
+            )
+            identity = report_identity(adapter, group_id, platform_id)
             trace = TraceContext.current()
             override_theme = (
                 str(trace.metadata.get("override_template_name") or "").strip()
@@ -196,9 +203,7 @@ class ReportDispatcher:
                         analysis_result,
                         group_id,
                         html_render,
-                        avatar_url_getter=avatar_url_getter,
-                        avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                        **identity,
                         template_theme=template_theme,
                     )
             else:
@@ -209,9 +214,7 @@ class ReportDispatcher:
                     analysis_result,
                     group_id,
                     html_render,
-                    avatar_url_getter=avatar_url_getter,
-                    avatar_cache_namespace=platform_id,
-                    allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                    **identity,
                     template_theme=template_theme,
                 )
         except Exception as e:
@@ -362,6 +365,17 @@ class ReportDispatcher:
         *,
         template_theme: str | None = None,
     ) -> bool:
+        """使用报告所属实例的成员资料导出并发送 HTML。
+
+        Args:
+            group_id: 报告目标群 ID。
+            analysis_result: 本次分析的结果快照。
+            platform_id: 发起本次分析的机器人实例 ID。
+            template_theme: 可选的报告主题覆盖。
+
+        Returns:
+            HTML 文件、报告链接或降级文本成功发送时为 True。
+        """
         trace_id = TraceContext.get()
         trace_ctx = TraceContext.current()
         if not self.report_generator:
@@ -370,17 +384,12 @@ class ReportDispatcher:
 
         html_path = None
         try:
-
-            async def avatar_url_getter(
-                user_id: str, size: int | None = None
-            ) -> str | None:
-                if not platform_id:
-                    return None
-                adapter = self.message_sender.bot_manager.get_adapter(platform_id)
-                if adapter:
-                    return await adapter.get_user_avatar_url(user_id, size=size or 40)
-                return None
-
+            adapter = (
+                self.message_sender.bot_manager.get_adapter(platform_id)
+                if platform_id
+                else None
+            )
+            identity = report_identity(adapter, group_id, platform_id)
             trace = TraceContext.current()
             override_theme = (
                 str(trace.metadata.get("override_template_name") or "").strip()
@@ -405,9 +414,7 @@ class ReportDispatcher:
                     ) = await self.report_generator.generate_html_report(
                         analysis_result,
                         group_id,
-                        avatar_url_getter=avatar_url_getter,
-                        avatar_cache_namespace=platform_id,
-                        allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                        **identity,
                         template_theme=template_theme,
                         trace_id=trace_id,
                     )
@@ -418,9 +425,7 @@ class ReportDispatcher:
                 ) = await self.report_generator.generate_html_report(
                     analysis_result,
                     group_id,
-                    avatar_url_getter=avatar_url_getter,
-                    avatar_cache_namespace=platform_id,
-                    allow_alphanumeric_user_ids=self._is_qq_official(platform_id),
+                    **identity,
                     template_theme=template_theme,
                     trace_id=trace_id,
                 )
@@ -610,7 +615,7 @@ class ReportDispatcher:
                         sent = bool(
                             await adapter.send_text_report(group_id, text_report)
                         )
-                if not sent:
+                if not sent and not (adapter and adapter.get_platform_name() == "lark"):
                     sent = bool(
                         await self.message_sender.send_text(
                             group_id,
