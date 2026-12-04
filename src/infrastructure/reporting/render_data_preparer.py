@@ -391,7 +391,9 @@ class RenderDataPreparer:
             user_titles: 已按展示上限截取的用户称号。
             golden_quotes: 已按展示上限截取的金句。
             user_analysis: 用于确认文本引用身份的用户活动字典。
-            hide_user_names: 是否额外渲染贡献者和称号理由中的匿名头像。
+            hide_user_names: 是否只为贡献者和成员引用展示头像。
+            rich_title_mentions: 是否额外为称号理由中的成员引用收集头像。
+            extended_ids: 是否识别含字母、下划线或连字符的成员编号。
 
         Returns:
             去重后的头像用户 ID 集合。

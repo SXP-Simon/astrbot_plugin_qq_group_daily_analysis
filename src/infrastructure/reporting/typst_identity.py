@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 class TypstIdentityResolver:
-    """Resolve identities once per report while preserving platform isolation."""
+    """在单份报告内复用成员解析结果，隔离不同平台实例的身份。"""
 
     def __init__(
         self,
@@ -27,6 +27,14 @@ class TypstIdentityResolver:
         result: AnalysisResultPayload,
         identity: TypstIdentityOptions,
     ) -> None:
+        """从报告快照补全成员映射并初始化本次渲染的缓存。
+
+        Args:
+            avatars: 按实例隔离的头像服务。
+            assets: 当前渲染任务的图片本地化器。
+            result: 原始分析结果，用于读取昵称和用户编号。
+            identity: 本次报告的身份查询回调、缓存范围和展示选项。
+        """
         self.avatars, self.assets = avatars, assets
         self._avatar_cache: dict[tuple[str, bool], str] = {}
         self._name_cache: dict[str, str] = {}
@@ -52,7 +60,7 @@ class TypstIdentityResolver:
             text: 原始展示文本。
 
         Returns:
-            匿名模式下移除已知身份的普通文本。
+            匿名模式下净化身份的普通文本，普通模式下解析已知成员引用。
         """
         return RenderDataPreparer.sanitize_identity_text(
             text, self.result, self.hide_names

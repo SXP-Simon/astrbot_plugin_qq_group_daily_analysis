@@ -44,6 +44,15 @@ def report_identity(
     )
 
     async def avatar(user_id: str, size: int | None = None) -> str | None:
+        """从当前机器人读取头像，为报告默认请求较小尺寸。
+
+        Args:
+            user_id: 需要展示头像的成员 ID。
+            size: 可选的期望头像尺寸。
+
+        Returns:
+            适配器提供的头像地址，暂不可用时为 None。
+        """
         return (
             await adapter.get_user_avatar_url(user_id, size=size or 40)
             if adapter
@@ -51,6 +60,14 @@ def report_identity(
         )
 
     async def nickname(user_id: str) -> str | None:
+        """只从本次报告所属群查询成员昵称。
+
+        Args:
+            user_id: 需要补全名称的成员 ID。
+
+        Returns:
+            群名片或昵称，资料不可用时为 None。
+        """
         if adapter:
             member = await adapter.get_member_info(group_id, user_id)
             if member:

@@ -141,6 +141,17 @@ class ReportDispatcher:
         *,
         template_theme: str | None = None,
     ) -> bool:
+        """为指定群和机器人实例生成并发送图片报告。
+
+        Args:
+            group_id: 报告目标群 ID。
+            analysis_result: 本次分析的结果快照。
+            platform_id: 发起本次分析的机器人实例 ID。
+            template_theme: 可选的报告主题覆盖。
+
+        Returns:
+            图片或降级文本成功发送时为 True。
+        """
         trace_id = TraceContext.get()
         trace_ctx = TraceContext.current()
         if not self.report_generator:
@@ -354,6 +365,17 @@ class ReportDispatcher:
         *,
         template_theme: str | None = None,
     ) -> bool:
+        """使用报告所属实例的成员资料导出并发送 HTML。
+
+        Args:
+            group_id: 报告目标群 ID。
+            analysis_result: 本次分析的结果快照。
+            platform_id: 发起本次分析的机器人实例 ID。
+            template_theme: 可选的报告主题覆盖。
+
+        Returns:
+            HTML 文件、报告链接或降级文本成功发送时为 True。
+        """
         trace_id = TraceContext.get()
         trace_ctx = TraceContext.current()
         if not self.report_generator:
