@@ -216,8 +216,8 @@ class AnalysisTriggerService:
         )
         if render_to_chat:
             dispatch_note = (
-                "1. 本任务正在后台执行分析，计算完成后将**自动渲染并直接将报告长图发送至本群**。\n"
-                "2. 请明确告知用户分析流水线已在后台启动，报告长图稍后（预计一分钟左右）会自动发到群里，请用户耐心稍候，切勿虚构假分析结果。"
+                "1. 本任务正在后台执行分析，计算完成后将**按插件配置投递报告**。\n"
+                "2. 请明确告知用户分析流水线已在后台启动，报告稍后（预计一分钟左右）会按配置投递，请用户耐心稍候，切勿虚构假分析结果。"
             )
         else:
             dispatch_note = (
@@ -300,22 +300,34 @@ class AnalysisTriggerService:
                         else (platform_id or None)
                     )
                     logger.info(
-                        f"[LLM Tool Trigger] 分析完成，开始渲染并派发报告长图: 群 {group_id}, trace={trace_id}"
+                        "[LLM Tool Trigger] 分析完成，开始渲染并派发报告: 群 %s, trace=%s",
+                        group_id,
+                        trace_id,
                     )
                     try:
-                        await self.report_dispatcher.dispatch(
+                        sent = await self.report_dispatcher.dispatch(
                             group_id=group_id,
                             analysis_result=analysis_result,
                             platform_id=dispatch_platform_id,
                         )
+                        if not sent:
+                            raise RuntimeError("报告投递失败")
                         logger.info(
-                            f"[LLM Tool Trigger] 报告长图已成功派发至群 {group_id}"
+                            "[LLM Tool Trigger] 来源群 %s 的报告已成功投递",
+                            group_id,
                         )
                     except Exception as dispatch_err:
                         logger.error(
                             f"[LLM Tool Trigger] 报告派发异常: 群 {group_id}, 错误: {dispatch_err}",
                             exc_info=True,
                         )
+                        await asyncio.to_thread(
+                            trace.finish,
+                            event=TaskEvent.FAIL,
+                            error_stage="DISPATCH_REPORT",
+                            error_message=str(dispatch_err),
+                        )
+                        return
 
                 (await asyncio.to_thread(trace.finish, event=TaskEvent.SUCCEED))
                 logger.info(

@@ -328,9 +328,12 @@ async def test_trigger_conflict_lock(trigger_service, mock_analysis_service):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("report_sent", [True, False])
 async def test_trigger_success_async_fire_and_forget_with_render(
-    trigger_service, mock_analysis_service, mock_report_dispatcher
+    trigger_service, mock_analysis_service, mock_report_dispatcher, report_sent, caplog
 ):
+    caplog.set_level("INFO")
+    mock_report_dispatcher.dispatch.return_value = report_sent
     event = MagicMock()
     event.is_admin.return_value = True
     event.get_group_id.return_value = "123456"
@@ -351,9 +354,9 @@ async def test_trigger_success_async_fire_and_forget_with_render(
         render_to_chat=True,
     )
 
-    # 500ms 内收到受理回执且提示自动发群
+    # 收到任务受理回执，实际投递地址由配置决定。
     assert "[分析任务已成功在后台启动]" in msg
-    assert "自动渲染并直接将报告长图发送至本群" in msg
+    assert "按插件配置投递报告" in msg
     assert "topics" in msg or "话题" in msg
     assert "跳过模块: 聊天质量分析" in msg
 
@@ -375,6 +378,8 @@ async def test_trigger_success_async_fire_and_forget_with_render(
         analysis_result={"topics": [{"topic": "测试话题"}]},
         platform_id="aiocqhttp",
     )
+    assert ("来源群 123456 的报告已成功投递" in caplog.text) is report_sent
+    assert ("报告投递失败" in caplog.text) is not report_sent
 
 
 @pytest.mark.asyncio

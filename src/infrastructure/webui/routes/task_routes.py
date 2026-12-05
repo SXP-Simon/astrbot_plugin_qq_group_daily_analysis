@@ -268,16 +268,25 @@ class TaskRoutes:
                                 "group_id": group_id,
                             },
                         ):
-                            await self.report_dispatcher.dispatch(
+                            sent = await self.report_dispatcher.dispatch(
                                 group_id,
                                 cast("AnalysisResultPayload", analysis_result),
                                 dispatch_platform_id,
                             )
+                            if not sent:
+                                raise RuntimeError("报告投递失败")
                     except Exception as dispatch_err:
                         logger.error(
                             f"WebUI 报告发送异常 (群 {group_id}): {dispatch_err}",
                             exc_info=True,
                         )
+                        if trace_ctx.status == "running":
+                            await asyncio.to_thread(
+                                trace_ctx.finish,
+                                event=TaskEvent.FAIL,
+                                error_stage="DISPATCH_REPORT",
+                                error_message=str(dispatch_err),
+                            )
 
                 if trace_ctx.status == "running":
                     (await asyncio.to_thread(trace_ctx.finish, event=TaskEvent.SUCCEED))
@@ -529,16 +538,25 @@ class TaskRoutes:
                                 "group_id": group_id,
                             },
                         ):
-                            await self.report_dispatcher.dispatch(
+                            sent = await self.report_dispatcher.dispatch(
                                 group_id,
                                 cast("AnalysisResultPayload", analysis_result),
                                 dispatch_platform_id,
                             )
+                            if not sent:
+                                raise RuntimeError("报告投递失败")
                     except Exception as dispatch_err:
                         logger.error(
                             f"WebUI 续跑报告发送异常 (群 {group_id}): {dispatch_err}",
                             exc_info=True,
                         )
+                        if trace_ctx.status == "running":
+                            await asyncio.to_thread(
+                                trace_ctx.finish,
+                                event=TaskEvent.FAIL,
+                                error_stage="DISPATCH_REPORT",
+                                error_message=str(dispatch_err),
+                            )
 
                 if trace_ctx.status == "running":
                     (await asyncio.to_thread(trace_ctx.finish, event=TaskEvent.SUCCEED))
