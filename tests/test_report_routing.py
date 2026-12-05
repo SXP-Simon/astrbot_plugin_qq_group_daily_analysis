@@ -12,6 +12,7 @@ from src.domain.value_objects.report_destination import (
 from src.infrastructure.messaging.message_sender import MessageSender
 from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
 from src.infrastructure.reporting.dispatcher import ReportDispatcher
+from src.shared.trace_context import TraceContext
 
 
 def test_report_routes_use_platform_instance_and_validate_duplicates():
@@ -58,20 +59,33 @@ async def test_configured_text_only_sends_to_recipient(accepted):
 
 
 @pytest.mark.asyncio
-async def test_failed_routed_image_reuses_text_fallback_and_keeps_source_identity():
+@pytest.mark.parametrize(
+    ("formats", "text_sent", "warning"),
+    [
+        (["image"], True, "图片报告发送失败，已降级发送文本报告"),
+        (["image", "text"], False, "图片报告发送失败，文本报告回退也失败"),
+        (["text", "image"], True, None),
+    ],
+)
+async def test_failed_routed_image_reuses_text_fallback_and_keeps_source_identity(
+    formats, text_sent, warning, monkeypatch
+):
+    trace = TraceContext(trace_id="routed-fallback", group_id="123456")
+    monkeypatch.setattr(TraceContext, "current", staticmethod(lambda: trace))
     destination = ReportDestination("qq-b", "654321", False)
     config = SimpleNamespace(
-        get_output_format=lambda: ["image", "text"],
+        get_output_format=lambda: formats,
         select_report_template=Mock(return_value="simple"),
     )
-    sender = SimpleNamespace(send_report=AsyncMock(return_value=True))
+    sender = SimpleNamespace(send_report=AsyncMock(return_value=text_sent))
     generator = SimpleNamespace(generate_text_report=Mock(return_value="A 群摘要"))
     dispatcher = ReportDispatcher(
         config, generator, sender, resolve_destination=lambda *_: destination
     )
     dispatcher._dispatch_image = AsyncMock(return_value=False)
 
-    assert await dispatcher.dispatch("123456", {}, "qq-a") is True
+    assert await dispatcher.dispatch("123456", {}, "qq-a") is text_sent
+    assert trace.spans[0]["payload"].get("warning") == warning
     dispatcher._dispatch_image.assert_awaited_once_with(
         "123456", {}, "qq-a", template_theme="simple", destination=destination
     )

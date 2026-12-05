@@ -177,6 +177,7 @@ class ReportDispatcher:
             "formats": formats.copy(),
         }
         sent_any = False
+        image_failed = False
         async with (
             trace.span_async(AnalysisStage.DISPATCH_REPORT, payload)
             if trace
@@ -211,8 +212,24 @@ class ReportDispatcher:
                     )
                     sent = False
                 sent_any = sent or sent_any
-                if fmt == "image" and not sent and "text" not in pending:
-                    pending.append("text")
+                if fmt == "image" and not sent:
+                    image_failed = True
+                    if "text" not in pending:
+                        pending.append("text")
+                elif fmt == "text" and image_failed:
+                    fallback_warning = (
+                        "图片报告发送失败，已降级发送文本报告"
+                        if sent
+                        else "图片报告发送失败，文本报告回退也失败"
+                    )
+                    logger.warning(
+                        "%s（收件地址 %s）", fallback_warning, destination.address
+                    )
+                    if trace:
+                        trace.metadata["has_warnings"] = True
+                    if span:
+                        span.setdefault("payload", {})["warning"] = fallback_warning
+                        span["status"] = "warning"
             if span:
                 span.setdefault("payload", {}).update(
                     {"success": sent_any, "formats_attempted": pending}
@@ -445,7 +462,11 @@ class ReportDispatcher:
                     )
                     if not sent:
                         dispatch_span["status"] = "warning"
-                        dispatch_span["payload"]["warning"] = "图片报告发送失败"
+                        dispatch_span["payload"]["warning"] = (
+                            "图片报告发送失败，将尝试降级发送文本报告"
+                            if destination is None
+                            else "图片报告发送失败"
+                        )
                         if trace_ctx:
                             trace_ctx.metadata["has_warnings"] = True
 
