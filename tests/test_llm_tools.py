@@ -328,9 +328,12 @@ async def test_trigger_conflict_lock(trigger_service, mock_analysis_service):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("report_sent", [True, False])
 async def test_trigger_success_async_fire_and_forget_with_render(
-    trigger_service, mock_analysis_service, mock_report_dispatcher
+    trigger_service, mock_analysis_service, mock_report_dispatcher, report_sent, caplog
 ):
+    caplog.set_level("INFO")
+    mock_report_dispatcher.dispatch.return_value = report_sent
     event = MagicMock()
     event.is_admin.return_value = True
     event.get_group_id.return_value = "123456"
@@ -375,6 +378,8 @@ async def test_trigger_success_async_fire_and_forget_with_render(
         analysis_result={"topics": [{"topic": "测试话题"}]},
         platform_id="aiocqhttp",
     )
+    assert ("来源群 123456 的报告已成功投递" in caplog.text) is report_sent
+    assert ("报告投递失败" in caplog.text) is not report_sent
 
 
 @pytest.mark.asyncio

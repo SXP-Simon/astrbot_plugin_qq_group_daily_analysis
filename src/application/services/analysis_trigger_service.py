@@ -312,6 +312,10 @@ class AnalysisTriggerService:
                         )
                         if not sent:
                             raise RuntimeError("报告投递失败")
+                        logger.info(
+                            "[LLM Tool Trigger] 来源群 %s 的报告已成功投递",
+                            group_id,
+                        )
                     except Exception as dispatch_err:
                         logger.error(
                             f"[LLM Tool Trigger] 报告派发异常: 群 {group_id}, 错误: {dispatch_err}",
