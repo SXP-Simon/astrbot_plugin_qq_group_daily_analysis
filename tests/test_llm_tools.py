@@ -351,9 +351,9 @@ async def test_trigger_success_async_fire_and_forget_with_render(
         render_to_chat=True,
     )
 
-    # 500ms 内收到受理回执且提示自动发群
+    # 收到任务受理回执，实际投递地址由配置决定。
     assert "[分析任务已成功在后台启动]" in msg
-    assert "自动渲染并直接将报告长图发送至本群" in msg
+    assert "按插件配置投递报告" in msg
     assert "topics" in msg or "话题" in msg
     assert "跳过模块: 聊天质量分析" in msg
 
