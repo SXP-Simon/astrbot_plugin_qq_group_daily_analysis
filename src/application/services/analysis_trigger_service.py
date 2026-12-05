@@ -216,8 +216,8 @@ class AnalysisTriggerService:
         )
         if render_to_chat:
             dispatch_note = (
-                "1. 本任务正在后台执行分析，完成后将按插件配置投递报告。\n"
-                "2. 请告知用户分析已启动，报告稍后投递，切勿虚构分析结果或发送回执。"
+                "1. 本任务正在后台执行分析，计算完成后将**按插件配置投递报告**。\n"
+                "2. 请明确告知用户分析流水线已在后台启动，报告稍后（预计一分钟左右）会按配置投递，请用户耐心稍候，切勿虚构假分析结果。"
             )
         else:
             dispatch_note = (
@@ -299,7 +299,11 @@ class AnalysisTriggerService:
                         if isinstance(adapter, PlatformAdapterProtocol)
                         else (platform_id or None)
                     )
-                    logger.info("群 %s 分析完成，开始投递报告：%s", group_id, trace_id)
+                    logger.info(
+                        "[LLM Tool Trigger] 分析完成，开始渲染并派发报告: 群 %s, trace=%s",
+                        group_id,
+                        trace_id,
+                    )
                     try:
                         sent = await self.report_dispatcher.dispatch(
                             group_id=group_id,
