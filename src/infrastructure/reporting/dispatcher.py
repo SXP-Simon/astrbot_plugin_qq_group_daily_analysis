@@ -225,11 +225,11 @@ class ReportDispatcher:
                     logger.warning(
                         "%s（收件地址 %s）", fallback_warning, destination.address
                     )
-                    if trace:
-                        trace.metadata["has_warnings"] = True
                     if span:
-                        span.setdefault("payload", {})["warning"] = fallback_warning
-                        span["status"] = "warning"
+                        # 回退结果供排查使用，任务状态仍由发送结果及原有阶段状态决定。
+                        span.setdefault("payload", {})["fallback_result"] = (
+                            fallback_warning
+                        )
             if span:
                 span.setdefault("payload", {}).update(
                     {"success": sent_any, "formats_attempted": pending}

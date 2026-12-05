@@ -9,6 +9,7 @@ from src.domain.value_objects.report_destination import (
     ReportDestination,
     parse_report_routes,
 )
+from src.domain.value_objects.task_event import TaskEvent
 from src.infrastructure.messaging.message_sender import MessageSender
 from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
 from src.infrastructure.reporting.dispatcher import ReportDispatcher
@@ -85,7 +86,9 @@ async def test_failed_routed_image_reuses_text_fallback_and_keeps_source_identit
     dispatcher._dispatch_image = AsyncMock(return_value=False)
 
     assert await dispatcher.dispatch("123456", {}, "qq-a") is text_sent
-    assert trace.spans[0]["payload"].get("warning") == warning
+    assert trace.spans[0]["payload"].get("fallback_result") == warning
+    trace.finish(event=TaskEvent.SUCCEED if text_sent else TaskEvent.FAIL)
+    assert trace.status == ("succeeded" if text_sent else "failed")
     dispatcher._dispatch_image.assert_awaited_once_with(
         "123456", {}, "qq-a", template_theme="simple", destination=destination
     )
