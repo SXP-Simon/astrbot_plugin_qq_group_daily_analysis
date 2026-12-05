@@ -102,7 +102,13 @@
                 "default": [
                     "image"
                 ],
-                "hint": "选择分析报告的输出方式（可多选）。image=图片、text=纯文本摘要、html=可交互式网页文件。多选仅在定时分析发送时时报告按顺序依次发送，手动触发时只发送第一个选中的格式，例如 image+html 会发送图片并通过外链提供 HTML 报告。QQ 官方图片/HTML 报告优先显示事件昵称，昵称缺失时使用群内稳定匿名名；文本报告由独立 Markdown 模块使用成员艾特展示身份。其他平台保持原有昵称文本格式。"
+                "hint": "选择分析报告的输出方式（可多选）。image=图片、text=纯文本摘要、html=可交互式网页文件。公共分发器按列表顺序处理格式；手动触发且沿用原群发送时只选用首项。QQ 官方图片/HTML 报告优先显示事件昵称，昵称缺失时使用群内稳定匿名名；原群文本报告由独立 Markdown 模块使用成员艾特展示身份。"
+            },
+            "report_delivery_routes": {
+                "type": "list",
+                "description": "日报投递规则",
+                "default": [],
+                "hint": "左边填要分析的群，右边填接收日报的群或 QQ 账号。填完点「添加条目」，再点「保存」。\n\n**发到群** `default:GroupMessage:12345 => default:GroupMessage:67890`\n**发到私聊** 把右侧的 `GroupMessage` 改成 `FriendMessage`，并填接收人的 QQ 号。\n\n`default` 是机器人实例 ID。留空时，日报发回原群。"
             },
             "report_template": {
                 "type": "string",
