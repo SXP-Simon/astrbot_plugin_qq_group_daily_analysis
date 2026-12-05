@@ -30,6 +30,7 @@ if TYPE_CHECKING:
         GroupFileSupportProtocol,
     )
     from ...domain.value_objects import AnalysisResultPayload
+    from ...domain.value_objects.report_destination import ReportDestination
     from ..config.config_manager import ConfigManager
     from ..messaging.message_sender import MessageSender
     from ..platform.adapters.onebot_adapter import OneBotAdapter
@@ -51,10 +52,14 @@ class ReportDispatcher:
         config_manager: ConfigManager,
         report_generator: ReportGenerator | None,
         message_sender: MessageSender,
+        *,
+        resolve_destination: Callable[[str, str | None], ReportDestination | None]
+        | None = None,
     ) -> None:
         self.config_manager = config_manager
         self.report_generator = report_generator
         self.message_sender = message_sender
+        self._resolve_destination = resolve_destination
         self._html_render_func: Callable[..., Awaitable[str | bytes | None]] | None = (
             None
         )
@@ -87,6 +92,10 @@ class ReportDispatcher:
         platform_id: str | None = None,
     ) -> bool:
         """分发分析报告，并返回至少一种格式是否实际发送成功。"""
+        routed = await self.dispatch_configured(group_id, analysis_result, platform_id)
+        if routed is not None:
+            return routed
+
         trace_id = TraceContext.get()
         output_formats = self.config_manager.get_output_format()
         if isinstance(output_formats, str):
@@ -133,6 +142,90 @@ class ReportDispatcher:
             logger.error(f"[{trace_id}] 群 {group_id} 的报告分发失败，未发送任何报告")
         return sent_any
 
+    async def dispatch_configured(
+        self,
+        group_id: str,
+        analysis_result: AnalysisResultPayload,
+        platform_id: str | None,
+    ) -> bool | None:
+        """投递到配置中的收件地址。None 表示没有配置改址。"""
+        if self._resolve_destination is None:
+            return None
+        try:
+            destination = self._resolve_destination(group_id, platform_id)
+        except ValueError as exc:
+            logger.error("日报投递配置无效，取消发送：%s", exc)
+            return False
+        if destination is None:
+            return None
+        if self.report_generator is None:
+            logger.error("日报投递失败，报告生成器未初始化")
+            return False
+
+        formats = list(
+            dict.fromkeys(
+                "text" if fmt == "html" else fmt
+                for fmt in self.config_manager.get_output_format() or ["image"]
+                if fmt in {"image", "text", "html"}
+            )
+        )
+        trace = TraceContext.current()
+        payload = {
+            "group_id": group_id,
+            "platform": platform_id or "",
+            "destination": destination.address,
+            "formats": formats.copy(),
+        }
+        sent_any = False
+        async with (
+            trace.span_async(AnalysisStage.DISPATCH_REPORT, payload)
+            if trace
+            else nullcontext()
+        ) as span:
+            pending = formats.copy()
+            for fmt in pending:
+                try:
+                    if fmt == "image":
+                        sent = await self._dispatch_image(
+                            group_id,
+                            analysis_result,
+                            platform_id,
+                            template_theme=self.config_manager.select_report_template(
+                                ["image"]
+                            ),
+                            destination=destination,
+                        )
+                    else:
+                        text = self.report_generator.generate_text_report(
+                            analysis_result
+                        )
+                        sent = bool(
+                            text.strip()
+                        ) and await self.message_sender.send_report(
+                            destination,
+                            text=f"📊 群 {group_id} 的每日群聊分析报告\n\n{text}",
+                        )
+                except Exception:
+                    logger.exception(
+                        "日报%s投递异常，收件地址 %s", fmt, destination.address
+                    )
+                    sent = False
+                sent_any = sent or sent_any
+                if fmt == "image" and not sent and "text" not in pending:
+                    pending.append("text")
+            if span:
+                span.setdefault("payload", {}).update(
+                    {"success": sent_any, "formats_attempted": pending}
+                )
+                if not sent_any:
+                    span["status"] = "warning"
+
+        if sent_any:
+            logger.info("群 %s 日报已投递到 %s", group_id, destination.address)
+        else:
+            logger.error("群 %s 日报未能投递到 %s", group_id, destination.address)
+        return sent_any
+
     async def _dispatch_image(
         self,
         group_id: str,
@@ -140,6 +233,7 @@ class ReportDispatcher:
         platform_id: str | None,
         *,
         template_theme: str | None = None,
+        destination: ReportDestination | None = None,
     ) -> bool:
         """为指定群和机器人实例生成并发送图片报告。
 
@@ -148,6 +242,7 @@ class ReportDispatcher:
             analysis_result: 本次分析的结果快照。
             platform_id: 发起本次分析的机器人实例 ID。
             template_theme: 可选的报告主题覆盖。
+            destination: 配置的收件地址，留空时发送到来源群。
 
         Returns:
             图片或降级文本成功发送时为 True。
@@ -163,6 +258,8 @@ class ReportDispatcher:
             plan["render_service"] in ("custom", "typst")
             for plan in self.config_manager.get_t2i_rendering_strategy_config()
         ):
+            if destination is not None:
+                return False
             logger.warning(f"[{trace_id}] 未设置 HTML 渲染函数，回退到文本模式。")
             return await self._dispatch_text(group_id, analysis_result, platform_id)
 
@@ -307,9 +404,14 @@ class ReportDispatcher:
 
                 dispatch_start_ts = time.perf_counter()
                 try:
-                    sent = await self.message_sender.send_image_smart(
-                        group_id, image_url, caption, platform_id
-                    )
+                    if destination is None:
+                        sent = await self.message_sender.send_image_smart(
+                            group_id, image_url, caption, platform_id
+                        )
+                    else:
+                        sent = await self.message_sender.send_report(
+                            destination, text=caption, image_url=image_url
+                        )
                 except Exception as e:
                     logger.error(f"[{trace_id}] 图片报告发送异常: {e}", exc_info=True)
                 dispatch_api_ms = round(
@@ -318,7 +420,8 @@ class ReportDispatcher:
 
                 # 5. 尝试上传到群文件/群相册（静默处理）
                 try:
-                    await self.try_upload_image(group_id, image_url, platform_id)
+                    if destination is None:
+                        await self.try_upload_image(group_id, image_url, platform_id)
                 except Exception as e:
                     logger.warning(
                         f"[{trace_id}] 图片报告备份失败，不影响发送状态: {e}"
@@ -342,14 +445,12 @@ class ReportDispatcher:
                     )
                     if not sent:
                         dispatch_span["status"] = "warning"
-                        dispatch_span["payload"]["warning"] = (
-                            "图片报告发送失败，已自动降级回退至文本报告"
-                        )
+                        dispatch_span["payload"]["warning"] = "图片报告发送失败"
                         if trace_ctx:
                             trace_ctx.metadata["has_warnings"] = True
 
-        if sent:
-            return True
+        if sent or destination is not None:
+            return sent
 
         # 6. 最终回退：如果图片发送失败（包括生成失败或发送接口报错），直接尝试发送文本报告
         logger.warning(
