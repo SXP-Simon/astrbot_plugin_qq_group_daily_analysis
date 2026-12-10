@@ -258,22 +258,14 @@
   animation: page-enter 180ms ease-out;
 }
 
-/* 只使用算法校验过的渐变端点，不另叠高光改变按钮文字对比度。 */
+/* 主操作沿用浅底、主题描边与同色系文字，强调轮廓而非大块填色。 */
 .ui-button-primary {
-  border-color: var(--primary-control-border);
-  background: linear-gradient(135deg in srgb, var(--primary-control), var(--primary-control-end));
-  box-shadow: 0 3px 9px var(--surface-shadow);
+  border-width: 1.5px;
+  border-color: var(--primary-line);
+  background: var(--primary-soft);
 }
 .ui-button-primary:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg in srgb,
-    var(--primary-control-hover),
-    var(--primary-control-hover-end)
-  );
-  box-shadow: 0 4px 12px var(--surface-shadow);
-}
-.ui-button-primary:active:not(:disabled) {
-  box-shadow: 0 1px 3px var(--surface-shadow);
+  border-color: var(--primary-ink);
 }
 /* 独立描绘键盘焦点，避免装饰阴影覆盖工具类的焦点环。 */
 .ui-button-primary:focus-visible {
