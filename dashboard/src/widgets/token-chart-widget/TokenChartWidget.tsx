@@ -180,22 +180,24 @@ export function TokenChartWidget({
       </h2>
       <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
         {[
-          { label: "总 Tokens", value: total, tone: "col-span-2 sm:col-span-1" },
+          { label: "总 Tokens", value: total, tone: "col-span-2 sm:col-span-1", ink: "" },
           {
             label: "输入 Tokens",
             value: recordedCount(tokenUsage?.prompt_tokens),
             tone: "sm:border-l sm:border-border sm:pl-4",
+            ink: "text-chart-input-ink",
           },
           {
             label: "输出 Tokens",
             value: recordedCount(tokenUsage?.completion_tokens),
             tone: "border-l border-border pl-4",
+            ink: "text-chart-output-ink",
           },
-        ].map(({ label, value, tone }) => (
+        ].map(({ label, value, tone, ink }) => (
           <div key={label} className={`flex min-w-0 flex-col-reverse gap-1 ${tone}`}>
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd
-              className={`m-0 break-words font-medium tabular-nums leading-tight ${label === "总 Tokens" ? "text-3xl" : "text-2xl"}`}
+              className={`m-0 break-words font-medium tabular-nums leading-tight ${label === "总 Tokens" ? "text-3xl" : "text-2xl"} ${value === null ? "text-muted-foreground" : ink}`}
             >
               {typeof value === "number" ? value.toLocaleString() : "未记录"}
             </dd>

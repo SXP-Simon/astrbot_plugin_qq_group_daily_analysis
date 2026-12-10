@@ -158,8 +158,21 @@ export function TraceSummaryCard({
           <div>
             <dt>输入 / 输出 Tokens</dt>
             <dd>
-              {formatTokens(trace.token_usage?.prompt_tokens)} /{" "}
-              {formatTokens(trace.token_usage?.completion_tokens)}
+              <span
+                className={
+                  trace.token_usage?.prompt_tokens == null ? undefined : "text-chart-input-ink"
+                }
+              >
+                {formatTokens(trace.token_usage?.prompt_tokens)}
+              </span>{" "}
+              /{" "}
+              <span
+                className={
+                  trace.token_usage?.completion_tokens == null ? undefined : "text-chart-output-ink"
+                }
+              >
+                {formatTokens(trace.token_usage?.completion_tokens)}
+              </span>
             </dd>
           </div>
           {trace.estimated_cost != null && (

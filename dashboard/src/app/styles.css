@@ -26,6 +26,8 @@
   --color-secondary-soft: var(--secondary-soft);
   --color-secondary-line: var(--secondary-line);
   --color-secondary-ink: var(--secondary-ink);
+  --color-chart-input-ink: var(--chart-input-ink);
+  --color-chart-output-ink: var(--chart-output-ink);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -108,6 +110,8 @@
   --surface-secondary: var(--card);
   --chart-input: var(--foreground);
   --chart-output: var(--muted-foreground);
+  --chart-input-ink: var(--foreground);
+  --chart-output-ink: var(--foreground);
   --chart-trend-input: var(--chart-input);
   --chart-trend-output: var(--chart-output);
   --surface-highlight: #fff;

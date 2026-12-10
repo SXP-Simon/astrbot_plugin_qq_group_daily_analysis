@@ -78,6 +78,8 @@ const surfaceNames = [
   "--content-media-soft",
 ] as const;
 const textNames = [
+  "--chart-input-ink",
+  "--chart-output-ink",
   "--foreground",
   "--muted-foreground",
   "--primary-ink",

@@ -30,7 +30,9 @@ export function ReportList({
         const isComic = Boolean(report.is_comic || /^(comic_|漫画_)/i.test(report.filename));
         const fileTone = isComic
           ? "bg-content-media-soft text-content-media"
-          : "bg-content-report-soft text-content-report";
+          : isHtml
+            ? "bg-secondary-soft text-secondary-ink"
+            : "bg-content-report-soft text-content-report";
         const Icon = isHtml ? Code : Image;
         const time = report.modified_at ?? report.created_at;
         const busy = downloadingFiles.has(report.filename);

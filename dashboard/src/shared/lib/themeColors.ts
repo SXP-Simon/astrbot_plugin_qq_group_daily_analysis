@@ -50,6 +50,8 @@ export const HOST_THEME_PROPERTIES = [
   "--trigger-automatic-soft",
   "--chart-input",
   "--chart-output",
+  "--chart-input-ink",
+  "--chart-output-ink",
   "--chart-trend-input",
   "--chart-trend-output",
   "--chart-series-1",
@@ -437,6 +439,9 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
     "--trigger-automatic-soft": triggerColors[2].soft,
     "--chart-input": css(chartInput),
     "--chart-output": css(chartOutput),
+    // 数值与系列共用色相，文字单独满足 4.5:1，不能直接复用图形的 3:1 颜色。
+    "--chart-input-ink": css(ink(inputSeed, isDark ? 0.84 : 0.45)),
+    "--chart-output-ink": css(ink(outputSeed, isDark ? 0.84 : 0.45)),
     "--chart-trend-input": css(chartInput),
     "--chart-trend-output": css(chartOutput),
     "--chart-series-1": css(series[0]),
