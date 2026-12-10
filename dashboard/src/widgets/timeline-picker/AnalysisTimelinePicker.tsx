@@ -173,7 +173,7 @@ export function AnalysisTimelinePicker({
                   aria-pressed={isSelected}
                   aria-label={`选择任务 ${trace.group_name || trace.group_id} · ${trace.platform} · ${formatTimestamp(trace.started_at)} · ${trace.trace_id}`}
                   tabIndex={index === (selectedIndex < 0 ? 0 : selectedIndex) ? 0 : -1}
-                  className={`grid h-full w-full min-w-0 select-none grid-cols-1 content-start items-start justify-stretch gap-2 whitespace-normal p-3 text-left font-normal ${isSelected ? "bg-primary-soft outline outline-1 -outline-offset-1 outline-primary-line hover:bg-primary-soft" : "hover:bg-secondary-soft"}`}
+                  className={`grid h-full w-full min-w-0 select-none grid-cols-1 content-start items-start justify-stretch gap-2 whitespace-normal p-3 text-left font-normal ${isSelected ? "bg-primary-soft outline outline-1 -outline-offset-1 outline-primary-line hover:bg-primary-soft" : "hover:bg-primary-soft"}`}
                   onClick={(event) => {
                     if (!moved.current || event.detail === 0) onSelectTrace(trace);
                   }}

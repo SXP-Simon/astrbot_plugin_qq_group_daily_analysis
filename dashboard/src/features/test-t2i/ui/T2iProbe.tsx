@@ -26,12 +26,7 @@ export function T2iProbe({ input }: { input: T2iProbeInput }) {
           )}
         </>
       )}
-      <Button
-        variant="outline"
-        className="border-secondary-line bg-secondary-soft text-secondary-ink hover:bg-secondary-soft"
-        disabled={loading}
-        onClick={() => void run()}
-      >
+      <Button variant="tonal" disabled={loading} onClick={() => void run()}>
         {loading ? (
           <IconLoader2 aria-hidden="true" className="animate-spin" />
         ) : (

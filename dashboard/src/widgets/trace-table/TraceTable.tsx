@@ -96,7 +96,7 @@ export function TraceTable({
                   </th>
                 );
               })}
-              <th scope="col" className="sticky right-0 bg-secondary px-4 py-3 font-medium">
+              <th scope="col" className="sticky right-0 bg-muted px-4 py-3 font-medium">
                 操作
               </th>
             </tr>
@@ -143,7 +143,7 @@ export function TraceTable({
                     <Button
                       variant="link"
                       size="sm"
-                      className="h-auto whitespace-normal break-all p-0 text-left font-mono text-xs text-secondary-ink"
+                      className="h-auto whitespace-normal break-all p-0 text-left font-mono text-xs text-primary-ink"
                       onClick={() => onViewTrace(trace.trace_id)}
                     >
                       {trace.trace_id}

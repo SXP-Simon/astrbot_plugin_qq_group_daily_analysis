@@ -47,9 +47,9 @@ export function LoadingState({
 export function LoadingSkeleton() {
   return (
     <div aria-hidden="true" className="grid gap-3 py-2 motion-safe:animate-pulse">
-      <div className="h-4 w-2/3 rounded-md bg-secondary-soft" />
-      <div className="h-4 w-full rounded-md bg-secondary-soft" />
-      <div className="h-4 w-4/5 rounded-md bg-secondary-soft" />
+      <div className="h-4 w-2/3 rounded-md bg-muted" />
+      <div className="h-4 w-full rounded-md bg-muted" />
+      <div className="h-4 w-4/5 rounded-md bg-muted" />
     </div>
   );
 }

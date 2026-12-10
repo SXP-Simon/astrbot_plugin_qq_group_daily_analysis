@@ -3,7 +3,7 @@ import { TAG_STYLE_MAP, type PluginLogItem } from "@/entities/log/model/types";
 import { Button } from "@/shared/ui/button";
 
 const levelStyles: Record<string, string> = {
-  DEBUG: "bg-content-report-soft text-content-report",
+  DEBUG: "bg-muted text-muted-foreground",
   INFO: "bg-info/15 text-info",
   WARNING: "bg-warning/15 text-warning",
   ERROR: "bg-destructive/15 text-destructive",
@@ -53,7 +53,7 @@ export function LogEntry({
           <Button
             size="sm"
             variant="link"
-            className="mr-2 inline h-auto max-w-full whitespace-normal p-0 align-baseline font-sans text-xs font-normal text-secondary-ink decoration-secondary-line [overflow-wrap:anywhere] hover:text-secondary-ink hover:decoration-secondary-ink"
+            className="mr-2 inline h-auto max-w-full whitespace-normal p-0 align-baseline font-sans text-xs font-normal text-primary-ink decoration-primary-line [overflow-wrap:anywhere] hover:text-primary-ink hover:decoration-primary-ink"
             onClick={() => {
               if (item.trace_id) onViewTrace(item.trace_id);
             }}

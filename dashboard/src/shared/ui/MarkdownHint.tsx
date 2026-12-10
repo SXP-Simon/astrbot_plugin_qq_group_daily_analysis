@@ -29,7 +29,7 @@ export const MarkdownHint: React.FC<MarkdownHintProps> = ({ content, style, clas
               href={linkUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="break-all font-medium text-secondary-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+              className="break-all font-medium text-primary-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
               onClick={(e) => e.stopPropagation()}
             >
               {linkText}
@@ -43,7 +43,7 @@ export const MarkdownHint: React.FC<MarkdownHintProps> = ({ content, style, clas
           return (
             <code
               key={index}
-              className="mx-0.5 rounded border border-solid border-secondary-line bg-secondary-soft px-1 py-px font-mono text-[0.92em] text-secondary-ink"
+              className="mx-0.5 rounded border border-solid border-border bg-muted px-1 py-px font-mono text-[0.92em] text-foreground"
             >
               {codeMatch[1]}
             </code>

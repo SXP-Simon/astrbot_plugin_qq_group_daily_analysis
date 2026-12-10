@@ -224,7 +224,7 @@ export function TemplateSelectorRenderer({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{current.name}</span>
               {current.tag && (
-                <span className="rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground">
+                <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                   {current.tag}
                 </span>
               )}
@@ -276,7 +276,7 @@ export function TemplateSelectorRenderer({
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="m-0 break-words text-base font-medium">{item.name}</h3>
                   {item.custom && (
-                    <span className="rounded-md bg-secondary-soft px-2 py-1 text-xs text-secondary-ink">
+                    <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                       自定义
                     </span>
                   )}

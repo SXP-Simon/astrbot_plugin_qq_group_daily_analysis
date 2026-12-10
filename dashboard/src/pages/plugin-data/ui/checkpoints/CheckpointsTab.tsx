@@ -123,7 +123,7 @@ export function CheckpointsTab({ vm }: { vm: ReturnType<typeof usePluginDataView
                       {item.stage_name}
                     </div>
                   </td>
-                  <td className="max-w-44 break-all p-3 font-mono text-xs text-secondary-ink">
+                  <td className="max-w-44 break-all p-3 font-mono text-xs text-muted-foreground">
                     {item.trace_id || "按天保存，未关联任务"}
                   </td>
                   <td className="whitespace-nowrap p-3 tabular-nums">
@@ -148,8 +148,7 @@ export function CheckpointsTab({ vm }: { vm: ReturnType<typeof usePluginDataView
                       </Button>
                       <Button
                         size="sm"
-                        variant="outline"
-                        className="border-secondary-line bg-secondary-soft text-secondary-ink hover:bg-secondary"
+                        variant="tonal"
                         disabled={busy || vm.loadingCheckpoints}
                         onClick={() => setManagedLocator(locators[index])}
                       >

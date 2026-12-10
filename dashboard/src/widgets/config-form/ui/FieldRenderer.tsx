@@ -539,7 +539,7 @@ export function FieldRenderer({
                       "inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1 text-sm",
                       itemError
                         ? "border-destructive/40 bg-destructive/10 text-destructive"
-                        : "border-transparent bg-secondary",
+                        : "border-transparent bg-muted",
                     )}
                   >
                     <code className="break-all text-xs">{entry}</code>
@@ -697,7 +697,7 @@ export function FieldRenderer({
           id={`${id}-hint`}
           className={cn(
             "flex min-w-0 items-start gap-2.5 text-sm leading-7 text-muted-foreground",
-            !isSubField && "rounded-xl bg-secondary-soft px-3 py-3 sm:px-4",
+            !isSubField && "rounded-xl bg-muted px-3 py-3 sm:px-4",
           )}
         >
           {!isSubField && (

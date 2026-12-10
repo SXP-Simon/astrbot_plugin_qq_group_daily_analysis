@@ -90,7 +90,7 @@ export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
         />
       ) : !vm.loading && !vm.error ? (
         <div role="status" className="content-empty">
-          <span className="content-icon bg-content-report-soft text-content-report">
+          <span className="content-icon bg-primary-soft text-primary-ink">
             <Files data-kubai size={40} trigger="none" />
           </span>
           <p className="m-0 text-sm text-muted-foreground">

@@ -252,7 +252,7 @@ export function AnalysisPromptField({
                   <h3 id={`${id}-preview-title`} className="m-0 text-sm font-medium">
                     填入示例数据后的提示词
                   </h3>
-                  <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-secondary-soft p-3 text-xs leading-relaxed">
+                  <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-muted p-3 text-xs leading-relaxed">
                     {expanded?.expanded || "没有可预览的正文"}
                   </pre>
                 </section>

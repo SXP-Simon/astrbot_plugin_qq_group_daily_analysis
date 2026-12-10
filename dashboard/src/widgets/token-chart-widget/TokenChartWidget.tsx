@@ -236,7 +236,7 @@ export function TokenChartWidget({
           >
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">各模块模型消耗，单位 Tokens</caption>
-              <thead className="sticky top-0 bg-secondary">
+              <thead className="sticky top-0 bg-muted">
                 <tr>
                   {["分析模块", "输入", "输出", "合计"].map((label) => (
                     <th key={label} scope="col" className="px-3 py-2 text-left font-medium">

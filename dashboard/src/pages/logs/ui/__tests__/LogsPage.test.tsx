@@ -120,7 +120,7 @@ it("各等级保留明确文字，警告与错误突出整行，实时与暂停�
     expect(within(region).getByText(level)).toBeVisible();
     expect(within(region).getByText(`示例 ${level} 正文`)).toBeVisible();
   }
-  expect(within(region).getByText("DEBUG")).toHaveClass("text-content-report");
+  expect(within(region).getByText("DEBUG")).toHaveClass("text-muted-foreground");
   expect(within(region).getByText("INFO")).toHaveClass("text-info");
   expect(within(region).getByText("WARNING").parentElement?.parentElement).toHaveClass(
     "border-l-warning",

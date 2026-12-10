@@ -107,7 +107,7 @@ export function ManagedFileTable({
                 <span className="flex min-w-0 items-start gap-2">
                   <IconFile
                     aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-secondary-ink"
+                    className="mt-0.5 size-4 shrink-0 text-primary-ink"
                   />
                   <span
                     className="min-w-0 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]"

@@ -202,7 +202,7 @@ export function IncrementalTab({ vm }: { vm: ReturnType<typeof usePluginDataView
                       </td>
                       <td className="max-w-48 p-3">
                         <span
-                          className="block truncate font-mono text-xs text-secondary-ink"
+                          className="block truncate font-mono text-xs text-muted-foreground"
                           title={item.batch_id}
                         >
                           {item.batch_id}
@@ -212,7 +212,7 @@ export function IncrementalTab({ vm }: { vm: ReturnType<typeof usePluginDataView
                         {formatTimestamp(item.timestamp)}
                       </td>
                       <td className="whitespace-nowrap p-3 tabular-nums">
-                        <span className="text-secondary-ink">
+                        <span className="text-foreground">
                           {item.messages_count.toLocaleString()} 条
                         </span>
                         <div className="text-xs text-muted-foreground">
@@ -226,7 +226,7 @@ export function IncrementalTab({ vm }: { vm: ReturnType<typeof usePluginDataView
                               <span
                                 key={index}
                                 title={topic.topic}
-                                className="max-w-56 truncate rounded-md bg-secondary-soft px-2 py-1 text-xs text-secondary-ink"
+                                className="max-w-56 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
                               >
                                 {topic.topic || "未命名话题"}
                               </span>
@@ -254,8 +254,7 @@ export function IncrementalTab({ vm }: { vm: ReturnType<typeof usePluginDataView
                           </Button>
                           <Button
                             size="sm"
-                            variant="outline"
-                            className="border-secondary-line bg-secondary-soft text-secondary-ink hover:bg-secondary"
+                            variant="tonal"
                             disabled={busy || loadingIncremental}
                             onClick={() =>
                               setManagedLocator({

@@ -22,7 +22,7 @@ export function StorageOverview({
   return (
     <>
       <dl aria-busy={vm.overviewLoading} className="m-0 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl bg-primary-soft p-4">
+        <div className="rounded-xl bg-surface-primary p-4">
           <dt className="text-sm text-muted-foreground">插件文件占用</dt>
           <dd className="m-0 mt-1 text-2xl tabular-nums">
             {unavailable ? "—" : formatBytes(totalBytes)}
@@ -38,7 +38,7 @@ export function StorageOverview({
           </dd>
           <dd className="m-0 mt-1 text-sm text-muted-foreground">按用途提供管理入口</dd>
         </div>
-        <div className="rounded-xl bg-secondary-soft p-4">
+        <div className="rounded-xl bg-surface-secondary p-4">
           <dt className="text-sm text-muted-foreground">字体与原始素材</dt>
           <dd className="m-0 mt-1 text-2xl tabular-nums">
             {unavailable ? "—" : formatBytes(assetBytes)}
@@ -133,7 +133,7 @@ export function StorageOverview({
                       </code>
                     </th>
                     <td className="p-3 text-right tabular-nums">{item.count}</td>
-                    <td className="whitespace-nowrap p-3 text-right tabular-nums text-secondary-ink">
+                    <td className="whitespace-nowrap p-3 text-right tabular-nums text-foreground">
                       {formatBytes(item.size_bytes)}
                     </td>
                     <td className="p-3">
@@ -150,7 +150,7 @@ export function StorageOverview({
                         aria-valuetext={`${Number(ratio.toFixed(1))}%`}
                       >
                         <div
-                          className="h-full rounded-full bg-secondary-ink"
+                          className="h-full rounded-full bg-primary-ink"
                           style={{ width: `${ratio}%` }}
                         />
                       </div>
@@ -161,7 +161,7 @@ export function StorageOverview({
                         {partitionPresentation[item.key]?.capabilities.map((label) => (
                           <span
                             key={label}
-                            className={`rounded-md px-2 py-0.5 text-xs ${["custom_templates", "config_files", "typst_fonts", "template_resources"].includes(item.key) ? "bg-primary-soft text-primary-ink" : "bg-secondary-soft text-secondary-ink"}`}
+                            className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
                           >
                             {label}
                           </span>

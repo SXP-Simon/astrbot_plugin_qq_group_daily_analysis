@@ -32,7 +32,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
   );
   return (
     <div className="min-w-0 space-y-5">
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-secondary px-4 py-3">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
         <p
           role="status"
           className={`m-0 flex items-center gap-2 text-sm ${vm.isDirty ? "text-warning" : "text-muted-foreground"}`}
@@ -252,7 +252,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                       "min-w-0 rounded-2xl border border-solid p-5 transition-colors sm:p-6 [&>section]:border-b-0 [&>section]:pb-0",
                       !modified &&
                         !fieldError &&
-                        "border-border bg-card hover:border-secondary-line focus-within:border-primary-line",
+                        "border-border bg-card hover:border-primary-line focus-within:border-primary-line",
                       modified && !fieldError && "border-primary-line bg-primary-soft",
                       modified &&
                         !fieldError &&

@@ -24,7 +24,7 @@ export function PromptVariablePanel({
       {Object.entries(variables).map(([key, variable]) => {
         const token = tokenFor(key);
         return (
-          <div key={key} className="grid min-w-0 gap-1 rounded-xl bg-secondary-soft p-2">
+          <div key={key} className="grid min-w-0 gap-1 rounded-xl bg-muted p-2">
             <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
               <span>{variable.label}</span>
               <span className="text-xs text-muted-foreground">

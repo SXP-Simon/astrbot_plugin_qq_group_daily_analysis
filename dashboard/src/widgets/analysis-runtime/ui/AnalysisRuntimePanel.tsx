@@ -89,10 +89,10 @@ export function AnalysisRuntimePanel({
               aria-hidden="true"
               className="mt-5 flex min-h-16 flex-wrap items-end gap-4 motion-safe:animate-pulse"
             >
-              <span className="h-10 w-28 rounded-md bg-secondary-soft" />
-              <span className="h-4 w-12 rounded-md bg-secondary-soft" />
-              <span className="h-4 w-12 rounded-md bg-secondary-soft" />
-              <span className="h-4 w-12 rounded-md bg-secondary-soft" />
+              <span className="h-10 w-28 rounded-md bg-muted" />
+              <span className="h-4 w-12 rounded-md bg-muted" />
+              <span className="h-4 w-12 rounded-md bg-muted" />
+              <span className="h-4 w-12 rounded-md bg-muted" />
             </div>
           ) : durations.length > 0 ? (
             <ol
