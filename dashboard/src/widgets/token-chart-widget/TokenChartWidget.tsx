@@ -135,7 +135,17 @@ export function TokenChartWidget({
               stack: "usage",
               barWidth: 10,
               data: plotted.map((row) => row.output),
-              itemStyle: { color: color("--chart-output"), borderRadius: [0, 5, 5, 0] },
+              itemStyle: {
+                color: color("--chart-output"),
+                borderRadius: [0, 5, 5, 0],
+                decal: {
+                  symbol: "rect",
+                  color: color("--card"),
+                  dashArrayX: [1, 0],
+                  dashArrayY: [1, 5],
+                  rotation: -Math.PI / 4,
+                },
+              },
               label: {
                 show: true,
                 position: "right" as const,
@@ -183,19 +193,24 @@ export function TokenChartWidget({
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="size-2 rounded-sm"
+                className="h-3 w-5 rounded-sm"
                 style={{ background: color("--chart-input") }}
               />
               {canStack ? "输入" : "模块总量"}
+              {canStack && <span>· 实心</span>}
             </span>
             {canStack && (
               <span className="inline-flex items-center gap-1.5">
                 <span
                   aria-hidden="true"
-                  className="size-2 rounded-sm"
-                  style={{ background: color("--chart-output") }}
+                  className="h-3 w-5 rounded-sm"
+                  style={{
+                    backgroundColor: color("--chart-output"),
+                    backgroundImage: `repeating-linear-gradient(135deg, transparent 0 4px, ${color("--card")} 4px 5px)`,
+                  }}
                 />
                 输出
+                <span>· 斜纹</span>
               </span>
             )}
           </div>

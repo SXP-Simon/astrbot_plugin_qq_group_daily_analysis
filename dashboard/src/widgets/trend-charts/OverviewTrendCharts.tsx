@@ -136,9 +136,11 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
                     >
                       <span
                         aria-hidden="true"
-                        className="size-2 shrink-0 rounded-sm"
-                        style={{ backgroundColor: providerColors[providerIndex] }}
-                      />
+                        className="flex size-5 shrink-0 items-center justify-center rounded-md border-2 border-solid bg-card text-[11px] font-medium tabular-nums text-foreground"
+                        style={{ borderColor: providerColors[providerIndex] }}
+                      >
+                        {providerIndex + 1}
+                      </span>
                       <span
                         className="min-w-0 flex-1 truncate"
                         title={`${provider.name} · ${provider.total_tokens.toLocaleString()} Tokens · 分析 ${provider.request_count} 次`}

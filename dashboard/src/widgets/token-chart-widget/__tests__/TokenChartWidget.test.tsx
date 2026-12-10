@@ -54,6 +54,8 @@ it("保留输入输出、零消耗模块和完整明细，图表按已记录模�
   expect(observed?.xAxis).toMatchObject({ show: false, max: "dataMax" });
   expect(observed?.yAxis).toMatchObject({ data: ["话题分析", "群友画像"] });
   expect(screen.queryByText(/与任务总数不同/)).not.toBeInTheDocument();
+  expect(screen.getByText("· 实心")).toBeVisible();
+  expect(screen.getByText("· 斜纹")).toBeVisible();
 });
 
 it("记录不一致或非法数值不会改写总量或虚构其他模块", () => {

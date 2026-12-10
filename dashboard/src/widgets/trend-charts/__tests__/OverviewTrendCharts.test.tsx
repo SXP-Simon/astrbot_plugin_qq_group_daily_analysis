@@ -258,6 +258,11 @@ it("多渠道显示前六名与聚合占比，全部长名称和数值仍可在�
   );
   const legend = screen.getByRole("list", { name: "服务商占比图例" });
   expect(within(legend).getAllByRole("listitem")).toHaveLength(7);
+  within(legend)
+    .getAllByRole("listitem")
+    .forEach((item, index) => {
+      expect(within(item).getByText(`${index + 1}`)).toBeVisible();
+    });
   expect(within(legend).getByText("其他服务商（6个）")).toBeVisible();
   expect(within(legend).getByText("26.9%")).toBeVisible();
   expect(within(legend).getByText(providers[0].name)).toHaveAttribute(
