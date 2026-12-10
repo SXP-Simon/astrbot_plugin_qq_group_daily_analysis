@@ -25,11 +25,9 @@ describe("宿主主题变量", () => {
         "--primary-foreground": "#000000",
       });
     }
-    expect(getHostThemeStyles({ primary: "invalid", secondary: "#123456" }, true)).toEqual({
+    expect(getHostThemeStyles({ primary: "invalid", secondary: "#123456" }, true)).toMatchObject({
       "--secondary": "color-mix(in srgb, rgb(18, 52, 86) 14%, var(--background))",
       "--secondary-color": "rgb(18, 52, 86)",
-      "--chart-output": "rgba(18, 52, 86, 0.62)",
-      "--chart-trend-output": "rgb(18, 52, 86)",
     });
     expect(getHostThemeStyles({ primary: "black" }, true)["--primary-foreground"]).toBe("#ffffff");
   });
@@ -38,10 +36,72 @@ describe("宿主主题变量", () => {
     const light = getHostThemeStyles(palette, false);
     const dark = getHostThemeStyles(palette, true);
     expect(light["--ring"]).not.toBe(dark["--ring"]);
-    expect(light["--chart-input"]).toBe("rgba(18, 52, 86, 0.62)");
+    expect(light["--chart-input"]).toBe("rgb(18, 52, 86)");
     expect(Object.keys(light).sort()).toEqual([...HOST_THEME_PROPERTIES].sort());
     for (const name of ["--warning", "--destructive", "--success", "--info", "--creative"])
       expect(light).not.toHaveProperty(name);
+  });
+});
+
+/** 独立计算实际输出颜色的对比度，不依赖被测派生实现。 */
+function contrast(foreground: string, background: string): number {
+  const luminance = (value: string) => {
+    const channels = value.startsWith("#")
+      ? [1, 3, 5].map((offset) => Number.parseInt(value.slice(offset, offset + 2), 16))
+      : (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    return channels.reduce((sum, channel, index) => {
+      const normalized = channel / 255;
+      return (
+        sum +
+        (normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4) *
+          [0.2126, 0.7152, 0.0722][index]
+      );
+    }, 0);
+  };
+  const a = luminance(foreground);
+  const b = luminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+describe.each([false, true])("自定义宿主配色的可读性（深色 %s）", (isDark) => {
+  it.each(["#3c96ca", "#7c3aed", "#15803d", "#fff3a3", "#888888", "#000000", "#ffffff", "#ff0000"])(
+    "保留 %s 品牌色并校正文字、焦点和图表",
+    (primary) => {
+      const result = getHostThemeStyles({ primary, secondary: primary }, isDark);
+      expect(contrast(result["--primary-foreground"], primary)).toBeGreaterThanOrEqual(4.5);
+      const surfaces = isDark
+        ? ["#161618", "#1e1e21", "#242427"]
+        : ["#fafbf7", "#ffffff", "#f1f1ec"];
+      const channels = [1, 3, 5].map((offset) =>
+        Number.parseInt(primary.slice(offset, offset + 2), 16),
+      );
+      expect(result["--primary"]).toBe(`rgb(${channels.join(", ")})`);
+      expect(result["--secondary-color"]).toBe(result["--primary"]);
+      for (const surface of surfaces) {
+        const tinted = [1, 3, 5].map((offset, index) =>
+          Math.round(
+            Number.parseInt(surface.slice(offset, offset + 2), 16) * 0.8 + channels[index] * 0.2,
+          ),
+        );
+        for (const background of [surface, `rgb(${tinted.join(", ")})`]) {
+          expect(contrast(result["--primary-ink"], background)).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(result["--secondary-ink"], background)).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(result["--ring"], background)).toBeGreaterThanOrEqual(3);
+        }
+        expect(contrast(result["--chart-input"], surface)).toBeGreaterThanOrEqual(3);
+        expect(contrast(result["--chart-output"], surface)).toBeGreaterThanOrEqual(3);
+      }
+      expect(result["--chart-input"]).not.toBe(result["--chart-output"]);
+      expect(result["--chart-input"]).not.toContain("rgba");
+    },
+  );
+
+  it("足够不同且可见的宿主图表色保持原值", () => {
+    const primary = isDark ? "#5eead4" : "#0f766e";
+    const secondary = isDark ? "#c4b5fd" : "#7c3aed";
+    const styles = getHostThemeStyles({ primary, secondary }, isDark);
+    expect(styles["--chart-input"]).toBe(styles["--primary"]);
+    expect(styles["--chart-output"]).toBe(styles["--secondary-color"]);
   });
 });
 
