@@ -208,7 +208,7 @@ export function AnalysisTimelinePicker({
                   <span className="truncate text-xs text-muted-foreground">
                     {trace.platform} · {trace.group_id}
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground">
+                  <span className="font-mono text-xs text-secondary-ink">
                     {formatTimestamp(trace.started_at)}
                   </span>
                   <span className="break-words border-t border-border pt-2 text-xs tabular-nums">
