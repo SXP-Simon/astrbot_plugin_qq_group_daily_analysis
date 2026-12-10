@@ -35,7 +35,10 @@ export function ContextFunnelWidget({ metrics }: ContextFunnelWidgetProps) {
         </div>
         {retention !== null && (
           <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary/60" style={{ width: `${retention}%` }} />
+            <div
+              className="h-full rounded-full bg-primary-ink"
+              style={{ width: `${retention}%` }}
+            />
           </div>
         )}
       </div>
