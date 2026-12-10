@@ -271,7 +271,8 @@ function appendSteps(
 export const mockTypstTraces: TraceRecord[] = scenes.map((scene, index) => {
   const traceId = `trace-typst-${scene.id}`;
   const theme = scene.theme || "HatsuneMiku";
-  const started = Date.now() / 1000 - (scene.status === "running" ? 8 : 90 + index * 60);
+  // 渲染边界样例保留在历史中，首屏优先展示完整分析流程。
+  const started = Date.now() / 1000 - (scene.status === "running" ? 600 : 7 * 86400 + index * 60);
   const attempts: Step[] = [];
   if (scene.htmlFirst)
     attempts.push({

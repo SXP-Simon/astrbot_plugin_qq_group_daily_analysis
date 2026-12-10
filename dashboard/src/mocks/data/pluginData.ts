@@ -3,6 +3,7 @@ import {
   IncrementalBatchesResponse,
   PluginDataOverview,
 } from "@/entities/plugin-data/model/types";
+import { demoDiscussions } from "./demoContent";
 
 export const mockPluginDataOverview: PluginDataOverview = {
   avatars: { count: 82, size_bytes: 3120000 },
@@ -24,105 +25,35 @@ export const mockIncrementalBatches: IncrementalBatchesResponse = {
     timestamp: incrementalNow - 86400,
     group_id: "123456789",
     last_analyzed_timestamp: incrementalNow - 86400,
-    last_message_timestamp: incrementalNow,
+    last_message_timestamp: incrementalNow - 3660,
     tracked_message_ids_count: 2450,
   },
-  batches: [
-    {
+  batches: Array.from({ length: 27 }, (_, index) => {
+    const offsets = [43200, 21600, 3600];
+    const timestamp = incrementalNow - (offsets[index] ?? 45000 + (index - 3) * 600);
+    const discussion = structuredClone(demoDiscussions[index % demoDiscussions.length]);
+    return {
       group_id: "123456789",
-      batch_id: "batch-20260926-01",
-      timestamp: incrementalNow - 43200,
-      created_at_iso: new Date((incrementalNow - 43200) * 1000).toISOString(),
-      messages_count: 420,
-      characters_count: 6850,
-      topics_count: 2,
-      last_message_timestamp: incrementalNow - 43260,
-      token_usage: { total_tokens: 3600, prompt_tokens: 2800, completion_tokens: 800 },
-      chat_quality_review: {
-        title: "示例：技术交流与轻松闲聊",
-        subtitle: "讨论集中，气氛友好",
-        summary: "大家围绕实际开发问题分享经验，偶尔穿插日常话题。",
-        dimensions: [{ name: "信息交流", percentage: 75, comment: "问题和解答都有具体背景。" }],
+      batch_id:
+        index < 3
+          ? `batch-20260926-${String(index + 1).padStart(2, "0")}`
+          : `demo-batch-${String(index - 2).padStart(2, "0")}`,
+      timestamp,
+      created_at_iso: new Date(timestamp * 1000).toISOString(),
+      messages_count: [420, 650, 470][index] ?? 30 + index,
+      characters_count: [6850, 11200, 8900][index] ?? 1500 + index * 60,
+      ...discussion,
+      topics_count: discussion.topics.length,
+      golden_quotes_count: discussion.golden_quotes.length,
+      last_message_timestamp: timestamp - 60,
+      token_usage: {
+        prompt_tokens: 2800 + index * 40,
+        completion_tokens: 800 + index * 10,
+        total_tokens: 3600 + index * 50,
       },
-      golden_quotes_count: 1,
-      golden_quotes: [
-        {
-          content: "先把问题复现出来，修复就有了方向。",
-          sender: "示例小林",
-          reason: "用简单的话说明排查方法",
-          user_id: "demo-lin",
-        },
-      ],
-      topics: [
-        {
-          topic: "React 19 特性讨论",
-          detail: "探讨了 Action 与 Server Component 在企业级开发中的应用",
-          contributors: ["示例小林", "示例小夏"],
-          contributor_ids: ["demo-lin", "demo-xia"],
-        },
-        {
-          topic: "LLM Agent 状态机架构",
-          detail: "探讨了断点续跑与快照恢复的设计模式",
-          contributors: ["示例小林", "示例小夏"],
-          contributor_ids: ["demo-lin", "demo-xia"],
-        },
-      ],
-    },
-    {
-      group_id: "123456789",
-      batch_id: "batch-20260926-02",
-      timestamp: incrementalNow - 21600,
-      created_at_iso: new Date((incrementalNow - 21600) * 1000).toISOString(),
-      messages_count: 650,
-      characters_count: 11200,
-      topics_count: 2,
-      topics: [
-        {
-          topic: "TypeScript 5.8 新类型语法",
-          detail: "深入分析了严格空安全与内联优化",
-          contributors: ["示例小林", "示例小夏"],
-          contributor_ids: ["demo-lin", "demo-xia"],
-        },
-        {
-          topic: "群友摸鱼技术交流",
-          detail: "分享了开源键盘与显示器选购心得",
-          contributors: ["示例小林", "示例小夏"],
-          contributor_ids: ["demo-lin", "demo-xia"],
-        },
-      ],
-    },
-    {
-      group_id: "123456789",
-      batch_id: "batch-20260926-03",
-      timestamp: incrementalNow - 3600,
-      created_at_iso: new Date((incrementalNow - 3600) * 1000).toISOString(),
-      messages_count: 470,
-      characters_count: 8900,
-      topics_count: 0,
-    },
-  ],
+    };
+  }),
 };
-
-// 多页示例使用真实话题字段；明确标注示例参与者。
-for (let index = 0; index < 24; index += 1) {
-  const timestamp = incrementalNow - 45000 - index * 600;
-  mockIncrementalBatches.batches.push({
-    group_id: "123456789",
-    batch_id: `demo-batch-${String(index + 1).padStart(2, "0")}`,
-    timestamp,
-    created_at_iso: new Date(timestamp * 1000).toISOString(),
-    messages_count: 30 + index,
-    characters_count: 300 + index * 10,
-    topics: [
-      {
-        topic: `示例：周末交流 ${index + 1}`,
-        detail: "分享出游安排与做饭心得。",
-        contributors: ["示例小林"],
-        contributor_ids: ["demo-lin"],
-      },
-    ],
-  });
-}
 
 export const mockCheckpoints: CheckpointsListResponse = {
   total: 4,
@@ -214,6 +145,39 @@ mockCheckpoints.total = mockCheckpoints.items.length;
 export const mockIncrementalSessions = new Map<string, IncrementalBatchesResponse>([
   [JSON.stringify(["aiocqhttp", mockIncrementalBatches.group_id]), mockIncrementalBatches],
 ]);
+for (const [platform, groupId, discussionIndex] of [
+  ["aiocqhttp", "8899001122", 1],
+  ["aiocqhttp", "987654321", 0],
+  ["telegram", "-1001987654321", 2],
+  ["discord", "1082739182374", 0],
+  ["qq_official", "9988776655", 0],
+] as const) {
+  const batches = mockIncrementalBatches.batches.slice(0, 3).map((batch, index) => {
+    const discussion = structuredClone(
+      demoDiscussions[(discussionIndex + index) % demoDiscussions.length],
+    );
+    return {
+      ...structuredClone(batch),
+      ...discussion,
+      group_id: groupId,
+      batch_id: `${platform}-${groupId}-${index + 1}`,
+      topics_count: discussion.topics.length,
+      golden_quotes_count: discussion.golden_quotes.length,
+    };
+  });
+  mockIncrementalSessions.set(JSON.stringify([platform, groupId]), {
+    ...structuredClone(mockIncrementalBatches),
+    group_id: groupId,
+    platform_id: platform,
+    total: batches.length,
+    batches,
+    cursor: {
+      ...mockIncrementalBatches.cursor,
+      group_id: groupId,
+      tracked_message_ids_count: 1540,
+    },
+  });
+}
 export function incrementalMockSession(groupId: string, platformId: string) {
   const key = JSON.stringify([platformId, groupId]);
   let session = mockIncrementalSessions.get(key);

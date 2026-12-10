@@ -30,19 +30,6 @@ export const mockConnectedPlatforms: ConnectedPlatform[] = [
 ];
 
 export const mockActiveTasks: ActiveTask[] = [
-  ...mockTypstTraces
-    .filter((trace) => trace.status === "running")
-    .map((trace) => ({
-      task_id: trace.trace_id,
-      group_id: trace.group_id,
-      group_name: trace.group_name || "",
-      platform: trace.platform,
-      trigger_type: trace.trigger_type,
-      current_stage: trace.current_stage || "TYPST_RESOURCES",
-      started_at: trace.started_at,
-      duration_s: (trace.duration_ms || 0) / 1000,
-      last_heartbeat: Date.now() / 1000,
-    })),
   {
     task_id: "task-live-demo-1",
     group_id: "123456789",
@@ -58,7 +45,7 @@ export const mockActiveTasks: ActiveTask[] = [
     task_id: "task-live-demo-2-just-started",
     group_id: "987654321",
     group_name: "AstrBot 核心测试群",
-    platform: "aiocqhttp_main",
+    platform: "aiocqhttp",
     trigger_type: "manual",
     current_stage: "FETCH_MESSAGES",
     started_at: (Date.now() - 2000) / 1000,
@@ -87,4 +74,17 @@ export const mockActiveTasks: ActiveTask[] = [
     duration_s: 365,
     last_heartbeat: Date.now() / 1000,
   },
+  ...mockTypstTraces
+    .filter((trace) => trace.status === "running")
+    .map((trace) => ({
+      task_id: trace.trace_id,
+      group_id: trace.group_id,
+      group_name: trace.group_name || "",
+      platform: trace.platform,
+      trigger_type: trace.trigger_type,
+      current_stage: trace.current_stage || "TYPST_RESOURCES",
+      started_at: trace.started_at,
+      duration_s: Math.max(0, Date.now() / 1000 - trace.started_at),
+      last_heartbeat: Date.now() / 1000,
+    })),
 ];

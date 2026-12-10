@@ -6,7 +6,7 @@ import { renderingRuntimeSchema } from "@/entities/config/model/renderingConfig"
 import { mockFontDownloadProgress, mockFontDownloads } from "./data/fontDownloads";
 import { mockMetricsSummary, createMockAnalyticsTrends } from "./data/metrics";
 import { mockActiveTasks, mockConnectedPlatforms } from "./data/tasks";
-import { mockTraces } from "./data/traces";
+import { mockTraces, mockLiveTraces } from "./data/traces";
 import { mockReportHistory, mockReportTemplates } from "./data/reports";
 import { mockReportHtml, mockReportImage, mockReportImageBytes } from "./data/reportContent";
 import { configMockHandlers, mockPluginConfig, mockProviders, mockPersonas } from "./data/configs";
@@ -287,7 +287,7 @@ export const mockHandlers = {
     const index = mockActiveTasks.findIndex((task) => task.task_id === body?.task_id);
     if (index < 0) return { status: "error", message: "任务不存在或已经结束，请刷新后确认" };
     const [task] = mockActiveTasks.splice(index, 1);
-    const trace = mockTraces.find((item) => item.trace_id === task.task_id);
+    const trace = [...mockTraces, ...mockLiveTraces].find((item) => item.trace_id === task.task_id);
     if (trace) {
       const completedAt = Date.now() / 1000;
       trace.status = "aborted";
@@ -405,7 +405,7 @@ export const mockHandlers = {
     pathParams?: Record<string, string>,
   ) => {
     const traceId = pathParams?.traceId || (params?.traceId as string);
-    const item = mockTraces.find((t) => t.trace_id === traceId);
+    const item = [...mockTraces, ...mockLiveTraces].find((t) => t.trace_id === traceId);
     if (item) return { status: "ok", data: item };
     const task = mockActiveTasks.find((t) => t.task_id === traceId);
     if (task)
