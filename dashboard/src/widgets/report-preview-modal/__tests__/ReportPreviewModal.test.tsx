@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ReportPreviewModal } from "@/widgets/report-preview-modal/ReportPreviewModal";
 import { copyToClipboard } from "@/shared/lib/clipboard";
@@ -135,6 +135,14 @@ it.each([
           onDownload={vi.fn()}
         />,
       );
+      if (is_html) {
+        expect(screen.getByTitle(filename)).toHaveAttribute("srcdoc", "<h1>示例报告</h1>");
+        await waitFor(() =>
+          expect(
+            screen.queryByText("正在打开 HTML，外链素材可能需要稍等…"),
+          ).not.toBeInTheDocument(),
+        );
+      }
       expect(screen.getByText(absolutePath)).toBeVisible();
       expect(screen.getByText("服务器文件位置").closest("details")).toHaveAttribute("open");
     }
