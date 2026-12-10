@@ -25,6 +25,7 @@ export function AppShell({
   loading,
   configDirty = false,
 }: AppShellProps) {
+  const currentPage = items.find((item) => item.key === activePage);
   const navigation = useRef<HTMLDivElement>(null);
   const scrollFrame = useRef<number | null>(null);
   const centerSelected = useCallback(() => {
@@ -107,9 +108,12 @@ export function AppShell({
           <img
             src={logo}
             alt="AstrBot 群分析总结插件"
-            className="size-8 rounded-lg object-contain"
+            className="size-9 shrink-0 rounded-xl object-contain"
           />
-          <span>AstrBot 群分析总结插件</span>
+          <span className="app-brand-name">
+            <strong>AstrBot</strong>
+            <span>群分析总结插件</span>
+          </span>
         </div>
         <div className="app-navigation" ref={navigation} onClick={centerSelected}>
           <TabsList aria-label="主导航" className="bg-transparent p-0">
@@ -124,7 +128,12 @@ export function AppShell({
       </header>
       <main id="page-content" tabIndex={-1} className="app-main">
         <div className="page-heading">
-          <h1>{items.find((item) => item.key === activePage)?.label}</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" className="page-heading-icon">
+              {currentPage?.icon}
+            </span>
+            <h1>{currentPage?.label}</h1>
+          </div>
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"

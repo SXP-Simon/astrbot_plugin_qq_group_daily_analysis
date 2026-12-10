@@ -40,6 +40,8 @@ export const HOST_THEME_PROPERTIES = [
   "--content-report-soft",
   "--content-media",
   "--content-media-soft",
+  "--layout-accent",
+  "--layout-accent-soft",
   "--trigger-console",
   "--trigger-console-soft",
   "--trigger-manual",
@@ -297,6 +299,15 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
   const mutedForeground: RGB = isDark ? [170, 170, 180] : [98, 102, 108];
   const reportInk = ink(reportTone, isDark ? 0.84 : 0.45);
   const mediaInk = ink(mediaTone, isDark ? 0.84 : 0.45);
+  // 公共识别元素使用独立用途色，近似主辅色只轻微展开，不借用触发来源或状态色。
+  const layoutTone = { ...ambient, h: ambient.h + extension * 0.65 };
+  const layoutSoft = surface(layoutTone, 0.95, 0.31, 0.22);
+  const layoutInk = readable(
+    { ...layoutTone, l: isDark ? 0.84 : 0.45, c: Math.min(layoutTone.c, 0.13) },
+    [background, card, muted, layoutSoft],
+    4.5,
+    isDark,
+  );
   // 触发来源是类别而非运行状态；只给小标签展开近邻色，无彩色种子仍保持无彩色。
   const triggerTones = [
     primaryTone,
@@ -416,6 +427,8 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
     "--content-report-soft": css(reportSoft),
     "--content-media": css(mediaInk),
     "--content-media-soft": css(mediaSoft),
+    "--layout-accent": css(layoutInk),
+    "--layout-accent-soft": css(layoutSoft),
     "--trigger-console": triggerColors[0].text,
     "--trigger-console-soft": triggerColors[0].soft,
     "--trigger-manual": triggerColors[1].text,

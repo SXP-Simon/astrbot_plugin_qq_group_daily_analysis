@@ -38,7 +38,11 @@ it("日期使用本地完整日边界，清空一端保留另一端，倒置范�
   const end = screen.getByLabelText("结束日期");
   fireEvent.change(start, { target: { value: "2026-11-07" } });
   expect(start).toHaveValue("2026-11-07");
+  expect(start.closest("label")).toHaveAttribute("data-active", "false");
+  expect(screen.queryByText(/已筛选/)).not.toBeInTheDocument();
   fireEvent.change(end, { target: { value: "2026-11-08" } });
+  expect(start.closest("label")).toHaveAttribute("data-active", "true");
+  expect(screen.getByText("已筛选 1 项")).toBeVisible();
   expect(base.onDateRangeChange).toHaveBeenLastCalledWith([
     new Date("2026-11-07T00:00:00").getTime() / 1000,
     new Date("2026-11-08T23:59:59.999").getTime() / 1000,
@@ -51,10 +55,29 @@ it("日期使用本地完整日边界，清空一端保留另一端，倒置范�
   expect(base.onDateRangeChange).toHaveBeenCalledTimes(calls);
   expect(screen.getByRole("alert")).toHaveTextContent("结束日期不能早于开始日期");
   expect(end).toHaveAccessibleDescription("结束日期不能早于开始日期。");
+  expect(end.closest("label")).toHaveAttribute("data-active", "false");
   fireEvent.click(screen.getByRole("button", { name: "清空筛选" }));
   expect(start).toHaveValue("");
   expect(end).toHaveValue("");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("筛选计数识别未记录平台与群聊，隐藏的触发筛选和空白搜索不计入", () => {
+  const base = { ...props(), onTriggerTypeChange: undefined };
+  const view = render(
+    <TraceFilterBar
+      {...base}
+      search="  "
+      selectedPlatform=""
+      selectedGroup="123"
+      triggerTypeFilter="manual"
+    />,
+  );
+  expect(screen.getByText("已筛选 2 项")).toBeVisible();
+  expect(screen.getByLabelText("平台").closest("label")).toHaveAttribute("data-active", "true");
+  view.rerender(<TraceFilterBar {...base} />);
+  expect(screen.queryByText(/已筛选/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("平台").closest("label")).toHaveAttribute("data-active", "false");
 });
 
 it("搜索、群聊、状态与触发方式都可选择，刷新禁用时不重复操作", () => {

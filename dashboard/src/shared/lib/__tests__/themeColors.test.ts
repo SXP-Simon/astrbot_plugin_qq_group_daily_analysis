@@ -103,10 +103,20 @@ const graphicNames = [
 ] as const;
 
 describe("完整主题与独立输入边界", () => {
-  it.each([false, true])("触发来源标签在不同主题下保持文字对比度：深色 %s", (isDark) => {
+  it.each([false, true])("分类标签与公共强调色在不同主题下保持文字对比度：深色 %s", (isDark) => {
     for (const primary of seedColors) {
       for (const secondary of seedColors) {
         const styles = getHostThemeStyles({ primary, secondary }, isDark);
+        expect(
+          contrast(styles["--layout-accent"], styles["--layout-accent-soft"]),
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const surface of ["--background", "--card", "--muted"] as const) {
+          expect(contrast(styles["--layout-accent"], styles[surface])).toBeGreaterThanOrEqual(4.5);
+        }
+        if (primary === "#888888" && secondary === "#888888") {
+          expect(perceptual(styles["--layout-accent"]).c).toBeLessThan(0.004);
+          expect(perceptual(styles["--layout-accent-soft"]).c).toBeLessThan(0.004);
+        }
         for (const name of ["console", "manual", "automatic"] as const) {
           const ink = styles[`--trigger-${name}`];
           const soft = styles[`--trigger-${name}-soft`];
