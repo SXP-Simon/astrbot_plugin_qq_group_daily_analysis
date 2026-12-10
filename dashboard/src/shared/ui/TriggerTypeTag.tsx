@@ -19,9 +19,9 @@ export function TriggerTypeTag({
   triggerType?: string;
   style?: CSSProperties;
 }) {
-  const consoleTone = "bg-trigger-console-soft text-trigger-console";
-  const manualTone = "bg-trigger-manual-soft text-trigger-manual";
-  const automaticTone = "bg-trigger-automatic-soft text-trigger-automatic";
+  const consoleTone = "text-trigger-console";
+  const manualTone = "text-trigger-manual";
+  const automaticTone = "text-trigger-automatic";
   const appearances = {
     web_ui: { Icon: IconTerminal, tone: consoleTone },
     web_manual: { Icon: IconTerminal, tone: consoleTone },
@@ -41,13 +41,13 @@ export function TriggerTypeTag({
   const { Icon, tone } =
     triggerType && Object.prototype.hasOwnProperty.call(appearances, triggerType)
       ? appearances[triggerType as keyof typeof appearances]
-      : { Icon: IconTag, tone: "bg-muted text-muted-foreground" };
+      : { Icon: IconTag, tone: "text-muted-foreground" };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs ${tone}`}
+      className="inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-md bg-muted/60 px-2 py-1 text-xs leading-4 text-muted-foreground"
       style={style}
     >
-      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${tone}`} />
       {formatTriggerType(triggerType).text}
     </span>
   );

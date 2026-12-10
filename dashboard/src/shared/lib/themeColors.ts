@@ -263,7 +263,7 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
   const secondaryTone = blend(secondary, primary, 0.18);
   const related = Math.abs(((secondaryTone.h - primaryTone.h + 540) % 360) - 180);
   const extension = 42 * Math.max(0, 1 - related / 45);
-  // 内容图标沿用宿主主辅色关系；类别标签与图表可使用受控色相展开。
+  // 内容图标沿用宿主主辅色关系，图表可使用受控色相展开。
   const reportTone = blend(primary, secondary, 0.32);
   const mediaTone = blend(secondary, primary, 0.32);
   const surface = (tone: Oklch, light: number, dark: number, amount: number) =>
@@ -310,21 +310,16 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
     4.5,
     isDark,
   );
-  // 触发来源是类别而非运行状态；只给小标签展开近邻色，无彩色种子仍保持无彩色。
-  const triggerTones = [
-    primaryTone,
-    { ...secondaryTone, h: secondaryTone.h + extension },
-    { ...ambient, h: ambient.h - 36 },
-  ];
+  // 触发来源只在图标上提示类别；沿用主辅色及其混合色，不额外旋转色相制造第三组强调色。
+  const triggerTones = [primaryTone, secondaryTone, ambient];
   const triggerColors = triggerTones.map((tone) => {
-    const soft = surface(tone, 0.945, 0.31, 0.3);
     const text = readable(
-      { ...tone, l: isDark ? 0.84 : 0.45, c: Math.min(tone.c, 0.15) },
-      [background, card, muted, soft],
+      { ...tone, l: isDark ? 0.84 : 0.45, c: Math.min(tone.c, 0.1) },
+      surfaces,
       4.5,
       isDark,
     );
-    return { soft: css(soft), text: css(text) };
+    return { soft: css(muted), text: css(text) };
   });
   const controlSeed = blend(primary, secondary, 0.15);
   const endSeed = blend(primary, secondary, 0.3);
