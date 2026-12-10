@@ -1,5 +1,5 @@
 import { IconDownload, IconEye, IconPalette, IconArrowUpRight } from "@tabler/icons-react";
-import FileText from "kubai-icons-react/icons/file-text";
+import Code from "kubai-icons-react/icons/code";
 import Image from "kubai-icons-react/icons/image";
 import type { ReportItem } from "@/entities/report/model/types";
 import { Button } from "@/shared/ui/button";
@@ -31,7 +31,7 @@ export function ReportList({
         const fileTone = isComic
           ? "bg-content-media-soft text-content-media"
           : "bg-content-report-soft text-content-report";
-        const Icon = isHtml ? FileText : Image;
+        const Icon = isHtml ? Code : Image;
         const time = report.modified_at ?? report.created_at;
         const busy = downloadingFiles.has(report.filename);
         const kind = isComic ? "群漫画" : isHtml ? "交互式 HTML" : "图片报告";
