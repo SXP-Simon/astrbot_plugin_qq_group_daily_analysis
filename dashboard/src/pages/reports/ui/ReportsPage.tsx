@@ -37,7 +37,7 @@ export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
         onRefresh={() => vm.refresh(false)}
       />
       {vm.hasUpdates && (
-        <p role="status" className="text-sm text-secondary-ink">
+        <p role="status" className="text-sm text-primary-ink">
           报告有更新，点击“刷新”查看。当前页保持不变。
         </p>
       )}
@@ -90,7 +90,7 @@ export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
         />
       ) : !vm.loading && !vm.error ? (
         <div role="status" className="content-empty">
-          <span className="content-icon bg-creative-soft text-creative">
+          <span className="content-icon bg-content-report-soft text-content-report">
             <Files data-kubai size={40} trigger="none" />
           </span>
           <p className="m-0 text-sm text-muted-foreground">

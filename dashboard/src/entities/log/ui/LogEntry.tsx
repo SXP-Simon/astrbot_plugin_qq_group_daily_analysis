@@ -3,7 +3,7 @@ import { TAG_STYLE_MAP, type PluginLogItem } from "@/entities/log/model/types";
 import { Button } from "@/shared/ui/button";
 
 const levelStyles: Record<string, string> = {
-  DEBUG: "bg-creative/15 text-creative",
+  DEBUG: "bg-content-report-soft text-content-report",
   INFO: "bg-info/15 text-info",
   WARNING: "bg-warning/15 text-warning",
   ERROR: "bg-destructive/15 text-destructive",

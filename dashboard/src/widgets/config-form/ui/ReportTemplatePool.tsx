@@ -53,7 +53,7 @@ export function ReportTemplatePool({
               key={name}
               className={cn(
                 "flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-solid px-3 py-2 text-sm",
-                checked ? "border-primary/50 bg-primary/10" : "border-border",
+                checked ? "border-primary-ink bg-primary-soft" : "border-border",
               )}
             >
               <input

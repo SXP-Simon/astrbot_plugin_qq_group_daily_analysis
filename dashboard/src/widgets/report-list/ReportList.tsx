@@ -27,7 +27,9 @@ export function ReportList({
       {reports.map((report) => {
         const isHtml = Boolean(report.is_html || /\.html?$/i.test(report.filename));
         const isComic = Boolean(report.is_comic || /^(comic_|漫画_)/i.test(report.filename));
-        const fileTone = isComic ? "bg-teal-soft text-teal" : "bg-creative-soft text-creative";
+        const fileTone = isComic
+          ? "bg-content-media-soft text-content-media"
+          : "bg-content-report-soft text-content-report";
         const Icon = isHtml ? FileText : Image;
         const time = report.modified_at ?? report.created_at;
         const busy = downloadingFiles.has(report.filename);
@@ -44,7 +46,7 @@ export function ReportList({
                 <span className="break-all font-mono text-sm">{report.filename}</span>
               </div>
               <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className={isComic ? "text-teal" : "text-creative"}>
+                <span className={isComic ? "text-content-media" : "text-content-report"}>
                   {isComic ? "群漫画" : isHtml ? "交互式 HTML" : "图片报告"}
                 </span>
                 <span>
@@ -79,7 +81,7 @@ export function ReportList({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-auto max-w-full gap-1 px-0 py-1 text-xs text-secondary-ink hover:bg-secondary-soft"
+                    className="h-auto max-w-full gap-1 px-0 py-1 text-xs text-primary-ink hover:bg-primary-soft"
                     onClick={() => report.trace_id && onViewTrace(report.trace_id)}
                   >
                     查看任务

@@ -297,13 +297,17 @@ it("组件读取宿主主辅色变量传入输入输出系列，图例沿用系�
   }
 });
 
-it("默认混合色经过浏览器转换后传给图表，不依赖 Mock 的宿主 RGB 覆盖", () => {
+it("CSS 混合色兼容转换覆盖折线、柱形和分类变量，不借用状态色", () => {
   vi.stubGlobal("CSS", { supports: () => true });
   const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     fillRect: vi.fn(),
     getImageData: () => ({ data: new Uint8ClampedArray([30, 75, 101, 255]) }),
   } as unknown as CanvasRenderingContext2D);
   document.documentElement.style.setProperty("--ring", "color-mix(in srgb, #3c96ca 50%, #000)");
+  document.documentElement.style.setProperty(
+    "--chart-series-1",
+    "color-mix(in srgb, #3c96ca 50%, #000)",
+  );
   document.documentElement.style.setProperty(
     "--chart-trend-input",
     "color-mix(in srgb, #3c96ca 50%, #000)",
@@ -318,6 +322,7 @@ it("默认混合色经过浏览器转换后传给图表，不依赖 Mock 的宿�
     expect(pie?.series[0].data[0].itemStyle.color).toBe("rgba(30, 75, 101, 1)");
   } finally {
     document.documentElement.style.removeProperty("--ring");
+    document.documentElement.style.removeProperty("--chart-series-1");
     document.documentElement.style.removeProperty("--chart-trend-input");
     canvas.mockRestore();
     vi.unstubAllGlobals();

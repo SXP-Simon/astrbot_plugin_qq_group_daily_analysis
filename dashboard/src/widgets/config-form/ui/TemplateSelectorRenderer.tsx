@@ -264,7 +264,7 @@ export function TemplateSelectorRenderer({
               <article
                 key={item.key}
                 aria-label={item.name}
-                className={`flex min-w-0 flex-col gap-3 rounded-xl border border-solid p-3 ${item.key === currentTemplate ? "border-primary bg-primary/10" : "border-border bg-muted/20"}`}
+                className={`flex min-w-0 flex-col gap-3 rounded-xl border border-solid p-3 ${item.key === currentTemplate ? "border-primary-ink bg-primary-soft" : "border-border bg-muted/20"}`}
               >
                 <TemplateThumbnail
                   id={item.key}

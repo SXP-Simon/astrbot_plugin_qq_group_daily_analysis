@@ -493,7 +493,9 @@ export function FieldRenderer({
                   key={choice}
                   className={cn(
                     "flex cursor-pointer items-center gap-2 rounded-lg border border-solid px-3 py-2 text-sm",
-                    values.includes(choice) ? "border-primary/50 bg-primary/10" : "border-border",
+                    values.includes(choice)
+                      ? "border-primary-ink bg-primary-soft"
+                      : "border-border",
                   )}
                 >
                   <input

@@ -48,7 +48,7 @@ export function StoredRecordsTab({ onlyKind }: { onlyKind?: "avatar" | "history"
           ).map((option) => (
             <label
               key={option.value}
-              className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm ${kind === option.value ? "bg-primary/15 text-foreground" : "bg-muted/40 text-muted-foreground"}`}
+              className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm ${kind === option.value ? "bg-primary-soft text-primary-ink" : "bg-muted/40 text-muted-foreground"}`}
             >
               <input
                 type="radio"

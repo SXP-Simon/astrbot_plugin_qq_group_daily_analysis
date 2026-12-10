@@ -26,13 +26,13 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
   const style = getComputedStyle(document.documentElement);
   const color = (name: string) => resolveChartColor(style.getPropertyValue(name), style.color);
   const providerColors = [
-    "--ring",
-    "--info",
-    "--creative",
-    "--warning",
-    "--success",
-    "--chart-output",
-    "--muted-foreground",
+    "--chart-series-1",
+    "--chart-series-2",
+    "--chart-series-3",
+    "--chart-series-4",
+    "--chart-series-5",
+    "--chart-series-6",
+    "--chart-series-7",
   ].map(color);
   const providerTotal = vm.providers.reduce((sum, item) => sum + item.total_tokens, 0);
   const options = createOverviewTrendOptions(vm.points, vm.providerChart, {

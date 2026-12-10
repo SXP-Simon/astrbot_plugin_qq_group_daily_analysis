@@ -38,10 +38,12 @@
   --color-info: var(--info);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --color-creative: var(--creative);
-  --color-creative-soft: var(--creative-soft);
-  --color-teal: var(--teal);
-  --color-teal-soft: var(--teal-soft);
+  --color-content-report: var(--content-report);
+  --color-content-report-soft: var(--content-report-soft);
+  --color-content-media: var(--content-media);
+  --color-content-media-soft: var(--content-media-soft);
+  --color-surface-primary: var(--surface-primary);
+  --color-surface-secondary: var(--surface-secondary);
   --font-sans: "LXGW WenKai Screen", sans-serif;
   --font-mono: "Cascadia Code", Consolas, "Liberation Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
@@ -50,48 +52,52 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* 首帧使用中性兜底；完整用途色由同一双主题色算法同步生成。 */
 :root {
   --background: #fafbf7;
-  --foreground: oklch(0.2077 0.0398 265.7549);
+  --foreground: #202124;
   --card: #fff;
-  --default-primary: #3c96ca;
-  --default-secondary: #2f86bd;
-  --primary: var(--default-primary);
-  --primary-foreground: #000;
-  --primary-control: var(--primary);
-  --primary-control-hover: var(--primary);
-  --primary-control-foreground: var(--primary-foreground);
-  --primary-ink: #205779;
-  --secondary-color: var(--default-secondary);
-  --secondary: color-mix(in srgb, var(--secondary-color) 14%, var(--background));
-  --primary-soft: color-mix(in srgb, var(--primary) 12%, transparent);
-  --primary-line: color-mix(in srgb, var(--primary) 35%, var(--border));
-  --secondary-soft: color-mix(in srgb, var(--secondary-color) 8%, transparent);
-  --secondary-line: color-mix(in srgb, var(--secondary-color) 30%, var(--border));
-  --secondary-ink: #205779;
+  --primary: #62666c;
+  --primary-foreground: #fff;
+  --primary-control: var(--muted);
+  --primary-control-end: var(--card);
+  --primary-control-hover: var(--card);
+  --primary-control-hover-end: var(--muted);
+  --primary-control-foreground: var(--foreground);
+  --primary-control-border: var(--input);
+  --primary-ink: var(--foreground);
+  --secondary-color: var(--primary);
+  --secondary: var(--muted);
+  --primary-soft: var(--muted);
+  --primary-line: var(--input);
+  --secondary-soft: var(--muted);
+  --secondary-line: var(--input);
+  --secondary-ink: var(--foreground);
   --muted: #f1f1ec;
   --muted-foreground: #62666c;
-  --accent: color-mix(in srgb, var(--primary) 14%, var(--background));
-  --destructive: #b32f3b;
+  --accent: var(--muted);
+  --destructive: #982633;
   --destructive-foreground: #fff;
   --border: #dedfd7;
   --input: #858a80;
-  --ring: #205779;
-  --info: #246e94;
-  --success: #1f7448;
-  --warning: #925208;
-  --creative: #6d28d9;
-  --creative-soft: #f5f3ff;
-  --teal: #0f766e;
-  --teal-soft: #f0fdfa;
-  --chart-input: #2475a4;
-  --chart-output: #7c3aed;
-  --chart-trend-input: #2475a4;
-  --chart-trend-output: #7c3aed;
+  --ring: var(--foreground);
+  --info: #1b5878;
+  --success: #185d39;
+  --warning: #794406;
+  --content-report: var(--foreground);
+  --content-report-soft: var(--muted);
+  --content-media: var(--foreground);
+  --content-media-soft: var(--muted);
+  --surface-primary: var(--card);
+  --surface-secondary: var(--card);
+  --chart-input: var(--foreground);
+  --chart-output: var(--muted-foreground);
+  --chart-trend-input: var(--chart-input);
+  --chart-trend-output: var(--chart-output);
   --surface-highlight: #fff;
-  --surface-shadow: rgb(25 45 35 / 5%);
-  --scrollbar-thumb: #8e9387;
-  --scrollbar-thumb-hover: #686f5c;
+  --surface-shadow: rgb(0 0 0 / 6%);
+  --scrollbar-thumb: var(--input);
+  --scrollbar-thumb-hover: var(--muted-foreground);
   --radius: 0.75rem;
   color-scheme: light;
 }
@@ -100,35 +106,19 @@
   --background: #161618;
   --foreground: #e8e8ed;
   --card: #1e1e21;
-  --default-primary: #5ba4d4;
-  --default-secondary: #4a95c4;
-  --primary: var(--default-primary);
-  --primary-ink: #b1d8ef;
-  --secondary-color: var(--default-secondary);
-  --secondary: color-mix(in srgb, var(--secondary-color) 14%, var(--background));
-  --secondary-ink: #b1d8ef;
+  --primary: #aaaab4;
+  --primary-foreground: #000;
   --muted: #242427;
   --muted-foreground: #aaaab4;
-  --destructive: #ff9aa4;
+  --destructive: #ffb4bc;
   --destructive-foreground: #361512;
   --border: #38383d;
   --input: #777780;
-  --ring: #b1d8ef;
-  --info: #8ac8f0;
-  --success: #88ddb0;
+  --info: #a5d7f7;
+  --success: #a0e7bf;
   --warning: #fcd34d;
-  --creative: #c4b5fd;
-  --creative-soft: #2c2440;
-  --teal: #5eead4;
-  --teal-soft: #173330;
-  --chart-input: #5ba4d4;
-  --chart-output: #c4b5fd;
-  --chart-trend-input: #5ba4d4;
-  --chart-trend-output: #c4b5fd;
   --surface-highlight: rgb(255 255 255 / 8%);
   --surface-shadow: rgb(0 0 0 / 16%);
-  --scrollbar-thumb: #6b6b73;
-  --scrollbar-thumb-hover: #9898a1;
   color-scheme: dark;
 }
 
@@ -268,20 +258,22 @@
   animation: page-enter 180ms ease-out;
 }
 
-/* 高光限制在操作与图标内沿；文字所在区域保持不透明底色。 */
+/* 只使用算法校验过的渐变端点，不另叠高光改变按钮文字对比度。 */
 .ui-button-primary {
-  border-color: var(--primary-ink);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 35%),
-    0 3px 8px var(--surface-shadow);
+  border-color: var(--primary-control-border);
+  background: linear-gradient(135deg in srgb, var(--primary-control), var(--primary-control-end));
+  box-shadow: 0 3px 9px var(--surface-shadow);
 }
 .ui-button-primary:hover:not(:disabled) {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 45%),
-    0 4px 12px var(--surface-shadow);
+  background: linear-gradient(
+    135deg in srgb,
+    var(--primary-control-hover),
+    var(--primary-control-hover-end)
+  );
+  box-shadow: 0 4px 12px var(--surface-shadow);
 }
 .ui-button-primary:active:not(:disabled) {
-  box-shadow: inset 0 2px 3px rgb(0 0 0 / 14%);
+  box-shadow: 0 1px 3px var(--surface-shadow);
 }
 /* 独立描绘键盘焦点，避免装饰阴影覆盖工具类的焦点环。 */
 .ui-button-primary:focus-visible {
@@ -293,7 +285,7 @@
   --kl-bg: var(--muted);
 }
 .ui-tab[data-state="active"] {
-  --kl-bg: color-mix(in srgb, var(--primary) 12%, var(--background));
+  --kl-bg: var(--primary-soft);
 }
 .ui-tab[data-state="active"]::after {
   content: "";
@@ -310,8 +302,7 @@
   --kl-bg: var(--background);
 }
 .app-navigation .ui-tab[data-state="active"] {
-  --kl-bg: color-mix(in srgb, var(--primary) 12%, var(--background));
-  box-shadow: inset 0 1px 0 var(--surface-highlight);
+  --kl-bg: var(--primary-soft);
 }
 .app-navigation .ui-tab:focus-visible {
   outline: 2px solid var(--ring);
@@ -339,16 +330,16 @@
   background: var(--secondary-ink);
 }
 .metric-tile-highlight {
-  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  background: var(--surface-primary);
 }
 .metric-tile-highlight dt::before {
   background: var(--primary-ink);
 }
 .metric-tile-consumption {
-  background: var(--creative-soft);
+  background: var(--surface-secondary);
 }
 .metric-tile-consumption dt::before {
-  background: var(--creative);
+  background: var(--content-report);
 }
 .content-icon {
   display: inline-flex;
@@ -379,13 +370,13 @@
 
 /* 淡色只提示表头、交互焦点和真实选中项，普通数据行保持留白。 */
 .ui-data-table thead {
-  background: var(--secondary-soft);
+  background: var(--muted);
 }
 .ui-data-table tbody tr:hover,
 .ui-data-table tbody tr:focus-within,
 .ui-list-row:hover,
 .ui-list-row:focus-within {
-  background: var(--secondary-soft);
+  background: var(--primary-soft);
 }
 .ui-data-table tbody tr[aria-selected="true"] {
   background: var(--primary-soft);
@@ -393,7 +384,7 @@
   outline-offset: -1px;
 }
 .ui-data-table tbody tr[aria-selected="true"]:hover {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  background: var(--primary-soft);
 }
 .skip-link {
   position: absolute;

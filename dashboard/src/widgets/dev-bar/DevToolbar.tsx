@@ -56,6 +56,18 @@ const THEME_PRESETS: readonly ThemePreset[] = [
     dark: { primary: "#d1d5db", secondary: "#9ca3af" },
   },
   {
+    id: "complement",
+    label: "互补色（蓝橙）",
+    light: { primary: "#2563eb", secondary: "#f97316" },
+    dark: { primary: "#93c5fd", secondary: "#fdba74" },
+  },
+  {
+    id: "achromatic",
+    label: "无彩色（黑白）",
+    light: { primary: "#000000", secondary: "#ffffff" },
+    dark: { primary: "#ffffff", secondary: "#000000" },
+  },
+  {
     id: "same",
     label: "相同主辅色",
     light: { primary: "#3c96ca", secondary: "#3c96ca" },
