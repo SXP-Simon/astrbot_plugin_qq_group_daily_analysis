@@ -22,7 +22,7 @@
   --color-secondary-foreground: var(--foreground);
   --color-primary-soft: var(--primary-soft);
   --color-primary-line: var(--primary-line);
-  --color-primary-ink: var(--ring);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary-soft: var(--secondary-soft);
   --color-secondary-line: var(--secondary-line);
   --color-secondary-ink: var(--secondary-ink);
@@ -39,6 +39,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-creative: var(--creative);
+  --color-creative-soft: var(--creative-soft);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
   --font-sans: "LXGW WenKai Screen", sans-serif;
   --font-mono: "Cascadia Code", Consolas, "Liberation Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
@@ -48,39 +51,45 @@
 }
 
 :root {
-  --background: oklch(0.9892 0.0054 117.9205);
+  --background: #fafbf7;
   --foreground: oklch(0.2077 0.0398 265.7549);
   --card: #fff;
   --default-primary: #3c96ca;
   --default-secondary: #2f86bd;
   --primary: var(--default-primary);
   --primary-foreground: #000;
-  --primary-control: color-mix(in srgb, var(--primary) 14%, var(--background));
-  --primary-control-hover: color-mix(in srgb, var(--primary) 20%, var(--background));
-  --primary-control-foreground: color-mix(in srgb, var(--primary) 38%, #000);
+  --primary-control: var(--primary);
+  --primary-control-hover: var(--primary);
+  --primary-control-foreground: var(--primary-foreground);
+  --primary-ink: #205779;
   --secondary-color: var(--default-secondary);
   --secondary: color-mix(in srgb, var(--secondary-color) 14%, var(--background));
   --primary-soft: color-mix(in srgb, var(--primary) 12%, transparent);
   --primary-line: color-mix(in srgb, var(--primary) 35%, var(--border));
   --secondary-soft: color-mix(in srgb, var(--secondary-color) 8%, transparent);
   --secondary-line: color-mix(in srgb, var(--secondary-color) 30%, var(--border));
-  --secondary-ink: color-mix(in srgb, var(--secondary-color) 60%, #000);
+  --secondary-ink: #205779;
   --muted: #f1f1ec;
   --muted-foreground: #62666c;
   --accent: color-mix(in srgb, var(--primary) 14%, var(--background));
-  --destructive: #a63631;
+  --destructive: #b32f3b;
   --destructive-foreground: #fff;
   --border: #dedfd7;
-  --input: #c7cabf;
-  --ring: color-mix(in srgb, var(--primary) 50%, #000);
-  --info: #446d91;
-  --success: #477360;
-  --warning: #91692f;
-  --creative: #796397;
-  --chart-input: color-mix(in srgb, var(--primary) 62%, transparent);
-  --chart-output: color-mix(in srgb, var(--secondary-color) 62%, transparent);
-  --chart-trend-input: var(--primary);
-  --chart-trend-output: var(--secondary-color);
+  --input: #858a80;
+  --ring: #205779;
+  --info: #246e94;
+  --success: #1f7448;
+  --warning: #925208;
+  --creative: #6d28d9;
+  --creative-soft: #f5f3ff;
+  --teal: #0f766e;
+  --teal-soft: #f0fdfa;
+  --chart-input: #2475a4;
+  --chart-output: #7c3aed;
+  --chart-trend-input: #2475a4;
+  --chart-trend-output: #7c3aed;
+  --surface-highlight: #fff;
+  --surface-shadow: rgb(25 45 35 / 5%);
   --scrollbar-thumb: #8e9387;
   --scrollbar-thumb-hover: #686f5c;
   --radius: 0.75rem;
@@ -94,23 +103,30 @@
   --default-primary: #5ba4d4;
   --default-secondary: #4a95c4;
   --primary: var(--default-primary);
-  --primary-control: color-mix(in srgb, var(--primary) 18%, var(--background));
-  --primary-control-hover: color-mix(in srgb, var(--primary) 24%, var(--background));
-  --primary-control-foreground: color-mix(in srgb, var(--primary) 35%, #fff);
+  --primary-ink: #b1d8ef;
   --secondary-color: var(--default-secondary);
   --secondary: color-mix(in srgb, var(--secondary-color) 14%, var(--background));
-  --secondary-ink: color-mix(in srgb, var(--secondary-color) 65%, #fff);
+  --secondary-ink: #b1d8ef;
   --muted: #242427;
   --muted-foreground: #aaaab4;
-  --destructive: #f2958d;
+  --destructive: #ff9aa4;
   --destructive-foreground: #361512;
   --border: #38383d;
-  --input: #52525b;
-  --ring: color-mix(in srgb, var(--primary) 50%, #fff);
-  --info: #a3c6df;
-  --success: #a0c9b1;
-  --warning: #dfc296;
-  --creative: #c7b3df;
+  --input: #777780;
+  --ring: #b1d8ef;
+  --info: #8ac8f0;
+  --success: #88ddb0;
+  --warning: #fcd34d;
+  --creative: #c4b5fd;
+  --creative-soft: #2c2440;
+  --teal: #5eead4;
+  --teal-soft: #173330;
+  --chart-input: #5ba4d4;
+  --chart-output: #c4b5fd;
+  --chart-trend-input: #5ba4d4;
+  --chart-trend-output: #c4b5fd;
+  --surface-highlight: rgb(255 255 255 / 8%);
+  --surface-shadow: rgb(0 0 0 / 16%);
   --scrollbar-thumb: #6b6b73;
   --scrollbar-thumb-hover: #9898a1;
   color-scheme: dark;
@@ -217,6 +233,9 @@
   white-space: nowrap;
   font-weight: 500;
 }
+.app-brand img {
+  box-shadow: 0 2px 8px var(--surface-shadow);
+}
 .app-navigation {
   min-width: 0;
   overflow-x: auto;
@@ -241,12 +260,121 @@
   margin-bottom: 24px;
 }
 .page-heading h1 {
-  font-size: 22px;
-  font-weight: 500;
+  font-size: 24px;
+  font-weight: 600;
   margin: 0;
 }
 .page-content:not([hidden]) {
   animation: page-enter 180ms ease-out;
+}
+
+/* 高光限制在操作与图标内沿；文字所在区域保持不透明底色。 */
+.ui-button-primary {
+  border-color: var(--primary-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 3px 8px var(--surface-shadow);
+}
+.ui-button-primary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 4px 12px var(--surface-shadow);
+}
+.ui-button-primary:active:not(:disabled) {
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 14%);
+}
+/* 独立描绘键盘焦点，避免装饰阴影覆盖工具类的焦点环。 */
+.ui-button-primary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.ui-tab {
+  position: relative;
+  --kl-bg: var(--muted);
+}
+.ui-tab[data-state="active"] {
+  --kl-bg: color-mix(in srgb, var(--primary) 12%, var(--background));
+}
+.ui-tab[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--primary-ink);
+}
+.app-navigation .ui-tab {
+  min-height: 44px;
+  --kl-bg: var(--background);
+}
+.app-navigation .ui-tab[data-state="active"] {
+  --kl-bg: color-mix(in srgb, var(--primary) 12%, var(--background));
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.app-navigation .ui-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.metric-tile {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 2px 6px var(--surface-shadow);
+}
+.metric-tile dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.metric-tile dt::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: var(--secondary-ink);
+}
+.metric-tile-highlight {
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+.metric-tile-highlight dt::before {
+  background: var(--primary-ink);
+}
+.metric-tile-consumption {
+  background: var(--creative-soft);
+}
+.metric-tile-consumption dt::before {
+  background: var(--creative);
+}
+.content-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.content-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  text-align: center;
+}
+.content-empty .content-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
 }
 
 /* 淡色只提示表头、交互焦点和真实选中项，普通数据行保持留白。 */

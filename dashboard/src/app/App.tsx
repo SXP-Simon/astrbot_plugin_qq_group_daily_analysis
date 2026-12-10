@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  IconLayoutDashboard,
-  IconStack2,
-  IconChartBar,
-  IconFileText,
-  IconSettings,
-  IconFolder,
-  IconTerminal2,
-} from "@tabler/icons-react";
+import LayoutDashboard from "kubai-icons-react/line/icons/layout-dashboard";
+import Layers from "kubai-icons-react/line/icons/layers";
+import ChartColumnIncreasing from "kubai-icons-react/line/icons/chart-column-increasing";
+import FileText from "kubai-icons-react/line/icons/file-text";
+import Settings from "kubai-icons-react/line/icons/settings";
+import Folder from "kubai-icons-react/line/icons/folder";
+import Terminal from "kubai-icons-react/line/icons/terminal";
 import { AppShell } from "./ui/AppShell";
 import { Toaster } from "@/shared/ui/sonner";
 import { usePageNavigation } from "./model/usePageNavigation";
@@ -207,7 +205,7 @@ export const App: React.FC = () => {
     {
       key: "overview",
       label: "总览",
-      icon: <IconLayoutDashboard aria-hidden="true" />,
+      icon: <LayoutDashboard data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: (
         <OverviewPage
           viewModel={overviewVM}
@@ -224,37 +222,37 @@ export const App: React.FC = () => {
     {
       key: "traces",
       label: "分析记录",
-      icon: <IconStack2 aria-hidden="true" />,
+      icon: <Layers data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: <TracesPage viewModel={tracesVM} onViewTrace={handleViewTrace} />,
     },
     {
       key: "context",
       label: "统计",
-      icon: <IconChartBar aria-hidden="true" />,
+      icon: <ChartColumnIncreasing data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: <ContextInsightPage viewModel={contextInsightVM} onViewTrace={handleViewTrace} />,
     },
     {
       key: "reports",
       label: "报告",
-      icon: <IconFileText aria-hidden="true" />,
+      icon: <FileText data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: <ReportsPage viewModel={reportsVM} onViewTrace={handleViewTrace} />,
     },
     {
       key: "logs",
       label: "日志",
-      icon: <IconTerminal2 aria-hidden="true" />,
+      icon: <Terminal data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: <LogsPage viewModel={logsVM} onViewTrace={handleViewTrace} />,
     },
     {
       key: "config",
       label: "配置",
-      icon: <IconSettings aria-hidden="true" />,
+      icon: <Settings data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: <ConfigPage viewModel={configVM} />,
     },
     {
       key: "plugin-data",
       label: "数据",
-      icon: <IconFolder aria-hidden="true" />,
+      icon: <Folder data-kubai size={20} variant="line-duo" trigger="parent" />,
       children: (
         <PluginDataPage
           onNavigate={handleTabChange}
