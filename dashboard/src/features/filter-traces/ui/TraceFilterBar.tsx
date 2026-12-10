@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { IconRefresh, IconX } from "@tabler/icons-react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { FilterCount } from "@/shared/ui/FilterCount";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { GroupFilters } from "@/entities/group/ui/GroupFilters";
 import type { GroupItem } from "@/entities/group/model/types";
@@ -26,6 +27,14 @@ interface TraceFilterBarProps {
 }
 
 export function TraceFilterBar(props: TraceFilterBarProps) {
+  const activeCount = [
+    props.search.trim(),
+    props.selectedPlatform !== undefined,
+    props.selectedGroup,
+    props.statusFilter,
+    props.onTriggerTypeChange && props.triggerTypeFilter,
+    props.dateRange,
+  ].filter(Boolean).length;
   const [dates, setDates] = useState({ start: "", end: "" });
   const [dateError, setDateError] = useState("");
   const dateErrorId = useId();
@@ -43,7 +52,10 @@ export function TraceFilterBar(props: TraceFilterBarProps) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_2fr_1fr_1fr]">
-        <label className="grid gap-1 text-sm text-muted-foreground">
+        <label
+          data-active={Boolean(props.search.trim())}
+          className="filter-field grid gap-1 text-sm text-muted-foreground"
+        >
           搜索
           <Input
             type="search"
@@ -60,7 +72,10 @@ export function TraceFilterBar(props: TraceFilterBarProps) {
           onGroupChange={props.onGroupChange}
         />
         {props.onTriggerTypeChange && (
-          <label className="grid gap-1 text-sm text-muted-foreground">
+          <label
+            data-active={Boolean(props.triggerTypeFilter)}
+            className="filter-field grid gap-1 text-sm text-muted-foreground"
+          >
             触发方式
             <NativeSelect
               value={props.triggerTypeFilter ?? ""}
@@ -78,7 +93,10 @@ export function TraceFilterBar(props: TraceFilterBarProps) {
             </NativeSelect>
           </label>
         )}
-        <label className="grid gap-1 text-sm text-muted-foreground">
+        <label
+          data-active={Boolean(props.statusFilter)}
+          className="filter-field grid gap-1 text-sm text-muted-foreground"
+        >
           执行状态
           <NativeSelect
             value={props.statusFilter ?? ""}
@@ -96,7 +114,11 @@ export function TraceFilterBar(props: TraceFilterBarProps) {
       </div>
       <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
         {(["start", "end"] as const).map((key) => (
-          <label key={key} className="grid min-w-0 gap-1 text-sm text-muted-foreground sm:w-44">
+          <label
+            key={key}
+            data-active={Boolean(props.dateRange && !dateError && dates.start && dates.end)}
+            className="filter-field grid min-w-0 gap-1 text-sm text-muted-foreground sm:w-44"
+          >
             {key === "start" ? "开始日期" : "结束日期"}
             <Input
               type="date"
@@ -144,6 +166,7 @@ export function TraceFilterBar(props: TraceFilterBarProps) {
           <IconX aria-hidden="true" />
           清空筛选
         </Button>
+        <FilterCount count={activeCount} />
         <Button
           variant="outline"
           className="sm:ml-auto"

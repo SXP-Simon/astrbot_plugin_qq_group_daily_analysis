@@ -154,7 +154,7 @@ export function TemplateSelectorRenderer({
   ) : null;
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="relative grid min-w-0 gap-3" aria-busy={loading}>
       {error && (
         <Alert variant="destructive">
           {error}
@@ -163,9 +163,7 @@ export function TemplateSelectorRenderer({
           </Button>
         </Alert>
       )}
-      {loading && (
-        <LoadingState className="m-0 text-sm text-muted-foreground">正在读取模板列表…</LoadingState>
-      )}
+      {loading && <LoadingState overlay>正在读取模板列表…</LoadingState>}
       {ready && !remoteTemplates.length && (
         <p className="m-0 text-sm text-muted-foreground">暂无可用模板，请安装模板或刷新列表。</p>
       )}
@@ -224,7 +222,7 @@ export function TemplateSelectorRenderer({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{current.name}</span>
               {current.tag && (
-                <span className="rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground">
+                <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                   {current.tag}
                 </span>
               )}
@@ -264,7 +262,7 @@ export function TemplateSelectorRenderer({
               <article
                 key={item.key}
                 aria-label={item.name}
-                className={`flex min-w-0 flex-col gap-3 rounded-xl border border-solid p-3 ${item.key === currentTemplate ? "border-primary bg-primary/10" : "border-border bg-muted/20"}`}
+                className={`flex min-w-0 flex-col gap-3 rounded-xl border border-solid p-3 ${item.key === currentTemplate ? "border-primary-ink bg-primary-soft" : "border-border bg-muted/20"}`}
               >
                 <TemplateThumbnail
                   id={item.key}
@@ -276,7 +274,7 @@ export function TemplateSelectorRenderer({
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="m-0 break-words text-base font-medium">{item.name}</h3>
                   {item.custom && (
-                    <span className="rounded-md bg-secondary-soft px-2 py-1 text-xs text-secondary-ink">
+                    <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                       自定义
                     </span>
                   )}

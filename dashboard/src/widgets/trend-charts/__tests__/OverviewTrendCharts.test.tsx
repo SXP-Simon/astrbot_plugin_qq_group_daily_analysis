@@ -16,6 +16,33 @@ vi.mock("@/entities/metric/api/metricApi", () => ({ fetchAnalyticsTrends: vi.fn(
 vi.mock("@/shared/lib/useTheme", () => ({ useTheme: () => ({ isDark: false }) }));
 beforeEach(() => vi.resetAllMocks());
 
+it("首屏等待汇总时预留三个图表，不额外请求，收到汇总后复用趋势数据", () => {
+  const view = render(<OverviewTrendCharts waitingForSummary />);
+  expect(view.container.querySelectorAll(".loading-placeholder")).toHaveLength(3);
+  expect(fetchAnalyticsTrends).not.toHaveBeenCalled();
+  view.rerender(<OverviewTrendCharts initialTrends={createMockAnalyticsTrends()} />);
+  expect(view.container.querySelector(".loading-placeholder")).toBeNull();
+  expect(screen.getAllByTestId("chart")).toHaveLength(3);
+  expect(fetchAnalyticsTrends).not.toHaveBeenCalled();
+});
+
+it("趋势初始化不显示未读取或零汇总，失败停止骨架并提供错误信息", async () => {
+  let rejectRequest!: (reason: Error) => void;
+  vi.mocked(fetchAnalyticsTrends).mockImplementation(
+    () =>
+      new Promise((_, reject) => {
+        rejectRequest = reject;
+      }),
+  );
+  const view = render(<OverviewTrendCharts />);
+  expect(screen.queryByText("未读取")).not.toBeInTheDocument();
+  expect(screen.queryByText("0 次")).not.toBeInTheDocument();
+  expect(view.container.querySelectorAll('[data-slot="inline-skeleton"]')).toHaveLength(3);
+  await act(async () => rejectRequest(new Error("读取失败")));
+  expect(view.container.querySelector('[data-slot="inline-skeleton"]')).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("趋势暂时无法读取");
+});
+
 it("悬浮提示用语义色和系列色标记分行数据，保留零值并拒绝越界记录", () => {
   const data = createMockAnalyticsTrends();
   const point = { ...data.points[0], failed_count: 0 };
@@ -258,6 +285,11 @@ it("多渠道显示前六名与聚合占比，全部长名称和数值仍可在�
   );
   const legend = screen.getByRole("list", { name: "服务商占比图例" });
   expect(within(legend).getAllByRole("listitem")).toHaveLength(7);
+  within(legend)
+    .getAllByRole("listitem")
+    .forEach((item, index) => {
+      expect(within(item).getByText(`${index + 1}`)).toBeVisible();
+    });
   expect(within(legend).getByText("其他服务商（6个）")).toBeVisible();
   expect(within(legend).getByText("26.9%")).toBeVisible();
   expect(within(legend).getByText(providers[0].name)).toHaveAttribute(
@@ -292,13 +324,17 @@ it("组件读取宿主主辅色变量传入输入输出系列，图例沿用系�
   }
 });
 
-it("默认混合色经过浏览器转换后传给图表，不依赖 Mock 的宿主 RGB 覆盖", () => {
+it("CSS 混合色兼容转换覆盖折线、柱形和分类变量，不借用状态色", () => {
   vi.stubGlobal("CSS", { supports: () => true });
   const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     fillRect: vi.fn(),
     getImageData: () => ({ data: new Uint8ClampedArray([30, 75, 101, 255]) }),
   } as unknown as CanvasRenderingContext2D);
   document.documentElement.style.setProperty("--ring", "color-mix(in srgb, #3c96ca 50%, #000)");
+  document.documentElement.style.setProperty(
+    "--chart-series-1",
+    "color-mix(in srgb, #3c96ca 50%, #000)",
+  );
   document.documentElement.style.setProperty(
     "--chart-trend-input",
     "color-mix(in srgb, #3c96ca 50%, #000)",
@@ -313,6 +349,7 @@ it("默认混合色经过浏览器转换后传给图表，不依赖 Mock 的宿�
     expect(pie?.series[0].data[0].itemStyle.color).toBe("rgba(30, 75, 101, 1)");
   } finally {
     document.documentElement.style.removeProperty("--ring");
+    document.documentElement.style.removeProperty("--chart-series-1");
     document.documentElement.style.removeProperty("--chart-trend-input");
     canvas.mockRestore();
     vi.unstubAllGlobals();

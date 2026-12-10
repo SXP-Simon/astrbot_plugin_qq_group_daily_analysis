@@ -1,5 +1,6 @@
 import { LoadingState } from "@/shared/ui/loading-state";
 import { useId } from "react";
+import { IconPalette, IconFileExport } from "@tabler/icons-react";
 import type { ReportItem } from "@/entities/report/model/types";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { Button } from "@/shared/ui/button";
@@ -29,11 +30,14 @@ export function RerenderReportModal({
       }}
     >
       <DialogContent>
-        <DialogTitle>换模板重绘</DialogTitle>
+        <DialogTitle className="flex items-center gap-2">
+          <IconPalette aria-hidden="true" className="size-5 text-secondary-ink" />
+          换模板重绘
+        </DialogTitle>
         <DialogDescription>
           复用已保存的分析结果，不重新调用分析模型。新报告保存在插件中，不发送到群聊。
         </DialogDescription>
-        <div className="min-w-0 space-y-1 text-sm">
+        <div className="min-w-0 space-y-1 rounded-xl border border-solid border-border p-3 text-sm">
           <p className="m-0">{report?.group_name || report?.group_id || "未记录群聊"}</p>
           <p className="m-0 break-all font-mono text-xs text-muted-foreground">
             {report?.filename}
@@ -58,7 +62,10 @@ export function RerenderReportModal({
           }}
         >
           <div className="grid gap-2">
-            <label htmlFor={`${id}-format`}>输出格式</label>
+            <label className="flex items-center gap-1.5 text-sm" htmlFor={`${id}-format`}>
+              <IconFileExport aria-hidden="true" className="size-4 text-secondary-ink" />
+              输出格式
+            </label>
             <NativeSelect
               id={`${id}-format`}
               value={vm.renderFormat}

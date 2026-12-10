@@ -20,7 +20,7 @@ export function ConfigBackupsViewer() {
       <Button
         variant="ghost"
         size="sm"
-        className="text-secondary-ink hover:bg-secondary-soft"
+        className="text-primary-ink hover:bg-primary-soft"
         onClick={vm.load}
       >
         <IconHistory aria-hidden="true" />

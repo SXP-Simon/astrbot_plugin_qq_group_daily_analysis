@@ -19,7 +19,7 @@ const log: PluginLogItem = {
 };
 
 it.each([
-  ["DEBUG", "bg-creative/15", "border-l-transparent"],
+  ["DEBUG", "bg-muted", "border-l-transparent"],
   ["INFO", "bg-info/15", "border-l-transparent"],
   ["WARNING", "bg-warning/15", "border-l-warning"],
   ["ERROR", "bg-destructive/15", "border-l-destructive"],

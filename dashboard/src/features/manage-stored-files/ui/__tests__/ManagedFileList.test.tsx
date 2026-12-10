@@ -81,9 +81,10 @@ it("首次加载在表格内占位，刷新保留已读行，不短暂显示空�
   const { rerender } = render(
     <ManagedFileList vm={vm} partition={partition} references={references} />,
   );
+  expect(screen.getByRole("status")).toHaveTextContent("正在读取文件列表");
   expect(
-    within(screen.getByRole("region", { name: "文件列表" })).getByRole("status"),
-  ).toHaveTextContent("正在读取文件列表");
+    screen.getByRole("region", { name: "文件列表" }).querySelector(".loading-placeholder"),
+  ).not.toBeNull();
   rerender(
     <ManagedFileList
       vm={{ ...vm, files: [file], total: 1 }}

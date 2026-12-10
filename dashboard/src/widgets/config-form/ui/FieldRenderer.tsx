@@ -493,7 +493,9 @@ export function FieldRenderer({
                   key={choice}
                   className={cn(
                     "flex cursor-pointer items-center gap-2 rounded-lg border border-solid px-3 py-2 text-sm",
-                    values.includes(choice) ? "border-primary/50 bg-primary/10" : "border-border",
+                    values.includes(choice)
+                      ? "border-primary-ink bg-primary-soft"
+                      : "border-border",
                   )}
                 >
                   <input
@@ -537,7 +539,7 @@ export function FieldRenderer({
                       "inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1 text-sm",
                       itemError
                         ? "border-destructive/40 bg-destructive/10 text-destructive"
-                        : "border-transparent bg-secondary",
+                        : "border-transparent bg-muted",
                     )}
                   >
                     <code className="break-all text-xs">{entry}</code>
@@ -633,7 +635,7 @@ export function FieldRenderer({
       data-field-key={fieldKey}
       data-modified={modified || undefined}
       className={cn(
-        "grid min-w-0 gap-4 border-solid border-border",
+        "grid min-w-0 gap-3 border-solid border-border",
         isSubField ? "rounded-xl border bg-card p-4" : "border-0 border-b pb-5",
         modified && isSubField && !error && "border-primary-line",
         modified &&
@@ -694,8 +696,8 @@ export function FieldRenderer({
         <div
           id={`${id}-hint`}
           className={cn(
-            "flex min-w-0 items-start gap-2.5 text-sm leading-7 text-muted-foreground",
-            !isSubField && "rounded-xl bg-secondary-soft px-3 py-3 sm:px-4",
+            "flex min-w-0 items-start gap-2 text-sm leading-6 text-muted-foreground",
+            !isSubField && "rounded-lg bg-muted px-3 py-2.5",
           )}
         >
           {!isSubField && (

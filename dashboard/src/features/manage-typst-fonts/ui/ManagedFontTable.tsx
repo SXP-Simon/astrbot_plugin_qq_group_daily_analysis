@@ -116,7 +116,7 @@ export function ManagedFontTable({
                     ) : row.themes.length === vm.groups.length ? (
                       <span
                         title={row.themes.map(themeName).join("、")}
-                        className="rounded-md bg-secondary-soft px-2 py-0.5 text-xs text-secondary-ink"
+                        className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
                       >
                         所有内置模板共享
                       </span>
@@ -136,7 +136,7 @@ export function ManagedFontTable({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-secondary-ink"
+                        className="text-primary-ink"
                         disabled={locked || browserDownload.running}
                         onClick={() => browserDownload.download(preset)}
                       >

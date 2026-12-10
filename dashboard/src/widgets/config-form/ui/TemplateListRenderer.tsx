@@ -185,7 +185,7 @@ export function TemplateListRenderer({
               aria-label={`${index + 1}. ${name}`}
               className="min-w-0 space-y-5 rounded-2xl border border-border bg-background p-3 sm:p-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-secondary-soft p-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted p-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-card text-primary-ink">
                     <ItemIcon aria-hidden="true" className="size-5" stroke={1.6} />
@@ -194,12 +194,12 @@ export function TemplateListRenderer({
                     {index + 1}. {name}
                   </h3>
                   {customStyle && (
-                    <span className="rounded-md bg-secondary-soft px-2 py-1 text-xs text-secondary-ink">
+                    <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                       自定义
                     </span>
                   )}
                   {item.priority !== undefined && (
-                    <span className="rounded-md bg-secondary-soft px-2 py-1 text-xs text-secondary-ink">
+                    <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
                       优先级 {String(item.priority)}
                     </span>
                   )}
@@ -412,7 +412,7 @@ export function TemplateListRenderer({
           ref={addButton}
           variant="outline"
           disabled={!vm.valid}
-          className="text-secondary-ink"
+          className="text-primary-ink"
           onClick={() =>
             vm.templateKeys.length === 1 ? vm.add(vm.templateKeys[0]) : setAdding(true)
           }

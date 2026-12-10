@@ -3,8 +3,8 @@
 }
 .stage-diagnostics {
   display: grid;
-  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.1fr);
-  gap: 24px;
+  grid-template-columns: minmax(260px, 0.95fr) minmax(0, 1.05fr);
+  gap: 20px;
   align-items: start;
 }
 .stage-branch {
@@ -13,16 +13,16 @@
   margin: 0;
 }
 .stage-branch .stage-branch {
-  padding-left: 16px;
-  margin-left: 12px;
+  padding-left: 8px;
+  margin-left: 8px;
   border-left: 1px solid var(--border);
 }
 .stage-row {
-  --stage-tone: var(--ring);
+  --stage-tone: var(--secondary-ink);
   display: block;
   width: 100%;
   text-align: left;
-  padding: 12px;
+  padding: 9px 10px;
   margin: 2px 0;
   border: 0;
   border-radius: var(--radius);
@@ -31,12 +31,12 @@
   cursor: pointer;
   transition: background-color 160ms ease-out;
 }
-.stage-row:hover,
-.stage-row[data-selected] {
-  background: var(--accent);
+.stage-row:hover {
+  background: var(--muted);
 }
 .stage-row[data-selected] {
-  outline: 1px solid var(--stage-tone);
+  background: var(--secondary-soft);
+  outline: 1px solid var(--secondary-line);
   outline-offset: -1px;
 }
 .stage-row[data-outcome="warning"] {
@@ -50,6 +50,7 @@
 }
 .stage-row:is([data-outcome="warning"], [data-outcome="failed"]):is(:hover, [data-selected]) {
   background: color-mix(in srgb, var(--stage-tone) 16%, transparent);
+  outline-color: var(--stage-tone);
 }
 .stage-row:is([data-outcome="warning"], [data-outcome="failed"]) .stage-status {
   color: var(--stage-tone);
@@ -58,6 +59,22 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+.stage-status > svg {
+  flex-shrink: 0;
+}
+.stage-row[data-outcome="success"] .stage-status > svg {
+  color: var(--success);
+}
+.stage-row[data-outcome="running"] .stage-status {
+  color: var(--primary-ink);
+}
+.stage-leaf {
+  margin-inline: 2px;
+  color: var(--muted-foreground);
+}
+.stage-row[data-selected] .stage-name {
+  color: var(--stage-tone);
 }
 .stage-row:focus-visible {
   outline: 2px solid var(--ring);
@@ -71,7 +88,8 @@
   flex-wrap: wrap;
 }
 .stage-row-heading {
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .stage-name {
   flex: 1;
@@ -108,8 +126,10 @@
 }
 .stage-evidence {
   min-width: 0;
-  padding-left: 24px;
-  border-left: 1px solid var(--border);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
   overflow-wrap: anywhere;
 }
 .stage-evidence h3 {
@@ -117,6 +137,25 @@
   font-size: 16px;
   font-weight: 500;
   scroll-margin-top: 16px;
+}
+.stage-evidence-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--secondary-ink);
+}
+.stage-evidence-title {
+  display: block;
+  line-height: 1.5;
+}
+.stage-tree {
+  max-height: 32rem;
+  overflow: auto;
+  min-width: 0;
+  padding: 3px;
+  scrollbar-gutter: stable;
 }
 .stage-evidence h3:focus-visible {
   outline: 2px solid var(--ring);
@@ -138,6 +177,8 @@
 }
 .stage-metrics-grid {
   margin-bottom: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 .stage-attempt-metrics {
   gap: 6px 16px;
@@ -160,8 +201,6 @@
     gap: 20px;
   }
   .stage-evidence {
-    padding: 20px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--border);
+    padding: 16px;
   }
 }

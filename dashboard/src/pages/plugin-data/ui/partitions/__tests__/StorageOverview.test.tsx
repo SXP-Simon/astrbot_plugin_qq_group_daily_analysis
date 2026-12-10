@@ -45,10 +45,12 @@ it("首次读取显示加载状态而不是零占用，空结果有明确提示"
   );
   expect(screen.getByRole("status")).toHaveTextContent("正在读取存储概览");
   expect(screen.queryByText("0 B")).not.toBeInTheDocument();
+  expect(view.container.querySelectorAll('[data-slot="inline-skeleton"]')).toHaveLength(4);
   expect(screen.getByRole("button", { name: "刷新概览" })).toBeDisabled();
   view.rerender(<StorageOverview vm={empty} onSelect={vi.fn()} />);
   expect(screen.getByText("暂无受管理分区")).toBeVisible();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(view.container.querySelector('[data-slot="inline-skeleton"]')).toBeNull();
 });
 it("刷新失败仍能查看已有分区并重试", () => {
   const refresh = vi.fn();

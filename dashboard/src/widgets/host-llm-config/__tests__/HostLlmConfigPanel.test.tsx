@@ -128,6 +128,32 @@ it("读取失败明确显示错误，刷新成功后恢复展示", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("同一范围刷新及失败保留模型内容，切换范围不借用旧结果", async () => {
+  render(<HostLlmConfigPanel draft={{}} dirty={false} />);
+  const content = await screen.findByText("已删除模型");
+  let rejectRefresh!: (reason: Error) => void;
+  vi.mocked(fetchHostLlmConfig).mockReturnValue(
+    new Promise((_, reject) => {
+      rejectRefresh = reject;
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "刷新宿主信息" }));
+  expect(screen.getByText("已删除模型")).toBe(content);
+  expect(screen.getByText("正在读取宿主模型配置…").closest('[role="status"]')).toHaveClass(
+    "loading-refresh",
+  );
+  await act(async () => rejectRefresh(new Error("暂不可用")));
+  expect(screen.getByRole("alert")).toHaveTextContent("读取失败");
+  expect(screen.getByText("已删除模型")).toBe(content);
+  fireEvent.click(screen.getByRole("button", { name: /查看范围：/ }));
+  fireEvent.click(await screen.findByRole("option", { name: /示例群/ }));
+  expect(screen.queryByText("已删除模型")).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "宿主模型与调用顺序" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+});
+
 it("宿主回执超时后恢复刷新，重试成功仍保留草稿调用顺序", async () => {
   const actualApi = await vi.importActual<typeof import("@/entities/config/api/hostLlmApi")>(
     "@/entities/config/api/hostLlmApi",

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { init } from "echarts";
 import { TraceMetricsChart } from "@/entities/trace/ui/TraceMetricsChart";
 import { mockTypstTraces } from "@/mocks/data/typstTraces";
 import type { TraceRecord } from "@/entities/trace/model/types";
@@ -59,6 +60,48 @@ it("保留三类图表与数据查看，未知耗时不成为零或累计总耗�
   expect(screen.getByText("没有对应的采样记录")).toBeVisible();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "传输体积" }), { button: 0, ctrlKey: false });
   expect(screen.getByText(/没有记录不代表未生成报告/)).toBeVisible();
+});
+
+it("失败耗时在同色 SVG 中仍带有可见状态文字和纹理", () => {
+  const metrics = getTraceMetrics(
+    {
+      ...mockTypstTraces[0],
+      spans: ["failed", "error", "success"].map((status, index) => ({
+        trace_id: "states",
+        span_id: `stage-${index}`,
+        stage_name: `阶段 ${index + 1}`,
+        status,
+        started_at: 1,
+        duration_ms: 200,
+        payload: {},
+      })),
+    },
+    "all",
+  );
+  const option = createTraceMetricsOption(metrics, "duration", {
+    text: "#111111",
+    muted: "#555555",
+    background: "#ffffff",
+    border: "#dddddd",
+    accent: "#555555",
+    danger: "#555555",
+  });
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const chart = init(container, undefined, { renderer: "svg", width: 600, height: 240 });
+  try {
+    chart.setOption(option);
+    chart.getZr().flush();
+    expect(container.textContent).toContain("失败 · 阶段 1");
+    expect(container.textContent).toContain("失败 · 阶段 2");
+    expect(container.textContent).not.toContain("失败 · 阶段 3");
+    expect(container.querySelectorAll('path[fill^="url("]')).toHaveLength(2);
+  } finally {
+    chart.dispose();
+    container.remove();
+    canvas.mockRestore();
+  }
 });
 
 it("不同引擎尝试在精简图中均保留，不被按同名阶段折叠或误计重试", () => {

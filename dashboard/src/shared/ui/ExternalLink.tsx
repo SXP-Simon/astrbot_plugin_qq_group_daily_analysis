@@ -38,7 +38,7 @@ export function ExternalLink({ href, children }: { href: string; children: React
         <Button
           variant="link"
           size="sm"
-          className="h-auto whitespace-normal p-0 text-secondary-ink decoration-secondary-line hover:text-secondary-ink hover:decoration-secondary-ink"
+          className="h-auto whitespace-normal p-0 text-primary-ink decoration-primary-line hover:text-primary-ink hover:decoration-primary-ink"
         >
           {children}
         </Button>

@@ -19,7 +19,8 @@ export function createTraceMetricsOption(
   const memory = mode === "memory";
   const labels = duration
     ? metrics.stages.map(
-        (item) => `${"  ".repeat(item.depth)}${item.depth ? "↳ " : ""}${item.label}`,
+        (item) =>
+          `${"  ".repeat(item.depth)}${item.depth ? "↳ " : ""}${["failed", "error"].includes(item.span.status) ? "失败 · " : ""}${item.label}`,
       )
     : memory
       ? metrics.memory.map((item) => item.label)
@@ -131,6 +132,16 @@ export function createTraceMetricsOption(
                     ? colors.danger
                     : colors.accent,
                 borderRadius: 3,
+                decal:
+                  duration && ["failed", "error"].includes(metrics.stages[index]?.span.status)
+                    ? {
+                        symbol: "rect",
+                        color: colors.background,
+                        dashArrayX: [1, 0],
+                        dashArrayY: [1, 5],
+                        rotation: -Math.PI / 4,
+                      }
+                    : undefined,
               },
             })),
           },

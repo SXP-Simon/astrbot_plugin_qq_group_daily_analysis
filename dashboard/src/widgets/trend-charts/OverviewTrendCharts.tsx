@@ -1,4 +1,4 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { InlineSkeleton, LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { resolveChartColor } from "@/shared/lib/chartColors";
 import { memo } from "react";
 import ReactECharts from "echarts-for-react";
@@ -13,6 +13,7 @@ import { TrendDataTables } from "./TrendDataTables";
 
 interface OverviewTrendChartsProps {
   initialTrends?: AnalyticsTrendsResponse;
+  waitingForSummary?: boolean;
   totalTraces?: number;
   totalTokens?: number;
 }
@@ -20,19 +21,20 @@ interface OverviewTrendChartsProps {
 // 运行中任务每秒刷新耗时；相同趋势数据不应重设图表并打断悬浮提示。
 export const OverviewTrendCharts = memo(function OverviewTrendCharts({
   initialTrends,
+  waitingForSummary = false,
 }: OverviewTrendChartsProps) {
-  const vm = useOverviewTrends(initialTrends);
+  const vm = useOverviewTrends(initialTrends, waitingForSummary);
   useTheme();
   const style = getComputedStyle(document.documentElement);
   const color = (name: string) => resolveChartColor(style.getPropertyValue(name), style.color);
   const providerColors = [
-    "--ring",
-    "--info",
-    "--creative",
-    "--warning",
-    "--success",
-    "--chart-output",
-    "--muted-foreground",
+    "--chart-series-1",
+    "--chart-series-2",
+    "--chart-series-3",
+    "--chart-series-4",
+    "--chart-series-5",
+    "--chart-series-6",
+    "--chart-series-7",
   ].map(color);
   const providerTotal = vm.providers.reduce((sum, item) => sum + item.total_tokens, 0);
   const options = createOverviewTrendOptions(vm.points, vm.providerChart, {
@@ -87,11 +89,6 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
           </Button>
         </div>
       </div>
-      {vm.loading && (
-        <LoadingState skeleton={!vm.points.length} className="text-sm text-muted-foreground">
-          正在读取{selectedLabel}…
-        </LoadingState>
-      )}
       {vm.error && (
         <p role="alert" className="text-sm text-destructive">
           {vm.error}
@@ -100,20 +97,23 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
       {displayedLabel && (vm.error || vm.range !== vm.displayedRange) && (
         <p className="text-sm text-muted-foreground">当前保留的是{displayedLabel}的数据。</p>
       )}
-      <div className="grid min-w-0 gap-6 lg:grid-cols-3">
+      <div className="relative grid min-w-0 gap-6 lg:grid-cols-3">
+        {vm.loading && <LoadingState overlay>正在读取{selectedLabel}…</LoadingState>}
         {charts.map((chart, index) => (
           <section
             key={chart.label}
             aria-label={chart.label}
-            className="min-w-0 rounded-xl bg-muted/40 p-3"
+            className="min-w-0 rounded-xl bg-muted/40 p-4"
           >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <h3 className="m-0 text-base font-medium">{chart.label}</h3>
               <span className="text-sm tabular-nums text-muted-foreground">
-                {vm.displayedRange ? chart.value : "未读取"}
+                {vm.displayedRange ? chart.value : vm.loading ? <InlineSkeleton /> : "—"}
               </span>
             </div>
-            {chart.hasData && index === 2 ? (
+            {vm.loading && !vm.displayedRange ? (
+              <LoadingSkeleton variant="chart" />
+            ) : chart.hasData && index === 2 ? (
               <div className="grid min-h-[230px] grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] items-center gap-3">
                 {providerTotal > 0 ? (
                   <ReactECharts
@@ -136,9 +136,11 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
                     >
                       <span
                         aria-hidden="true"
-                        className="size-2 shrink-0 rounded-sm"
-                        style={{ backgroundColor: providerColors[providerIndex] }}
-                      />
+                        className="flex size-5 shrink-0 items-center justify-center rounded-md border-2 border-solid bg-card text-[11px] font-medium tabular-nums text-foreground"
+                        style={{ borderColor: providerColors[providerIndex] }}
+                      >
+                        {providerIndex + 1}
+                      </span>
                       <span
                         className="min-w-0 flex-1 truncate"
                         title={`${provider.name} · ${provider.total_tokens.toLocaleString()} Tokens · 分析 ${provider.request_count} 次`}
@@ -162,7 +164,7 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
                 opts={{ renderer: "svg" }}
               />
             ) : (
-              <p className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
+              <p className="m-0 flex min-h-[230px] items-center justify-center text-sm text-muted-foreground">
                 {vm.displayedRange ? "此范围暂无记录" : "暂无可显示的数据"}
               </p>
             )}

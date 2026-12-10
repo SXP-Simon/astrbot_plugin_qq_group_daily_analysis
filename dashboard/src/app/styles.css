@@ -22,10 +22,12 @@
   --color-secondary-foreground: var(--foreground);
   --color-primary-soft: var(--primary-soft);
   --color-primary-line: var(--primary-line);
-  --color-primary-ink: var(--ring);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary-soft: var(--secondary-soft);
   --color-secondary-line: var(--secondary-line);
   --color-secondary-ink: var(--secondary-ink);
+  --color-chart-input-ink: var(--chart-input-ink);
+  --color-chart-output-ink: var(--chart-output-ink);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -38,7 +40,20 @@
   --color-info: var(--info);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --color-creative: var(--creative);
+  --color-content-report: var(--content-report);
+  --color-content-report-soft: var(--content-report-soft);
+  --color-content-media: var(--content-media);
+  --color-content-media-soft: var(--content-media-soft);
+  --color-layout-accent: var(--layout-accent);
+  --color-layout-accent-soft: var(--layout-accent-soft);
+  --color-trigger-console: var(--trigger-console);
+  --color-trigger-console-soft: var(--trigger-console-soft);
+  --color-trigger-manual: var(--trigger-manual);
+  --color-trigger-manual-soft: var(--trigger-manual-soft);
+  --color-trigger-automatic: var(--trigger-automatic);
+  --color-trigger-automatic-soft: var(--trigger-automatic-soft);
+  --color-surface-primary: var(--surface-primary);
+  --color-surface-secondary: var(--surface-secondary);
   --font-sans: "LXGW WenKai Screen", sans-serif;
   --font-mono: "Cascadia Code", Consolas, "Liberation Mono", monospace;
   --radius-sm: calc(var(--radius) - 4px);
@@ -47,42 +62,62 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* 首帧使用中性兜底；完整用途色由同一双主题色算法同步生成。 */
 :root {
-  --background: oklch(0.9892 0.0054 117.9205);
-  --foreground: oklch(0.2077 0.0398 265.7549);
+  --background: #fafbf7;
+  --foreground: #202124;
   --card: #fff;
-  --default-primary: #3c96ca;
-  --default-secondary: #2f86bd;
-  --primary: var(--default-primary);
-  --primary-foreground: #000;
-  --primary-control: color-mix(in srgb, var(--primary) 14%, var(--background));
-  --primary-control-hover: color-mix(in srgb, var(--primary) 20%, var(--background));
-  --primary-control-foreground: color-mix(in srgb, var(--primary) 38%, #000);
-  --secondary-color: var(--default-secondary);
-  --secondary: color-mix(in srgb, var(--secondary-color) 14%, var(--background));
-  --primary-soft: color-mix(in srgb, var(--primary) 12%, transparent);
-  --primary-line: color-mix(in srgb, var(--primary) 35%, var(--border));
-  --secondary-soft: color-mix(in srgb, var(--secondary-color) 8%, transparent);
-  --secondary-line: color-mix(in srgb, var(--secondary-color) 30%, var(--border));
-  --secondary-ink: color-mix(in srgb, var(--secondary-color) 60%, #000);
+  --primary: #62666c;
+  --primary-foreground: #fff;
+  --primary-control: var(--muted);
+  --primary-control-end: var(--card);
+  --primary-control-hover: var(--card);
+  --primary-control-hover-end: var(--muted);
+  --primary-control-foreground: var(--foreground);
+  --primary-control-border: var(--input);
+  --primary-ink: var(--foreground);
+  --secondary-color: var(--primary);
+  --secondary: var(--muted);
+  --primary-soft: var(--muted);
+  --primary-line: var(--input);
+  --secondary-soft: var(--muted);
+  --secondary-line: var(--input);
+  --secondary-ink: var(--foreground);
   --muted: #f1f1ec;
   --muted-foreground: #62666c;
-  --accent: color-mix(in srgb, var(--primary) 14%, var(--background));
-  --destructive: #a63631;
+  --accent: var(--muted);
+  --destructive: #982633;
   --destructive-foreground: #fff;
   --border: #dedfd7;
-  --input: #c7cabf;
-  --ring: color-mix(in srgb, var(--primary) 50%, #000);
-  --info: #446d91;
-  --success: #477360;
-  --warning: #91692f;
-  --creative: #796397;
-  --chart-input: color-mix(in srgb, var(--primary) 62%, transparent);
-  --chart-output: color-mix(in srgb, var(--secondary-color) 62%, transparent);
-  --chart-trend-input: var(--primary);
-  --chart-trend-output: var(--secondary-color);
-  --scrollbar-thumb: #8e9387;
-  --scrollbar-thumb-hover: #686f5c;
+  --input: #858a80;
+  --ring: var(--foreground);
+  --info: #1b5878;
+  --success: #185d39;
+  --warning: #794406;
+  --content-report: var(--foreground);
+  --content-report-soft: var(--muted);
+  --content-media: var(--foreground);
+  --content-media-soft: var(--muted);
+  --layout-accent: var(--foreground);
+  --layout-accent-soft: var(--muted);
+  --trigger-console: var(--foreground);
+  --trigger-console-soft: var(--muted);
+  --trigger-manual: var(--foreground);
+  --trigger-manual-soft: var(--muted);
+  --trigger-automatic: var(--foreground);
+  --trigger-automatic-soft: var(--muted);
+  --surface-primary: var(--card);
+  --surface-secondary: var(--card);
+  --chart-input: var(--foreground);
+  --chart-output: var(--muted-foreground);
+  --chart-input-ink: var(--foreground);
+  --chart-output-ink: var(--foreground);
+  --chart-trend-input: var(--chart-input);
+  --chart-trend-output: var(--chart-output);
+  --surface-highlight: #fff;
+  --surface-shadow: rgb(0 0 0 / 6%);
+  --scrollbar-thumb: var(--input);
+  --scrollbar-thumb-hover: var(--muted-foreground);
   --radius: 0.75rem;
   color-scheme: light;
 }
@@ -91,28 +126,19 @@
   --background: #161618;
   --foreground: #e8e8ed;
   --card: #1e1e21;
-  --default-primary: #5ba4d4;
-  --default-secondary: #4a95c4;
-  --primary: var(--default-primary);
-  --primary-control: color-mix(in srgb, var(--primary) 18%, var(--background));
-  --primary-control-hover: color-mix(in srgb, var(--primary) 24%, var(--background));
-  --primary-control-foreground: color-mix(in srgb, var(--primary) 35%, #fff);
-  --secondary-color: var(--default-secondary);
-  --secondary: color-mix(in srgb, var(--secondary-color) 14%, var(--background));
-  --secondary-ink: color-mix(in srgb, var(--secondary-color) 65%, #fff);
+  --primary: #aaaab4;
+  --primary-foreground: #000;
   --muted: #242427;
   --muted-foreground: #aaaab4;
-  --destructive: #f2958d;
+  --destructive: #ffb4bc;
   --destructive-foreground: #361512;
   --border: #38383d;
-  --input: #52525b;
-  --ring: color-mix(in srgb, var(--primary) 50%, #fff);
-  --info: #a3c6df;
-  --success: #a0c9b1;
-  --warning: #dfc296;
-  --creative: #c7b3df;
-  --scrollbar-thumb: #6b6b73;
-  --scrollbar-thumb-hover: #9898a1;
+  --input: #777780;
+  --info: #a5d7f7;
+  --success: #a0e7bf;
+  --warning: #fcd34d;
+  --surface-highlight: rgb(255 255 255 / 8%);
+  --surface-shadow: rgb(0 0 0 / 16%);
   color-scheme: dark;
 }
 
@@ -213,9 +239,25 @@
 .app-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   white-space: nowrap;
   font-weight: 500;
+}
+.app-brand-name {
+  display: grid;
+  gap: 2px;
+  line-height: 1.3;
+}
+.app-brand-name strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.app-brand-name span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.app-brand img {
+  box-shadow: 0 2px 8px var(--surface-shadow);
 }
 .app-navigation {
   min-width: 0;
@@ -241,23 +283,230 @@
   margin-bottom: 24px;
 }
 .page-heading h1 {
-  font-size: 22px;
-  font-weight: 500;
+  font-size: 24px;
+  font-weight: 600;
   margin: 0;
+}
+.page-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--layout-accent);
+  background: var(--layout-accent-soft);
+  --kl-bg: var(--layout-accent-soft);
+}
+.page-heading-icon svg {
+  width: 24px;
+  height: 24px;
+}
+/* 只标记实际生效的筛选控件，焦点环继续沿用主操作色。 */
+.filter-field[data-active="true"] > :is(input, button):not([aria-invalid="true"]),
+.filter-field[data-active="true"] > div > select:not([aria-invalid="true"]) {
+  background: var(--layout-accent-soft);
+  color: var(--layout-accent);
+}
+.filter-field option,
+.filter-field optgroup {
+  background: var(--card);
+  color: var(--foreground);
 }
 .page-content:not([hidden]) {
   animation: page-enter 180ms ease-out;
 }
 
+/* 刷新反馈脱离文档流，保留内容高度和焦点，不遮挡原有操作。 */
+.loading-refresh {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  pointer-events: none;
+}
+.loading-refresh::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary-ink), transparent);
+  background-size: 200% 100%;
+  animation: loading-stream 1.5s linear infinite;
+}
+.loading-refresh > div:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes loading-stream {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-refresh::before {
+    animation: none;
+  }
+}
+
+/* 主操作沿用浅底、主题描边与同色系文字，强调轮廓而非大块填色。 */
+.ui-button-primary {
+  border-width: 1.5px;
+  border-color: var(--primary-line);
+  background: var(--primary-soft);
+}
+.ui-button-primary:hover:not(:disabled) {
+  border-color: var(--primary-ink);
+}
+/* 独立描绘键盘焦点，避免装饰阴影覆盖工具类的焦点环。 */
+.ui-button-primary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.ui-tab {
+  position: relative;
+  --kl-bg: var(--muted);
+}
+.ui-tab[data-state="active"] {
+  --kl-bg: var(--primary-soft);
+}
+.ui-tab[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--primary-ink);
+}
+.app-navigation .ui-tab {
+  min-height: 44px;
+  --kl-bg: var(--background);
+}
+.app-navigation .ui-tab[data-state="active"] {
+  --kl-bg: var(--primary-soft);
+}
+.app-navigation .ui-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.metric-tile {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 2px 6px var(--surface-shadow);
+}
+.metric-tile dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.metric-tile-highlight {
+  background: var(--surface-primary);
+}
+.metric-tile-consumption {
+  background: var(--surface-secondary);
+}
+.content-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.content-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  text-align: center;
+}
+.content-empty .content-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+}
+
+/* 文件封面承担预览入口；整行只增加中性边缘层次，保留页面底色。 */
+.report-file-row {
+  transition: box-shadow 160ms ease;
+}
+.report-file-row:hover,
+.report-file-row:focus-within {
+  box-shadow: 0 2px 10px var(--surface-shadow);
+}
+.report-file-cover {
+  cursor: pointer;
+  box-shadow: 0 2px 4px var(--surface-shadow);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.report-file-cover:hover {
+  border-color: var(--primary-line);
+  box-shadow: 0 3px 8px var(--surface-shadow);
+}
+.report-file-cover:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.config-field {
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.config-field:focus-within {
+  box-shadow: 0 2px 8px var(--surface-shadow);
+}
+
+/* 横屏与低高度窗口优先保留图片视野，操作提示仍供辅助技术读取。 */
+@media (max-height: 500px) {
+  .preview-dialog {
+    padding: 12px;
+    gap: 8px;
+  }
+  .preview-dialog .image-viewer-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* 淡色只提示表头、交互焦点和真实选中项，普通数据行保持留白。 */
 .ui-data-table thead {
-  background: var(--secondary-soft);
+  background: var(--muted);
 }
 .ui-data-table tbody tr:hover,
 .ui-data-table tbody tr:focus-within,
 .ui-list-row:hover,
 .ui-list-row:focus-within {
-  background: var(--secondary-soft);
+  background: var(--primary-soft);
 }
 .ui-data-table tbody tr[aria-selected="true"] {
   background: var(--primary-soft);
@@ -265,7 +514,7 @@
   outline-offset: -1px;
 }
 .ui-data-table tbody tr[aria-selected="true"]:hover {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  background: var(--primary-soft);
 }
 .skip-link {
   position: absolute;

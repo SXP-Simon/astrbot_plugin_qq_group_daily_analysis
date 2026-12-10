@@ -1,4 +1,5 @@
 import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { useEffect, useState } from "react";
 import { IconEye, IconRefresh, IconSearch, IconUpload, IconX } from "@tabler/icons-react";
 import type { RecordLocator } from "@/entities/plugin-data/api/managedRecordsApi";
@@ -32,6 +33,7 @@ export function StoredRecordsTab({ onlyKind }: { onlyKind?: "avatar" | "history"
     setDraft(search);
   }, [search]);
   const keys = items.map((item) => recordKey(item.locator));
+  const initialLoading = useInitialLoading(loading, items.length > 0);
   return (
     <section
       className="grid min-w-0 gap-4"
@@ -48,7 +50,7 @@ export function StoredRecordsTab({ onlyKind }: { onlyKind?: "avatar" | "history"
           ).map((option) => (
             <label
               key={option.value}
-              className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm ${kind === option.value ? "bg-primary/15 text-foreground" : "bg-muted/40 text-muted-foreground"}`}
+              className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm ${kind === option.value ? "bg-primary-soft text-primary-ink" : "bg-muted/40 text-muted-foreground"}`}
             >
               <input
                 type="radio"
@@ -132,105 +134,105 @@ export function StoredRecordsTab({ onlyKind }: { onlyKind?: "avatar" | "history"
         vm={selection}
         label={kind === "history" ? "分析存档" : "头像缓存"}
       />
-      {loading && (
-        <LoadingState className="m-0 text-sm text-muted-foreground">正在读取记录…</LoadingState>
-      )}
-      <div
-        role="region"
-        aria-label="存档与头像列表"
-        tabIndex={0}
-        className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-ring"
-        aria-busy={loading}
-      >
-        <table className="ui-data-table w-full min-w-[600px] text-left text-sm">
-          <thead className="text-muted-foreground">
-            <tr>
-              <th className="w-10 p-3 font-medium">
-                <input
-                  type="checkbox"
-                  aria-label="选择本页记录"
-                  className="size-4 accent-primary"
-                  disabled={selection.busy || loading || !keys.length}
-                  checked={keys.length > 0 && keys.every((key) => selection.keys.includes(key))}
-                  onChange={(event) =>
-                    selection.select(
-                      event.target.checked
-                        ? [...new Set([...selection.keys, ...keys])]
-                        : selection.keys.filter((key) => !keys.includes(key)),
-                    )
-                  }
-                />
-              </th>
-              <th className="p-3 font-medium">记录标识</th>
-              {kind === "history" && <th className="p-3 font-medium">群聊</th>}
-              <th className="p-3 font-medium">数据大小</th>
-              <th className="p-3 font-medium">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && !items.length && (
-              <tr aria-hidden="true">
-                <td colSpan={kind === "history" ? 5 : 4} className="p-4">
-                  <LoadingSkeleton />
-                </td>
+      <div className="relative min-w-0">
+        {loading && <LoadingState overlay>正在读取记录…</LoadingState>}
+        <div
+          role="region"
+          aria-label="存档与头像列表"
+          tabIndex={0}
+          className="overflow-x-auto rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-ring"
+          aria-busy={loading}
+        >
+          <table className="ui-data-table w-full min-w-[600px] text-left text-sm">
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="w-10 p-3 font-medium">
+                  <input
+                    type="checkbox"
+                    aria-label="选择本页记录"
+                    className="size-4 accent-primary"
+                    disabled={selection.busy || loading || !keys.length}
+                    checked={keys.length > 0 && keys.every((key) => selection.keys.includes(key))}
+                    onChange={(event) =>
+                      selection.select(
+                        event.target.checked
+                          ? [...new Set([...selection.keys, ...keys])]
+                          : selection.keys.filter((key) => !keys.includes(key)),
+                      )
+                    }
+                  />
+                </th>
+                <th className="p-3 font-medium">记录标识</th>
+                {kind === "history" && <th className="p-3 font-medium">群聊</th>}
+                <th className="p-3 font-medium">数据大小</th>
+                <th className="p-3 font-medium">操作</th>
               </tr>
-            )}
-            {items.map((item) => {
-              const key = recordKey(item.locator);
-              return (
-                <tr
-                  key={key}
-                  aria-selected={selection.keys.includes(key)}
-                  className="border-t border-border"
-                >
-                  <td className="p-3">
-                    <input
-                      type="checkbox"
-                      aria-label={`选择记录 ${item.name}`}
-                      className="size-4 accent-primary"
-                      checked={selection.keys.includes(key)}
-                      disabled={selection.busy || loading}
-                      onChange={(event) =>
-                        selection.select(
-                          event.target.checked
-                            ? [...selection.keys, key]
-                            : selection.keys.filter((value) => value !== key),
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="max-w-lg break-all p-3 font-mono text-xs">{item.name}</td>
-                  {kind === "history" && (
-                    <td className="max-w-40 break-all p-3 font-mono text-xs">
-                      {item.locator.group_id || "未记录"}
-                    </td>
-                  )}
-                  <td className="whitespace-nowrap p-3 text-muted-foreground">
-                    {kind === "avatar" ? "按需加载" : formatBytes(item.size_bytes)}
-                  </td>
-                  <td className="p-3">
-                    <Button
-                      variant="tonal"
-                      size="sm"
-                      disabled={selection.busy || loading}
-                      onClick={() => setSelected(item.locator)}
-                    >
-                      <IconEye aria-hidden="true" />
-                      {kind === "avatar" ? "预览与管理" : "查看与管理"}
-                    </Button>
+            </thead>
+            <tbody>
+              {initialLoading && (
+                <tr aria-hidden="true">
+                  <td colSpan={kind === "history" ? 5 : 4} className="p-4">
+                    <LoadingSkeleton variant="table" />
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {!loading && !items.length && !error && (
-          <p role="status" className="p-6 text-center text-sm text-muted-foreground">
-            {search ? "没有匹配的记录，可清空搜索后重试。" : "暂无记录。"}
-          </p>
-        )}
+              )}
+              {items.map((item) => {
+                const key = recordKey(item.locator);
+                return (
+                  <tr
+                    key={key}
+                    aria-selected={selection.keys.includes(key)}
+                    className="border-t border-border"
+                  >
+                    <td className="p-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`选择记录 ${item.name}`}
+                        className="size-4 accent-primary"
+                        checked={selection.keys.includes(key)}
+                        disabled={selection.busy || loading}
+                        onChange={(event) =>
+                          selection.select(
+                            event.target.checked
+                              ? [...selection.keys, key]
+                              : selection.keys.filter((value) => value !== key),
+                          )
+                        }
+                      />
+                    </td>
+                    <td className="max-w-lg break-all p-3 font-mono text-xs">{item.name}</td>
+                    {kind === "history" && (
+                      <td className="max-w-40 break-all p-3 font-mono text-xs">
+                        {item.locator.group_id || "未记录"}
+                      </td>
+                    )}
+                    <td className="whitespace-nowrap p-3 text-muted-foreground">
+                      {kind === "avatar" ? "按需加载" : formatBytes(item.size_bytes)}
+                    </td>
+                    <td className="p-3">
+                      <Button
+                        variant="tonal"
+                        size="sm"
+                        disabled={selection.busy || loading}
+                        onClick={() => setSelected(item.locator)}
+                      >
+                        <IconEye aria-hidden="true" />
+                        {kind === "avatar" ? "预览与管理" : "查看与管理"}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!initialLoading && !items.length && !error && (
+            <p role="status" className="p-6 text-center text-sm text-muted-foreground">
+              {search ? "没有匹配的记录，可清空搜索后重试。" : "暂无记录。"}
+            </p>
+          )}
+        </div>
       </div>
-      {(total > 0 || (!loading && !error)) && (
+      {(total > 0 || (!initialLoading && !error)) && (
         <Pagination
           page={page}
           pageSize={20}

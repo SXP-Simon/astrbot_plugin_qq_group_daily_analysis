@@ -60,8 +60,7 @@ function updateGlobalTheme(context: AstrBotContext) {
   document.documentElement.dataset.theme = isDark ? "dark" : "light";
   const styles = getHostThemeStyles(context.themeColors, isDark);
   for (const property of HOST_THEME_PROPERTIES) {
-    if (styles[property]) document.documentElement.style.setProperty(property, styles[property]);
-    else document.documentElement.style.removeProperty(property);
+    document.documentElement.style.setProperty(property, styles[property]);
   }
   const styleKey = JSON.stringify(styles);
   if (isDark === globalTheme.isDark && styleKey === appliedStyles) return;
@@ -86,7 +85,7 @@ if (typeof window !== "undefined") {
       if (!receivedContext) updateGlobalTheme(context);
     })
     .catch(() => {
-      /* 保留 URL、缓存主题及 CSS 默认配色。 */
+      /* 保留 URL、缓存主题及默认种子生成的完整配色。 */
     });
   const unsubscribe = subscribeContext((context) => {
     receivedContext = true;

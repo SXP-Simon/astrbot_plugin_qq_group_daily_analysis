@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { AstrBotContext } from "@/shared/api/bridge";
-import { getHostThemeStyles } from "@/shared/lib/themeColors";
+import { getHostThemeStyles, HOST_THEME_PROPERTIES } from "@/shared/lib/themeColors";
 
 const fetchContext = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/api/bridge", () => ({
@@ -103,13 +103,16 @@ it("只更新颜色也会通知图表订阅，缺失颜色恢复默认且不修�
   expect(document.documentElement.style.getPropertyValue("--primary")).toBe(
     getHostThemeStyles({ primary: "#123456" }, false)["--primary"],
   );
-  expect(document.documentElement.style.getPropertyValue("--primary-foreground")).toBe("#ffffff");
+  expect(document.documentElement.style.getPropertyValue("--primary-foreground")).toBe(
+    getHostThemeStyles({ primary: "#123456", secondary: "#abcdef" }, false)["--primary-foreground"],
+  );
   const stable = result.current.revision;
   act(() => notify({ isDark: false, themeColors: { primary: "#123456", secondary: "#abcdef" } }));
   expect(result.current.revision).toBe(stable);
   act(() => notify({ isDark: true }));
-  expect(document.documentElement.style.getPropertyValue("--primary")).toBe("");
-  expect(document.documentElement.style.getPropertyValue("--secondary")).toBe("");
+  const defaults = getHostThemeStyles(undefined, true);
+  for (const property of HOST_THEME_PROPERTIES)
+    expect(document.documentElement.style.getPropertyValue(property)).toBe(defaults[property]);
   expect(document.documentElement.style.getPropertyValue("--warning")).toBe("#aa8800");
   expect(document.documentElement.style.getPropertyValue("--destructive")).toBe("#bb1111");
   unmount();

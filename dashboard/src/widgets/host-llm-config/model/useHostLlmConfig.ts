@@ -11,6 +11,7 @@ export function useHostLlmConfig(draft: Record<string, unknown>) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
     key: string;
+    selection: string;
     data: HostLlmConfig | null;
     error: string;
   }>();
@@ -48,25 +49,37 @@ export function useHostLlmConfig(draft: Record<string, unknown>) {
   useEffect(() => {
     let active = true;
     if (selection && !selected) {
-      setResult({ key, data: null, error: "所选会话已不在列表中，请重新选择查看范围。" });
+      setResult({
+        key,
+        selection,
+        data: null,
+        error: "所选会话已不在列表中，请重新选择查看范围。",
+      });
       return () => {
         active = false;
       };
     }
     void fetchHostLlmConfig(selected)
       .then((data) => {
-        if (active) setResult({ key, data, error: "" });
+        if (active) setResult({ key, selection, data, error: "" });
       })
       .catch(() => {
-        if (active) setResult({ key, data: null, error: "宿主模型信息读取失败，请刷新重试。" });
+        if (active)
+          setResult((previous) => ({
+            key,
+            selection,
+            data: previous?.selection === selection ? previous.data : null,
+            error: "宿主模型信息读取失败，请刷新重试。",
+          }));
       });
     return () => {
       active = false;
     };
   }, [key, selected, selection]);
 
-  // 选择变化后隐藏旧会话结果，迟到响应也不能覆盖当前选择。
+  // 同一范围刷新保留内容；切换会话隐藏旧结果，迟到响应不能覆盖当前选择。
   const current = result?.key === key ? result : undefined;
+  const data = result?.selection === selection ? result.data : null;
   return {
     options,
     selection,
@@ -74,8 +87,8 @@ export function useHostLlmConfig(draft: Record<string, unknown>) {
     groupError,
     loading: !current,
     error: current?.error,
-    data: current?.data,
-    chains: current?.data ? describeLlmChains(current.data, draft) : null,
+    data,
+    chains: data ? describeLlmChains(data, draft) : null,
     refresh: () => setRevision((value) => value + 1),
   };
 }

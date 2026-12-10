@@ -1,7 +1,7 @@
 import { color } from "echarts/core";
 
 /** 将浏览器支持的主题色转换为 ECharts 高亮计算也能解析的颜色，保留透明度。 */
-export function resolveChartColor(value: string, fallback = "#64748b"): string {
+export function resolveChartColor(value: string, fallback = "#808080"): string {
   const raw = value.trim();
   if (color.parse(raw)) return raw;
   // CSS 变量计算后仍可能是 color-mix、color(srgb ...) 或 OKLCH；SVG 能显示，
@@ -22,5 +22,5 @@ export function resolveChartColor(value: string, fallback = "#64748b"): string {
       return `rgba(${r}, ${g}, ${b}, ${a / 255})`;
     }
   }
-  return color.parse(fallback) ? fallback : "#64748b";
+  return color.parse(fallback) ? fallback : "#808080";
 }

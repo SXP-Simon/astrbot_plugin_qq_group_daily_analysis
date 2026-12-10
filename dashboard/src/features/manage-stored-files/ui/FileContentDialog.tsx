@@ -64,7 +64,7 @@ function ContentDialog({
       }}
     >
       <DialogContent
-        className="max-w-4xl"
+        className="flex max-w-4xl flex-col gap-0 overflow-hidden p-0"
         onEscapeKeyDown={(event) => {
           if (childOpen) {
             event.preventDefault();
@@ -77,122 +77,129 @@ function ContentDialog({
           }
         }}
       >
-        <DialogTitle className="break-all font-mono text-base">{content.name}</DialogTitle>
-        <DialogDescription>查看文件内容，下载后可保留原件。</DialogDescription>
-        {!!references?.length && (
-          <div className="rounded-xl bg-warning/10 p-3 text-sm text-warning">
-            <p className="m-0 flex gap-2">
-              <IconAlertTriangle size={18} aria-hidden="true" className="shrink-0" />
-              此图片被配置引用；同名替换保留引用，重命名或删除会使旧路径失效。
+        <header className="shrink-0 space-y-2 border-0 border-b border-solid border-border px-5 py-4 pr-12">
+          <DialogTitle className="break-all font-mono text-base">{content.name}</DialogTitle>
+          <DialogDescription>查看文件内容，下载后可保留原件。</DialogDescription>
+        </header>
+        <div className="min-h-0 space-y-4 overflow-y-auto p-5">
+          {!!references?.length && (
+            <div className="rounded-xl bg-warning/10 p-3 text-sm text-warning">
+              <p className="m-0 flex gap-2">
+                <IconAlertTriangle size={18} aria-hidden="true" className="shrink-0" />
+                此图片被配置引用；同名替换保留引用，重命名或删除会使旧路径失效。
+              </p>
+              <p className="mb-0 mt-2 break-all">{references.join("、")}</p>
+            </div>
+          )}
+          {vm.actionError && !childOpen && (
+            <p
+              role="alert"
+              className="m-0 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {vm.actionError}
             </p>
-            <p className="mb-0 mt-2 break-all">{references.join("、")}</p>
-          </div>
-        )}
-        {vm.actionError && !childOpen && (
-          <p role="alert" className="m-0 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
-            {vm.actionError}
-          </p>
-        )}
-        {preview.error ? (
-          <div role="alert" className="text-sm text-destructive">
-            {preview.error}
-            <Button
-              variant="outline"
-              className="ml-2"
-              disabled={vm.busy}
-              onClick={() => void vm.inspect(content.name)}
-            >
-              重新读取
-            </Button>
-          </div>
-        ) : content.media_type.startsWith("image/") ? (
-          <>
-            <button
-              type="button"
-              aria-label="放大图片"
-              className="cursor-zoom-in overflow-hidden rounded-xl border border-border bg-muted/40 p-2 focus-visible:outline-2 focus-visible:outline-ring"
-              onClick={() => setZoom(true)}
-            >
-              <img
-                src={preview.url || undefined}
-                alt={content.name}
-                className="mx-auto max-h-[50dvh] max-w-full object-contain"
-              />
-              <span className="text-sm text-muted-foreground">放大查看</span>
-            </button>
-            {zoom && (
-              <ImagePreview
-                src={preview.url || null}
-                title={content.name}
-                fitMode="width"
-                onClose={() => setZoom(false)}
-              />
-            )}
-          </>
-        ) : content.media_type === "text/html" ? (
-          <Tabs defaultValue="preview">
-            <TabsList aria-label="HTML 查看方式">
-              <TabsTrigger value="preview">隔离预览</TabsTrigger>
-              <TabsTrigger value="source">HTML 源码</TabsTrigger>
-            </TabsList>
-            <TabsContent value="preview">
-              <HtmlPreview
-                title="报告预览"
-                sandbox=""
-                html={content.text || ""}
-                className="h-[50dvh] min-h-64 w-full rounded-xl border border-border bg-white"
-              />
-            </TabsContent>
-            <TabsContent value="source">
-              <textarea
-                aria-label="HTML 源码"
-                readOnly
-                value={content.text || ""}
-                rows={18}
-                className="max-h-[50dvh] w-full rounded-xl border border-input bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              />
-            </TabsContent>
-          </Tabs>
-        ) : content.text !== null ? (
-          <textarea
-            aria-label="文件源码"
-            readOnly
-            value={content.text}
-            rows={18}
-            className="max-h-[50dvh] w-full rounded-xl border border-input bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">此二进制文件可下载后使用对应应用查看。</p>
-        )}
-        {deleting && (
-          <section
-            aria-label="删除文件确认"
-            className="grid gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm"
-          >
-            <h3 className="m-0 text-base font-medium text-destructive">删除此文件？</h3>
-            <code className="break-all">{content.name}</code>
-            <p className="m-0">{vm.partition?.impact}</p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" disabled={vm.busy} onClick={() => setDeleting(false)}>
-                取消删除
-              </Button>
+          )}
+          {preview.error ? (
+            <div role="alert" className="text-sm text-destructive">
+              {preview.error}
               <Button
-                variant="destructive"
+                variant="outline"
+                className="ml-2"
                 disabled={vm.busy}
-                onClick={() =>
-                  void vm.mutate({
-                    operation: "delete",
-                    name: content.name,
-                    revision: content.revision,
-                  })
-                }
+                onClick={() => void vm.inspect(content.name)}
               >
-                {vm.busy ? "正在删除…" : "确认删除"}
+                重新读取
               </Button>
             </div>
-          </section>
-        )}
-        <div className="flex flex-wrap gap-2">
+          ) : content.media_type.startsWith("image/") ? (
+            <>
+              <button
+                type="button"
+                aria-label="放大图片"
+                className="w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-muted/40 p-2 focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => setZoom(true)}
+              >
+                <img
+                  src={preview.url || undefined}
+                  alt={content.name}
+                  className="mx-auto max-h-[50dvh] max-w-full object-contain"
+                />
+                <span className="text-sm text-muted-foreground">放大查看</span>
+              </button>
+              {zoom && (
+                <ImagePreview
+                  src={preview.url || null}
+                  title={content.name}
+                  fitMode="width"
+                  onClose={() => setZoom(false)}
+                />
+              )}
+            </>
+          ) : content.media_type === "text/html" ? (
+            <Tabs defaultValue="preview">
+              <TabsList aria-label="HTML 查看方式">
+                <TabsTrigger value="preview">隔离预览</TabsTrigger>
+                <TabsTrigger value="source">HTML 源码</TabsTrigger>
+              </TabsList>
+              <TabsContent value="preview">
+                <HtmlPreview
+                  title="报告预览"
+                  sandbox=""
+                  html={content.text || ""}
+                  className="h-[50dvh] min-h-64 w-full rounded-xl border border-border bg-white"
+                />
+              </TabsContent>
+              <TabsContent value="source">
+                <textarea
+                  aria-label="HTML 源码"
+                  readOnly
+                  value={content.text || ""}
+                  rows={18}
+                  className="max-h-[50dvh] w-full rounded-xl border border-input bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                />
+              </TabsContent>
+            </Tabs>
+          ) : content.text !== null ? (
+            <textarea
+              aria-label="文件源码"
+              readOnly
+              value={content.text}
+              rows={18}
+              className="max-h-[50dvh] w-full rounded-xl border border-input bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">此二进制文件可下载后使用对应应用查看。</p>
+          )}
+          {deleting && (
+            <section
+              aria-label="删除文件确认"
+              className="grid gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm"
+            >
+              <h3 className="m-0 text-base font-medium text-destructive">删除此文件？</h3>
+              <code className="break-all">{content.name}</code>
+              <p className="m-0">{vm.partition?.impact}</p>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" disabled={vm.busy} onClick={() => setDeleting(false)}>
+                  取消删除
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={vm.busy}
+                  onClick={() =>
+                    void vm.mutate({
+                      operation: "delete",
+                      name: content.name,
+                      revision: content.revision,
+                    })
+                  }
+                >
+                  {vm.busy ? "正在删除…" : "确认删除"}
+                </Button>
+              </div>
+            </section>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2 border-0 border-t border-solid border-border px-5 py-3">
           <Button
             variant="outline"
             disabled={!preview.url || vm.busy}

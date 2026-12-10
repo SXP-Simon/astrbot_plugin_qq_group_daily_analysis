@@ -21,19 +21,19 @@ export function HtmlPreview({ title, html, src, sandbox, className }: HtmlPrevie
     return () => clearTimeout(timer);
   }, [html, src]);
   return (
-    <div className="grid gap-2">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {phase === "loading" && (
-        <LoadingState className="text-sm text-muted-foreground">
+        <LoadingState className="shrink-0 text-sm text-muted-foreground">
           正在打开 HTML，外链素材可能需要稍等…
         </LoadingState>
       )}
       {phase === "slow" && (
-        <p role="status" className="m-0 text-sm text-warning">
+        <p role="status" className="m-0 shrink-0 text-sm text-warning">
           页面仍在加载，部分外链素材可能较慢或不可达。可以先查看已显示的内容。
         </p>
       )}
       {phase === "error" && (
-        <p role="alert" className="m-0 text-sm text-destructive">
+        <p role="alert" className="m-0 shrink-0 text-sm text-destructive">
           HTML 未能打开，请关闭预览后重试。
         </p>
       )}

@@ -7,7 +7,7 @@ type ProgressProps = {
   className?: string;
 };
 const styles = {
-  default: "bg-primary",
+  default: "bg-primary-ink",
   info: "bg-info",
   success: "bg-success",
   warning: "bg-warning",

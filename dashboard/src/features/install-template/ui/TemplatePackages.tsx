@@ -1,4 +1,5 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { useEffect, useRef, useState } from "react";
 import { IconCopy, IconLoader2, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { templateCapabilities } from "@/entities/report/model/templates";
@@ -31,6 +32,7 @@ export function TemplatePackages({
 }) {
   const vm = useTemplatePackages(groups, onRefresh);
   const selected = vm.rows.find((item) => item.directory === directory);
+  const initialLoading = useInitialLoading(loading || vm.loading, Boolean(selected?.template));
   const disabled = busy || !!vm.busy;
   const [confirmation, setConfirmation] = useState<ManagedFileGroup | null>(null);
   const [copyResult, setCopyResult] = useState("");
@@ -59,7 +61,7 @@ export function TemplatePackages({
   });
   return (
     <section
-      className="grid min-w-0 gap-4"
+      className="relative grid min-w-0 gap-4"
       aria-label="自定义模板包"
       aria-busy={loading || vm.loading || disabled}
     >
@@ -94,9 +96,7 @@ export function TemplatePackages({
           刷新模板
         </Button>
       </div>
-      {(loading || vm.loading) && (
-        <LoadingState className="m-0 text-sm text-muted-foreground">正在读取模板信息…</LoadingState>
-      )}
+      {(loading || vm.loading) && <LoadingState overlay>正在读取模板信息…</LoadingState>}
       {vm.error && (
         <div role="alert" className="rounded-xl bg-warning/10 p-3 text-sm text-warning">
           {vm.error}。目录与文件仍可管理，请刷新模板信息后确认渲染能力。
@@ -128,7 +128,7 @@ export function TemplatePackages({
               templateCapabilities(selected.template).map((label) => (
                 <span
                   key={label}
-                  className="rounded-md bg-secondary-soft px-2 py-1 text-xs text-secondary-ink"
+                  className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
                 >
                   {label}
                 </span>
@@ -160,10 +160,10 @@ export function TemplatePackages({
             </span>
           </div>
           {directory === "." ? (
-            <p className="m-0 rounded-xl bg-secondary-soft p-3 text-sm text-secondary-ink">
+            <p className="m-0 rounded-xl bg-muted p-3 text-sm text-muted-foreground">
               这些文件不属于模板包，可在下方逐项或多选删除；不移除整个模板存储根目录。
             </p>
-          ) : !selected.template && !vm.loading && !vm.error ? (
+          ) : !selected.template && !initialLoading && !vm.error ? (
             <div role="status" className="rounded-xl bg-warning/10 p-3 text-sm text-warning">
               <p className="m-0">此目录缺少有效的渲染入口，仍可维护文件或整组移除。</p>
               <p className="mb-0 mt-1">
@@ -176,7 +176,9 @@ export function TemplatePackages({
             )
           )}
         </>
-      ) : !loading && !groups.length ? (
+      ) : initialLoading ? (
+        <LoadingSkeleton />
+      ) : !groups.length ? (
         <p role="status" className="py-5 text-center text-sm text-muted-foreground">
           尚无自定义模板，可安装模板包或新建源码。
         </p>

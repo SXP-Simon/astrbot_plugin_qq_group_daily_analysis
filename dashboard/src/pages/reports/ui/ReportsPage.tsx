@@ -1,4 +1,6 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { useInitialLoading } from "@/shared/lib/useInitialLoading";
+import Files from "kubai-icons-react/icons/files";
 import { useState } from "react";
 import type { useReportsViewModel } from "@/pages/reports/model/useReportsViewModel";
 import type { ReportItem } from "@/entities/report/model/types";
@@ -15,6 +17,7 @@ interface ReportsPageProps {
 }
 
 export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
+  const initialLoading = useInitialLoading(vm.loading, vm.reports.length > 0);
   const [rerenderingReport, setRerenderingReport] = useState<ReportItem | null>(null);
 
   return (
@@ -36,7 +39,7 @@ export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
         onRefresh={() => vm.refresh(false)}
       />
       {vm.hasUpdates && (
-        <p role="status" className="text-sm text-secondary-ink">
+        <p role="status" className="text-sm text-primary-ink">
           报告有更新，点击“刷新”查看。当前页保持不变。
         </p>
       )}
@@ -73,25 +76,30 @@ export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
           </span>
         </label>
       </div>
-      {vm.loading && (
-        <LoadingState skeleton={!vm.reports.length} className="m-0 text-sm text-muted-foreground">
-          正在读取报告…
-        </LoadingState>
-      )}
-      {vm.reports.length > 0 ? (
-        <ReportList
-          reports={vm.reports}
-          downloadingFiles={vm.downloadingFiles}
-          onPreview={vm.openPreview}
-          onDownload={vm.downloadReport}
-          onRerender={setRerenderingReport}
-          onViewTrace={onViewTrace}
-        />
-      ) : !vm.loading && !vm.error ? (
-        <p role="status" className="py-12 text-center text-muted-foreground">
-          暂无符合条件的报告，可调整筛选或发起分析。
-        </p>
-      ) : null}
+      <div className="relative" aria-busy={vm.loading}>
+        {vm.loading && <LoadingState overlay>正在读取报告…</LoadingState>}
+        {vm.reports.length > 0 ? (
+          <ReportList
+            reports={vm.reports}
+            downloadingFiles={vm.downloadingFiles}
+            onPreview={vm.openPreview}
+            onDownload={vm.downloadReport}
+            onRerender={setRerenderingReport}
+            onViewTrace={onViewTrace}
+          />
+        ) : initialLoading ? (
+          <LoadingSkeleton variant="list" />
+        ) : !vm.error ? (
+          <div role="status" className="content-empty">
+            <span className="content-icon bg-primary-soft text-primary-ink">
+              <Files data-kubai size={40} trigger="none" />
+            </span>
+            <p className="m-0 text-sm text-muted-foreground">
+              暂无符合条件的报告，可调整筛选或发起分析。
+            </p>
+          </div>
+        ) : null}
+      </div>
       {vm.total > 0 && (
         <Pagination
           page={vm.page}

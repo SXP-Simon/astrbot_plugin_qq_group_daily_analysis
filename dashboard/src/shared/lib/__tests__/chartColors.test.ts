@@ -42,7 +42,7 @@ it.each([
 it("未知、缺失或无法读取的颜色回退到可解析值", () => {
   vi.stubGlobal("CSS", { supports: vi.fn(() => false) });
   expect(resolveChartColor("invalid", "#123456")).toBe("#123456");
-  expect(resolveChartColor("", "invalid")).toBe("#64748b");
+  expect(resolveChartColor("", "invalid")).toBe("#808080");
   expect(resolveChartColor("currentColor", "rgb(10, 20, 30)")).toBe("rgb(10, 20, 30)");
   vi.stubGlobal("CSS", { supports: vi.fn(() => true) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);

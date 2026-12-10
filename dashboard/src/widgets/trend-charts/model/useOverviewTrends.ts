@@ -33,7 +33,10 @@ const trendsSchema: z.ZodType<AnalyticsTrendsResponse> = z.object({
   model_breakdown: z.array(breakdown),
 });
 
-export function useOverviewTrends(initialTrends?: AnalyticsTrendsResponse) {
+export function useOverviewTrends(
+  initialTrends?: AnalyticsTrendsResponse,
+  waitingForSummary = false,
+) {
   const [range, setRange] = useState<Range>("14d");
   const [displayed, setDisplayed] = useState<{
     range: Range;
@@ -45,6 +48,8 @@ export function useOverviewTrends(initialTrends?: AnalyticsTrendsResponse) {
   const seed = range === "14d" ? initialTrends : undefined;
 
   useEffect(() => {
+    // 首屏先保留图表空间，等待汇总携带的趋势数据，避免重复请求。
+    if (waitingForSummary) return;
     let active = true;
     const definition = TREND_RANGES.find((item) => item.value === range)!;
     const initial = trendsSchema.safeParse(seed);
@@ -84,7 +89,7 @@ export function useOverviewTrends(initialTrends?: AnalyticsTrendsResponse) {
     return () => {
       active = false;
     };
-  }, [range, seed, refreshVersion]);
+  }, [range, seed, refreshVersion, waitingForSummary]);
 
   const points = displayed?.data.points ?? [];
   const providers = [...(displayed?.data.provider_breakdown ?? [])]
@@ -104,7 +109,7 @@ export function useOverviewTrends(initialTrends?: AnalyticsTrendsResponse) {
   return {
     range,
     displayedRange: displayed?.range,
-    loading,
+    loading: loading || waitingForSummary,
     error,
     points,
     providers,

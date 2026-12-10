@@ -127,7 +127,10 @@ describe("总览页面", () => {
         onOpenTrigger={vi.fn()}
       />,
     );
-    expect(screen.getAllByText("未读取")).toHaveLength(6);
+    expect(screen.queryByText("未读取")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "分析统计" })).getAllByText("—")).toHaveLength(
+      6,
+    );
     expect(screen.queryByText("暂无正在执行的后台分析任务")).not.toBeInTheDocument();
     expect(screen.queryByText("近期记录中没有失败或警告")).not.toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(3);
@@ -144,6 +147,36 @@ describe("总览页面", () => {
     expect(screen.getByText("暂无正在执行的后台分析任务")).toBeVisible();
     expect(screen.getByText("近期记录中没有失败或警告")).toBeVisible();
   });
+});
+
+it("首次统计使用数值骨架，刷新保留真实零值，失败不继续显示骨架", () => {
+  const props = { onOpenConfig: vi.fn(), onViewTrace: vi.fn(), onOpenTrigger: vi.fn() };
+  const vm = { ...viewModel(), metrics: null, metricsLoading: true };
+  const view = render(<OverviewPage {...props} viewModel={vm} />);
+  const region = screen.getByRole("region", { name: "分析统计" });
+  expect(region.querySelectorAll('[data-slot="inline-skeleton"]')).toHaveLength(6);
+  expect(region).not.toHaveTextContent("未读取");
+  expect(region).not.toHaveTextContent("未记录");
+  view.rerender(
+    <OverviewPage
+      {...props}
+      viewModel={{ ...vm, metrics: { ...mockMetricsSummary, today_traces: 0 } }}
+    />,
+  );
+  expect(region.querySelector('[data-slot="inline-skeleton"]')).toBeNull();
+  expect(within(region).getAllByRole("definition")[0]).toHaveTextContent("0次");
+  view.rerender(
+    <OverviewPage
+      {...props}
+      viewModel={{
+        ...vm,
+        metricsLoading: false,
+        errors: { ...vm.errors, metrics: "统计读取失败" },
+      }}
+    />,
+  );
+  expect(region.querySelector('[data-slot="inline-skeleton"]')).toBeNull();
+  expect(within(region).getByRole("alert")).toHaveTextContent("统计读取失败");
 });
 
 it("知晓控件语义明确，可显示已知晓和撤销，保存中不能重复点击", () => {

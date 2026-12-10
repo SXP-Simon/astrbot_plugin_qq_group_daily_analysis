@@ -31,7 +31,7 @@ export function IncrementalCursorCards({
       label: "已记录去重消息",
       value: `${cursor.tracked_message_ids_count.toLocaleString()} 条`,
       hint: "用于避免跨批次重复统计。",
-      color: "text-secondary-ink",
+      color: "text-foreground",
     },
     {
       label: "暂存批次",

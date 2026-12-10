@@ -6,6 +6,7 @@ import {
   IconRotateClockwise,
   IconZoomIn,
   IconZoomOut,
+  IconFlipHorizontal,
 } from "@tabler/icons-react";
 import { Button } from "./button";
 import { Dialog, DialogContent, DialogTitle } from "./dialog";
@@ -131,10 +132,14 @@ export function ImageViewer({
   });
 
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2" aria-label="图片操作">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <div
+        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2"
+        role="group"
+        aria-label="图片操作"
+      >
         {(onPrevious || onNext) && (
-          <>
+          <div className="flex items-center gap-2" role="group" aria-label="切换图片">
             <Button variant="outline" size="sm" disabled={!onPrevious} onClick={onPrevious}>
               <IconArrowLeft aria-hidden="true" />
               上一张
@@ -144,80 +149,101 @@ export function ImageViewer({
               下一张
               <IconArrowRight aria-hidden="true" />
             </Button>
-          </>
+          </div>
         )}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!ready || zoom <= 0.25}
-          onClick={() => changeZoom(zoom / 1.5)}
-        >
-          <IconZoomOut aria-hidden="true" />
-          缩小
-        </Button>
-        <output aria-label="缩放比例" className="min-w-12 text-center text-sm tabular-nums">
-          {ready ? `${Math.round(scale * 100)}%` : "—"}
-        </output>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!ready || zoom >= Math.max(8, 2 / fit)}
-          onClick={() => changeZoom(zoom * 1.5)}
-        >
-          <IconZoomIn aria-hidden="true" />
-          放大
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!ready}
-          onClick={() => {
-            setOriginalSize(true);
-            setZoom(1);
-          }}
-        >
-          原始尺寸
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!ready}
-          onClick={() => {
-            setZoom(1);
-            setOriginalSize(false);
-            setRotation(0);
-            setFlipped(false);
-          }}
-        >
-          {fitMode === "width" ? "适应宽度" : "适应窗口"}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!ready}
-          onClick={() => setRotation((value) => (value + 90) % 360)}
-        >
-          <IconRotateClockwise aria-hidden="true" />
-          旋转
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!ready}
-          aria-pressed={flipped}
-          onClick={() => setFlipped((value) => !value)}
-        >
-          镜像
-        </Button>
+        <div className="flex items-center gap-1" role="group" aria-label="图片缩放">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="缩小"
+            title="缩小"
+            className="px-2 sm:px-3"
+            disabled={!ready || zoom <= 0.25}
+            onClick={() => changeZoom(zoom / 1.5)}
+          >
+            <IconZoomOut aria-hidden="true" />
+            <span className="hidden sm:inline">缩小</span>
+          </Button>
+          <output aria-label="缩放比例" className="min-w-12 text-center text-sm tabular-nums">
+            {ready ? `${Math.round(scale * 100)}%` : "—"}
+          </output>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="放大"
+            title="放大"
+            className="px-2 sm:px-3"
+            disabled={!ready || zoom >= Math.max(8, 2 / fit)}
+            onClick={() => changeZoom(zoom * 1.5)}
+          >
+            <IconZoomIn aria-hidden="true" />
+            <span className="hidden sm:inline">放大</span>
+          </Button>
+        </div>
+        <div className="flex items-center gap-2" role="group" aria-label="图片尺寸">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!ready}
+            onClick={() => {
+              setOriginalSize(true);
+              setZoom(1);
+            }}
+          >
+            原始尺寸
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!ready}
+            onClick={() => {
+              setZoom(1);
+              setOriginalSize(false);
+              setRotation(0);
+              setFlipped(false);
+            }}
+          >
+            {fitMode === "width" ? "适应宽度" : "适应窗口"}
+          </Button>
+        </div>
+        <div className="flex items-center gap-2" role="group" aria-label="图片方向">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="旋转"
+            title="旋转"
+            className="px-2 sm:px-3"
+            disabled={!ready}
+            onClick={() => setRotation((value) => (value + 90) % 360)}
+          >
+            <IconRotateClockwise aria-hidden="true" />
+            <span className="hidden sm:inline">旋转</span>
+          </Button>
+          <Button
+            variant={flipped ? "tonal" : "outline"}
+            size="sm"
+            aria-label="镜像"
+            title="镜像"
+            className="px-2 sm:px-3"
+            disabled={!ready}
+            aria-pressed={flipped}
+            onClick={() => setFlipped((value) => !value)}
+          >
+            <IconFlipHorizontal aria-hidden="true" />
+            <span className="hidden sm:inline">镜像</span>
+          </Button>
+        </div>
       </div>
-      <p className="m-0 text-xs text-muted-foreground">滚轮缩放，拖动查看；触屏可双指缩放。</p>
+      <p className="image-viewer-hint m-0 shrink-0 text-xs text-muted-foreground">
+        滚轮缩放，拖动查看；触屏可双指缩放。
+      </p>
       <div
         ref={setViewport}
         role="region"
         aria-label="图片查看区域"
         tabIndex={0}
         aria-busy={Boolean(loading || (src && loaded !== src && !imageError))}
-        className="h-[65dvh] min-h-48 overflow-auto overscroll-contain rounded-xl bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
+        className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain rounded-xl bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
         style={{
           touchAction: ready ? "none" : "auto",
           cursor: ready ? (dragging ? "grabbing" : "grab") : undefined,
@@ -331,7 +357,7 @@ export function ImageViewer({
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -345,11 +371,13 @@ export function ImagePreview({ title, onClose, ...props }: ImagePreviewProps) {
       }}
     >
       <DialogContent
-        className="max-w-6xl"
+        className="preview-dialog flex h-[90dvh] max-w-6xl flex-col gap-3 overflow-hidden p-4 sm:p-5"
         aria-describedby={undefined}
         onEscapeKeyDown={(event) => event.stopPropagation()}
       >
-        <DialogTitle className="break-words">{title}</DialogTitle>
+        <DialogTitle className="mr-8 max-h-[20%] shrink-0 overflow-y-auto break-words pr-1">
+          {title}
+        </DialogTitle>
         <ImageViewer {...props} title={title} />
       </DialogContent>
     </Dialog>

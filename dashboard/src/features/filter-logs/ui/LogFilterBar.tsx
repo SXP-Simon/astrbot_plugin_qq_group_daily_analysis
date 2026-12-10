@@ -8,6 +8,7 @@ import {
 import { LOG_TAG_GROUPS, TAG_STYLE_MAP, type AvailableTag } from "@/entities/log/model/types";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { FilterCount } from "@/shared/ui/FilterCount";
 import { NativeSelect } from "@/shared/ui/native-select";
 
 interface LogFilterBarProps {
@@ -31,7 +32,10 @@ export function LogFilterBar(props: LogFilterBarProps) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(220px,1fr)_180px_220px]">
-        <label className="col-span-2 grid gap-1 text-sm text-muted-foreground lg:col-span-1">
+        <label
+          data-active={Boolean(props.search.trim())}
+          className="filter-field col-span-2 grid gap-1 text-sm text-muted-foreground lg:col-span-1"
+        >
           搜索日志
           <Input
             type="search"
@@ -40,7 +44,10 @@ export function LogFilterBar(props: LogFilterBarProps) {
             onChange={(event) => props.onSearchChange(event.target.value)}
           />
         </label>
-        <label className="grid gap-1 text-sm text-muted-foreground">
+        <label
+          data-active={Boolean(props.level)}
+          className="filter-field grid gap-1 text-sm text-muted-foreground"
+        >
           日志级别
           <NativeSelect
             value={props.level ?? ""}
@@ -54,7 +61,10 @@ export function LogFilterBar(props: LogFilterBarProps) {
             ))}
           </NativeSelect>
         </label>
-        <label className="grid gap-1 text-sm text-muted-foreground">
+        <label
+          data-active={Boolean(props.tag)}
+          className="filter-field grid gap-1 text-sm text-muted-foreground"
+        >
           功能分类
           <NativeSelect
             value={props.tag ?? ""}
@@ -81,6 +91,7 @@ export function LogFilterBar(props: LogFilterBarProps) {
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <FilterCount count={[props.search.trim(), props.level, props.tag].filter(Boolean).length} />
         <Button
           variant="outline"
           aria-pressed={props.autoRefresh}
@@ -102,8 +113,11 @@ export function LogFilterBar(props: LogFilterBarProps) {
           disabled={props.loading || props.clearing}
           onClick={props.onRefresh}
         >
-          <IconRefresh aria-hidden="true" />
-          {props.loading ? "刷新中…" : "刷新"}
+          <IconRefresh
+            aria-hidden="true"
+            className={props.loading ? "animate-spin motion-reduce:animate-none" : ""}
+          />
+          刷新
         </Button>
         <Button
           variant="ghost"

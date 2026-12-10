@@ -14,6 +14,37 @@ const trace: TraceRecord = {
 };
 const callbacks = () => ({ onPageChange: vi.fn(), onSortChange: vi.fn(), onViewTrace: vi.fn() });
 
+it("首次加载保留表头，刷新保留行与焦点，空结果刷新不重新撑开骨架", () => {
+  const props = {
+    traces: [] as TraceRecord[],
+    total: 0,
+    page: 1,
+    pageSize: 15,
+    sortField: "started_at" as const,
+    sortOrder: "desc" as const,
+    ...callbacks(),
+  };
+  const view = render(<TraceTable {...props} loading />);
+  expect(screen.getByRole("columnheader", { name: "任务编号" })).toBeVisible();
+  expect(view.container.querySelector(".loading-placeholder")).not.toBeNull();
+  view.rerender(<TraceTable {...props} traces={[trace]} total={1} loading={false} />);
+  const row = screen.getByRole("row", { name: /示例摄影群/ });
+  const detail = within(row).getByRole("button", { name: "详情" });
+  detail.focus();
+  view.rerender(<TraceTable {...props} traces={[trace]} total={1} loading />);
+  expect(screen.getByRole("row", { name: /示例摄影群/ })).toBe(row);
+  expect(detail).toHaveFocus();
+  expect(view.container.querySelector(".loading-placeholder")).toBeNull();
+  expect(screen.getByText("正在更新分析记录…").closest('[role="status"]')).toHaveClass(
+    "loading-refresh",
+  );
+  view.rerender(<TraceTable {...props} loading={false} />);
+  const empty = screen.getByText("暂无符合条件的分析记录");
+  view.rerender(<TraceTable {...props} loading />);
+  expect(screen.getByText("暂无符合条件的分析记录")).toBe(empty);
+  expect(view.container.querySelector(".loading-placeholder")).toBeNull();
+});
+
 it("保留四种排序、分页与详情入口，未知耗时和消息数不伪装成零", () => {
   const actions = callbacks();
   render(

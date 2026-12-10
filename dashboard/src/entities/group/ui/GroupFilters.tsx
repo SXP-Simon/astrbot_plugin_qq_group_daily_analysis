@@ -69,7 +69,10 @@ export function GroupFilters({
   }
   return (
     <>
-      <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+      <label
+        data-active={selectedPlatform !== undefined}
+        className="filter-field grid min-w-0 gap-1 text-sm text-muted-foreground"
+      >
         平台
         <NativeSelect
           disabled={!onPlatformChange}
@@ -87,7 +90,10 @@ export function GroupFilters({
           ))}
         </NativeSelect>
       </label>
-      <div className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+      <div
+        data-active={Boolean(selectedGroup)}
+        className="filter-field grid min-w-0 gap-1 text-sm text-muted-foreground"
+      >
         <span>群聊</span>
         <SearchSelect
           label="选择群聊"

@@ -17,7 +17,7 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
       disabled={disabled}
       className={cn(
         "inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-solid border-input p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
-        checked ? "bg-primary" : "bg-muted",
+        checked ? "bg-primary-control" : "bg-muted",
         className,
       )}
       onClick={(event) => {
@@ -28,8 +28,8 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
       <span
         aria-hidden="true"
         className={cn(
-          "size-4 rounded-full bg-foreground transition-transform motion-reduce:transition-none",
-          checked && "translate-x-5",
+          "size-4 rounded-full transition-transform motion-reduce:transition-none",
+          checked ? "translate-x-5 bg-primary-control-foreground" : "bg-foreground",
         )}
       />
     </button>

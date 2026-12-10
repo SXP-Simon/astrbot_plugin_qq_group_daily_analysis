@@ -152,7 +152,7 @@ export function AnalysisTimelinePicker({
         }}
         onDragStart={(event) => event.preventDefault()}
       >
-        <ol className="m-0 flex w-max min-w-full list-none gap-2 p-1">
+        <ol className="m-0 flex w-max min-w-full list-none gap-3 p-1">
           {traces.map((trace, index) => {
             const isSelected = trace.trace_id === selectedId;
             const item = isSelected && selectedTrace ? { ...trace, ...selectedTrace } : trace;
@@ -162,7 +162,7 @@ export function AnalysisTimelinePicker({
             );
             const duration = recorded(item.duration_ms);
             return (
-              <li key={trace.trace_id} className="w-60 min-w-0 shrink-0">
+              <li key={trace.trace_id} className="w-64 min-w-0 shrink-0">
                 <Button
                   ref={(node) => {
                     if (node) nodes.current.set(trace.trace_id, node);
@@ -173,7 +173,7 @@ export function AnalysisTimelinePicker({
                   aria-pressed={isSelected}
                   aria-label={`选择任务 ${trace.group_name || trace.group_id} · ${trace.platform} · ${formatTimestamp(trace.started_at)} · ${trace.trace_id}`}
                   tabIndex={index === (selectedIndex < 0 ? 0 : selectedIndex) ? 0 : -1}
-                  className={`grid h-full w-full min-w-0 select-none grid-cols-1 content-start items-start justify-stretch gap-2 whitespace-normal p-3 text-left font-normal ${isSelected ? "bg-primary-soft outline outline-1 -outline-offset-1 outline-primary-line hover:bg-primary-soft" : "hover:bg-secondary-soft"}`}
+                  className={`grid h-full w-full min-w-0 select-none grid-cols-1 content-start items-start justify-stretch gap-2 whitespace-normal border-solid p-3 text-left font-normal ${isSelected ? "border-primary-line bg-primary-soft/40 hover:bg-primary-soft/40" : "border-border bg-card hover:border-input hover:bg-muted/40"}`}
                   onClick={(event) => {
                     if (!moved.current || event.detail === 0) onSelectTrace(trace);
                   }}
@@ -211,7 +211,7 @@ export function AnalysisTimelinePicker({
                   <span className="font-mono text-xs text-muted-foreground">
                     {formatTimestamp(trace.started_at)}
                   </span>
-                  <span className="break-words text-xs">
+                  <span className="break-words border-t border-border pt-2 text-xs tabular-nums">
                     Tokens {tokens === null ? "未记录" : tokens.toLocaleString()} · 耗时{" "}
                     {duration === null
                       ? "未记录"

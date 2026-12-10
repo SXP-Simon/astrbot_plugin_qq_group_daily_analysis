@@ -2,6 +2,16 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { ContextFunnelWidget } from "@/widgets/context-funnel-widget/ContextFunnelWidget";
 
+it("详情等待时只占位未知值，已有零值保留，响应后才说明记录缺失", () => {
+  const view = render(<ContextFunnelWidget metrics={{ raw_message_count: 0 }} loading />);
+  expect(screen.queryByText("未记录")).not.toBeInTheDocument();
+  expect(screen.getByText("读取消息").parentElement).toHaveTextContent("0 条");
+  expect(view.container.querySelectorAll('[data-slot="inline-skeleton"]')).toHaveLength(5);
+  view.rerender(<ContextFunnelWidget metrics={{ raw_message_count: 0 }} />);
+  expect(view.container.querySelector('[data-slot="inline-skeleton"]')).toBeNull();
+  expect(screen.getAllByText("未记录")).toHaveLength(5);
+});
+
 it("读取、有效、过滤数量与留存率对应实际记录，不把占比当作进度", () => {
   render(
     <ContextFunnelWidget

@@ -10,6 +10,7 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 import { Button } from "@/shared/ui/button";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { SearchSelect } from "@/shared/ui/search-select";
 import { ModelIcon } from "@/entities/config/ui/ModelIcon";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
@@ -27,8 +28,10 @@ export function HostLlmConfigPanel({
   return (
     <section
       aria-label="宿主模型与调用顺序"
-      className="min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-6"
+      className="relative min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-6"
+      aria-busy={vm.loading}
     >
+      {vm.loading && <LoadingState overlay>正在读取宿主模型配置…</LoadingState>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h3 className="m-0 flex flex-wrap items-center gap-2 text-base font-medium">
@@ -80,11 +83,7 @@ export function HostLlmConfigPanel({
           {vm.groupError}
         </p>
       )}
-      {vm.loading && (
-        <p role="status" className="text-sm text-muted-foreground">
-          正在读取宿主模型配置…
-        </p>
-      )}
+      {vm.loading && !vm.data && <LoadingSkeleton variant="list" />}
       {vm.error && (
         <p role="alert" className="text-sm text-destructive">
           {vm.error}
@@ -187,7 +186,7 @@ export function HostLlmConfigPanel({
                             )}
                             <span
                               title={`${model.id}${model.model ? ` · ${model.model}` : ""}`}
-                              className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-secondary-line bg-secondary-soft px-2.5 py-2 text-xs"
+                              className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted px-2.5 py-2 text-xs"
                             >
                               <ModelIcon {...model} className="size-4" />
                               <span className="min-w-0 break-words">{model.name}</span>
@@ -207,7 +206,7 @@ export function HostLlmConfigPanel({
                 </div>
               ))}
             </dl>
-            <p className="m-0 flex items-start gap-2 rounded-xl bg-secondary-soft p-4 text-xs leading-6 text-muted-foreground">
+            <p className="m-0 flex items-start gap-2 rounded-xl bg-muted p-4 text-xs leading-6 text-muted-foreground">
               <IconInfoCircle aria-hidden="true" className="mt-1 size-4 shrink-0" />
               <span>
                 每个模型按插件设置尝试，失败后切换，成功即停止；重复模型不重复加入。此处展示模型选择规则，不会调用模型或检测余额。WebUI

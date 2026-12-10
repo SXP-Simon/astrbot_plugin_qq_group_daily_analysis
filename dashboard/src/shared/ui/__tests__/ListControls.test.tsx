@@ -192,7 +192,8 @@ it("读取期间可以连续翻页和输入跳转，目标页立即更新且每�
     [3, 20],
   ]);
   expect(screen.getByRole("button", { name: "第 3 页" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("正在读取第 3 页…")).toBeVisible();
+  expect(screen.getByText("正在读取第 3 页…")).toHaveClass("sr-only");
+  expect(screen.getByText("正在读取第 3 页…").parentElement).toHaveAttribute("aria-live", "polite");
   const input = screen.getByLabelText("跳到页码");
   fireEvent.change(input, { target: { value: "18" } });
   fireEvent.submit(input.closest("form")!);

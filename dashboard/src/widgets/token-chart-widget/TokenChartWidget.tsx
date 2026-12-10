@@ -1,9 +1,10 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { resolveChartColor } from "@/shared/lib/chartColors";
 import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
 import type { TokenUsage } from "@/entities/trace/model/types";
 import { useTheme } from "@/shared/lib/useTheme";
+import { IconChartBar } from "@tabler/icons-react";
 
 interface TokenChartWidgetProps {
   loading?: boolean;
@@ -29,9 +30,18 @@ export function TokenChartWidget({
   useTheme();
   if (loading)
     return (
-      <section aria-label="模型消耗" aria-busy="true" className="min-w-0 space-y-4">
-        <h2 className="m-0 text-lg font-medium">模型消耗</h2>
-        <LoadingState skeleton>正在读取模型用量…</LoadingState>
+      <section
+        aria-label="模型消耗"
+        aria-busy="true"
+        className="relative min-w-0 space-y-5 rounded-2xl border border-solid border-border bg-card p-4 sm:p-5"
+      >
+        <LoadingState overlay>正在读取模型用量…</LoadingState>
+        <h2 className="m-0 flex items-center gap-2 text-base font-medium">
+          <IconChartBar aria-hidden="true" className="size-5 text-primary-ink" />
+          模型消耗
+        </h2>
+        <LoadingSkeleton />
+        <LoadingSkeleton variant="chart" />
       </section>
     );
   const style = getComputedStyle(document.documentElement);
@@ -135,7 +145,17 @@ export function TokenChartWidget({
               stack: "usage",
               barWidth: 10,
               data: plotted.map((row) => row.output),
-              itemStyle: { color: color("--chart-output"), borderRadius: [0, 5, 5, 0] },
+              itemStyle: {
+                color: color("--chart-output"),
+                borderRadius: [0, 5, 5, 0],
+                decal: {
+                  symbol: "rect",
+                  color: color("--card"),
+                  dashArrayX: [1, 0],
+                  dashArrayY: [1, 5],
+                  rotation: -Math.PI / 4,
+                },
+              },
               label: {
                 show: true,
                 position: "right" as const,
@@ -150,25 +170,35 @@ export function TokenChartWidget({
     ],
   };
   return (
-    <section aria-label="模型消耗" className="min-w-0 space-y-4">
-      <h2 className="m-0 text-lg font-medium">模型消耗</h2>
-      <dl className="m-0 grid grid-cols-3 gap-2">
+    <section
+      aria-label="模型消耗"
+      className="min-w-0 space-y-5 rounded-2xl border border-solid border-border bg-card p-4 sm:p-5"
+    >
+      <h2 className="m-0 flex items-center gap-2 text-base font-medium">
+        <IconChartBar aria-hidden="true" className="size-5 text-primary-ink" />
+        模型消耗
+      </h2>
+      <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
         {[
-          { label: "总 Tokens", value: total, tone: "bg-card" },
+          { label: "总 Tokens", value: total, tone: "col-span-2 sm:col-span-1", ink: "" },
           {
             label: "输入 Tokens",
             value: recordedCount(tokenUsage?.prompt_tokens),
-            tone: "bg-primary-soft",
+            tone: "sm:border-l sm:border-border sm:pl-4",
+            ink: "text-chart-input-ink",
           },
           {
             label: "输出 Tokens",
             value: recordedCount(tokenUsage?.completion_tokens),
-            tone: "bg-secondary-soft",
+            tone: "border-l border-border pl-4",
+            ink: "text-chart-output-ink",
           },
-        ].map(({ label, value, tone }) => (
-          <div key={label} className={`min-w-0 rounded-xl p-3 ${tone}`}>
+        ].map(({ label, value, tone, ink }) => (
+          <div key={label} className={`flex min-w-0 flex-col-reverse gap-1 ${tone}`}>
             <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="m-0 mt-1 break-words text-lg tabular-nums">
+            <dd
+              className={`m-0 break-words font-medium tabular-nums leading-tight ${label === "总 Tokens" ? "text-3xl" : "text-2xl"} ${value === null ? "text-muted-foreground" : ink}`}
+            >
               {typeof value === "number" ? value.toLocaleString() : "未记录"}
             </dd>
           </div>
@@ -183,7 +213,7 @@ export function TokenChartWidget({
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="size-2 rounded-sm"
+                className="h-3 w-5 rounded-sm"
                 style={{ background: color("--chart-input") }}
               />
               {canStack ? "输入" : "模块总量"}
@@ -192,8 +222,11 @@ export function TokenChartWidget({
               <span className="inline-flex items-center gap-1.5">
                 <span
                   aria-hidden="true"
-                  className="size-2 rounded-sm"
-                  style={{ background: color("--chart-output") }}
+                  className="h-3 w-5 rounded-sm"
+                  style={{
+                    backgroundColor: color("--chart-output"),
+                    backgroundImage: `repeating-linear-gradient(135deg, transparent 0 4px, ${color("--card")} 4px 5px)`,
+                  }}
                 />
                 输出
               </span>
@@ -221,7 +254,7 @@ export function TokenChartWidget({
           >
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">各模块模型消耗，单位 Tokens</caption>
-              <thead className="sticky top-0 bg-secondary">
+              <thead className="sticky top-0 bg-muted">
                 <tr>
                   {["分析模块", "输入", "输出", "合计"].map((label) => (
                     <th key={label} scope="col" className="px-3 py-2 text-left font-medium">

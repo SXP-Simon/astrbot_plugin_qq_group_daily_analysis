@@ -32,7 +32,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
   );
   return (
     <div className="min-w-0 space-y-5">
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-secondary px-4 py-3">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
         <p
           role="status"
           className={`m-0 flex items-center gap-2 text-sm ${vm.isDirty ? "text-warning" : "text-muted-foreground"}`}
@@ -187,11 +187,11 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
         </aside>
         <section aria-label="配置字段" aria-busy={vm.loading} className="min-w-0 space-y-6">
           {vm.activeGroupMeta && (
-            <div className="space-y-4 rounded-2xl border border-primary-line bg-primary-soft p-5 sm:p-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary-ink">
-                  <ConfigCategoryIcon category={vm.activeCategory} className="size-6" />
-                </span>
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl border border-solid border-border bg-card p-4">
+              <span className="row-span-2 flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary-soft text-secondary-ink">
+                <ConfigCategoryIcon category={vm.activeCategory} className="size-6" />
+              </span>
+              <div className="flex min-h-10 flex-wrap items-center gap-2">
                 <h2 className="m-0 text-lg font-medium">
                   {vm.activeGroupMeta.description || vm.activeCategory}
                 </h2>
@@ -205,7 +205,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
               {vm.activeGroupMeta.hint && (
                 <MarkdownHint
                   content={vm.activeGroupMeta.hint}
-                  className="block max-w-prose text-sm leading-7 text-muted-foreground"
+                  className="col-start-2 block max-w-prose text-sm leading-6 text-muted-foreground"
                 />
               )}
             </div>
@@ -229,7 +229,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           ) : (
             <fieldset
               disabled={vm.loading || !vm.configLoaded}
-              className="m-0 grid min-w-0 grid-cols-1 items-start gap-5 border-0 p-0 lg:grid-cols-2 disabled:opacity-60"
+              className="m-0 grid min-w-0 grid-cols-1 items-start gap-4 border-0 p-0 lg:grid-cols-2 disabled:opacity-60"
             >
               <legend className="sr-only">{vm.activeGroupMeta?.description || "配置字段"}</legend>
               {vm.currentGroupFields.map((field) => {
@@ -249,10 +249,10 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                   <div
                     key={`${vm.activeCategory}.${field.key}`}
                     className={cn(
-                      "min-w-0 rounded-2xl border border-solid p-5 transition-colors sm:p-6 [&>section]:border-b-0 [&>section]:pb-0",
+                      "config-field min-w-0 rounded-2xl border border-solid p-4 sm:p-5 [&>section]:border-b-0 [&>section]:pb-0",
                       !modified &&
                         !fieldError &&
-                        "border-border bg-card hover:border-secondary-line focus-within:border-primary-line",
+                        "border-border bg-card hover:border-primary-line focus-within:border-primary-line",
                       modified && !fieldError && "border-primary-line bg-primary-soft",
                       modified &&
                         !fieldError &&

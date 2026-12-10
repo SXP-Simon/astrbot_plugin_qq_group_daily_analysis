@@ -107,7 +107,7 @@ export function ComicStoryboardEditor({
               <h3 id={`${id}-preview`} className="m-0 text-sm font-medium">
                 填入示例数据后的提示词
               </h3>
-              <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-secondary-soft p-3 text-xs leading-relaxed">
+              <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-muted p-3 text-xs leading-relaxed">
                 {storyboard.expanded ?? "此正文包含带格式修饰的旧变量，示例预览无法准确呈现。"}
                 {storyboard.expanded === "" && "没有可预览的正文"}
               </pre>

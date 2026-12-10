@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconAdjustments } from "@tabler/icons-react";
 import { Button } from "@/shared/ui/button";
 import type { TraceSpan } from "@/entities/trace/model/types";
 import { resolveSpanOutcome } from "@/entities/trace/model/spanOutcome";
@@ -91,6 +91,15 @@ export function SpanTimeline({
       ? selection
       : { traceId, spanId: preferred?.node.span.span_id ?? "", expanded: initialExpanded };
   const selected = flat.find(({ node }) => node.span.span_id === active.spanId)?.node;
+  useLayoutEffect(() => {
+    const tree = treeRef.current;
+    if (!tree || (inspectionRef.current?.clientWidth ?? 0) <= 700) return;
+    const row = tree.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!row) return;
+    // 只滚动阶段列表，不让自动定位带动整个详情弹窗跳动。
+    tree.scrollTop +=
+      row.getBoundingClientRect().top - tree.getBoundingClientRect().top - tree.clientHeight / 3;
+  }, [active.spanId]);
   const payload = selected?.span.payload;
   const llmAttempts = Array.isArray(payload?.llm_attempts)
     ? payload.llm_attempts.filter(
@@ -162,7 +171,15 @@ export function SpanTimeline({
           </nav>
           <section className="stage-evidence" aria-label="阶段详情">
             <h3 ref={evidenceHeadingRef} tabIndex={-1}>
-              阶段详情{selected ? ` · ${formatStageName(selected.span.stage_name)}` : ""}
+              <span className="stage-evidence-label">
+                <IconAdjustments size={16} aria-hidden="true" />
+                阶段详情
+              </span>
+              {selected && (
+                <span className="stage-evidence-title">
+                  {formatStageName(selected.span.stage_name)}
+                </span>
+              )}
             </h3>
             <Button
               className="stage-return"
