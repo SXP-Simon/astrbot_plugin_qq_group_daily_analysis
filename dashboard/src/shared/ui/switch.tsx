@@ -28,8 +28,8 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(
       <span
         aria-hidden="true"
         className={cn(
-          "size-4 rounded-full bg-foreground transition-transform motion-reduce:transition-none",
-          checked && "translate-x-5",
+          "size-4 rounded-full transition-transform motion-reduce:transition-none",
+          checked ? "translate-x-5 bg-primary-foreground" : "bg-foreground",
         )}
       />
     </button>
