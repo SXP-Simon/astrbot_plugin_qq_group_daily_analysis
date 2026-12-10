@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { TraceRecord } from "@/entities/trace/model/types";
+import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
 import { Button } from "@/shared/ui/button";
 import { StatusTag } from "@/shared/ui/StatusTag";
 import { formatTimestamp, formatDuration } from "@/shared/lib/formatters";
@@ -205,8 +206,11 @@ export function AnalysisTimelinePicker({
                       <StatusTag status={trace.status} />
                     </span>
                   </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {trace.platform} · {trace.group_id}
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <PlatformIcon platform={trace.platform} className="size-4" />
+                    <span className="min-w-0 truncate">
+                      {trace.platform} · {trace.group_id}
+                    </span>
                   </span>
                   <span className="font-mono text-xs text-secondary-ink">
                     {formatTimestamp(trace.started_at)}
