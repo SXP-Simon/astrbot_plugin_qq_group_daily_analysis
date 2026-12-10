@@ -187,8 +187,8 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
         </aside>
         <section aria-label="配置字段" aria-busy={vm.loading} className="min-w-0 space-y-6">
           {vm.activeGroupMeta && (
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-2xl border border-primary-line bg-primary-soft p-4 sm:p-5">
-              <span className="row-span-2 flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary-ink">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl border border-solid border-border bg-card p-4">
+              <span className="row-span-2 flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary-soft text-secondary-ink">
                 <ConfigCategoryIcon category={vm.activeCategory} className="size-6" />
               </span>
               <div className="flex min-h-10 flex-wrap items-center gap-2">

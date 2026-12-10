@@ -1,5 +1,6 @@
 import { LoadingState } from "@/shared/ui/loading-state";
 import { useEffect, useId, useRef, useState } from "react";
+import { IconPlayerPlay, IconCpu, IconPalette, IconPlug } from "@tabler/icons-react";
 import type { ConnectedPlatform } from "@/entities/task/api/taskApi";
 import type { LLMProviderItem } from "@/entities/trace/api/traceApi";
 import { type ReportTemplateItem, formatTemplateOptions } from "@/entities/report/model/templates";
@@ -99,8 +100,11 @@ export function TriggerTaskModal({
         if (!next && !busy) onClose();
       }}
     >
-      <DialogContent>
-        <DialogTitle>发起分析</DialogTitle>
+      <DialogContent className="max-w-xl">
+        <DialogTitle className="flex items-center gap-2">
+          <IconPlayerPlay aria-hidden="true" className="size-5 text-primary-ink" />
+          发起分析
+        </DialogTitle>
         <DialogDescription>选择目标群聊。本次模型和模板选择不会修改默认配置。</DialogDescription>
         {error && (
           <p role="alert" className="m-0 break-words text-sm text-destructive">
@@ -121,7 +125,7 @@ export function TriggerTaskModal({
           </div>
         )}
         <form
-          className="grid gap-4"
+          className="grid min-w-0 gap-4 sm:grid-cols-2 [&_label]:text-sm"
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy || request.current) return;
@@ -144,7 +148,7 @@ export function TriggerTaskModal({
             }
           }}
         >
-          <div className="grid gap-2">
+          <div className="grid gap-2 sm:col-span-2">
             <label htmlFor={`${id}-group`}>群号 / 会话标识</label>
             <Input
               id={`${id}-group`}
@@ -191,8 +195,17 @@ export function TriggerTaskModal({
               change: onTemplateChange,
             },
           ].map((field) => (
-            <div key={field.key} className="grid gap-2">
-              <label htmlFor={`${id}-${field.key}`}>{field.label}</label>
+            <div key={field.key} className="grid min-w-0 gap-2">
+              <label className="flex items-center gap-1.5" htmlFor={`${id}-${field.key}`}>
+                {field.key === "platform" ? (
+                  <IconPlug aria-hidden="true" className="size-4 text-primary-ink" />
+                ) : field.key === "provider" ? (
+                  <IconCpu aria-hidden="true" className="size-4 text-secondary-ink" />
+                ) : (
+                  <IconPalette aria-hidden="true" className="size-4 text-secondary-ink" />
+                )}
+                {field.label}
+              </label>
               <NativeSelect
                 id={`${id}-${field.key}`}
                 value={field.value}
@@ -218,14 +231,14 @@ export function TriggerTaskModal({
             </div>
           ))}
           {templatesError && (
-            <div role="alert" className="space-y-2 text-sm">
+            <div role="alert" className="space-y-2 text-sm sm:col-span-2">
               <p className="m-0">{templatesError}</p>
               <Button size="sm" variant="outline" disabled={busy} onClick={onRefreshTemplates}>
                 重新加载模板
               </Button>
             </div>
           )}
-          <div className="mt-2 flex justify-end gap-2">
+          <div className="mt-1 flex justify-end gap-2 border-0 border-t border-solid border-border pt-4 sm:col-span-2">
             <Button variant="outline" disabled={busy} onClick={onClose}>
               取消
             </Button>
