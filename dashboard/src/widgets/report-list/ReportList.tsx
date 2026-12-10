@@ -1,6 +1,7 @@
 import { IconDownload, IconEye, IconPalette, IconArrowUpRight } from "@tabler/icons-react";
 import Code from "kubai-icons-react/icons/code";
 import Image from "kubai-icons-react/icons/image";
+import BookOpen from "kubai-icons-react/icons/book-open";
 import type { ReportItem } from "@/entities/report/model/types";
 import { Button } from "@/shared/ui/button";
 import { formatTimestamp } from "@/shared/lib/formatters";
@@ -28,7 +29,7 @@ export function ReportList({
       {reports.map((report) => {
         const isHtml = Boolean(report.is_html || /\.html?$/i.test(report.filename));
         const isComic = Boolean(report.is_comic || /^(comic_|漫画_)/i.test(report.filename));
-        const Icon = isHtml ? Code : Image;
+        const Icon = isComic ? BookOpen : isHtml ? Code : Image;
         const time = report.modified_at ?? report.created_at;
         const busy = downloadingFiles.has(report.filename);
         const kind = isComic ? "群漫画" : isHtml ? "交互式 HTML" : "图片报告";
