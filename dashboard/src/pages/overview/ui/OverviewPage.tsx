@@ -7,6 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { StatusTag } from "@/shared/ui/StatusTag";
 import { formatSmartTokens, formatTimestamp } from "@/shared/lib/formatters";
 import type { useOverviewViewModel } from "@/pages/overview/model/useOverviewViewModel";
+import { IconActivity, IconUsers, IconHistory, IconCircleCheck } from "@tabler/icons-react";
 
 interface OverviewPageProps {
   viewModel: ReturnType<typeof useOverviewViewModel>;
@@ -45,6 +46,7 @@ export function OverviewPage({
     ["历史运行", metrics?.total_traces, "次"],
     ["成功率", metrics?.success_rate, "%"],
   ];
+  const summaryIcons = [IconActivity, IconUsers, IconHistory, IconCircleCheck];
   return (
     <div className="space-y-8">
       {feedback && (
@@ -61,31 +63,39 @@ export function OverviewPage({
             {errors.metrics}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {summaries.map(([label, value, unit], index) => (
-            <dl
-              key={label}
-              className={`metric-tile m-0 ${index === 0 ? "metric-tile-highlight" : ""}`}
-            >
-              <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="m-0 mt-2 text-3xl font-semibold leading-tight tabular-nums">
-                {value ?? "未读取"}
-                {value !== undefined && (
-                  <span className="ml-1 text-xs text-muted-foreground">{unit}</span>
-                )}
-              </dd>
-            </dl>
-          ))}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          {summaries.map(([label, value, unit], index) => {
+            const Icon = summaryIcons[index];
+            return (
+              <dl
+                key={label}
+                className={`metric-tile m-0 ${index === 0 ? "metric-tile-highlight flex flex-col justify-between lg:row-span-2" : ""}`}
+              >
+                <dt className="text-sm text-muted-foreground">
+                  <Icon aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />
+                  {label}
+                </dt>
+                <dd
+                  className={`m-0 mt-3 font-semibold leading-tight tabular-nums ${index === 0 ? "text-4xl lg:mb-1 lg:mt-6 lg:text-6xl" : "text-3xl"}`}
+                >
+                  {value ?? "未读取"}
+                  {value !== undefined && (
+                    <span className="ml-1 text-xs text-muted-foreground">{unit}</span>
+                  )}
+                </dd>
+              </dl>
+            );
+          })}
           <dl
             role="group"
             aria-label="模型消耗"
-            className="metric-tile metric-tile-consumption col-span-2 m-0 flex flex-wrap gap-x-6 gap-y-3"
+            className="metric-tile metric-tile-consumption col-span-2 m-0 grid grid-cols-2 gap-4 lg:col-span-3"
           >
             {[
               ["今日模型消耗", metrics?.today_tokens_spent],
               ["近30天模型消耗", metrics?.total_tokens_spent],
             ].map(([label, value]) => (
-              <div key={label} className="min-w-0 flex-1 basis-24">
+              <div key={label} className="min-w-0 first:border-r first:border-border first:pr-4">
                 <dt className="text-sm text-muted-foreground">{label}</dt>
                 <dd className="m-0 mt-2 flex flex-wrap items-baseline gap-x-1 text-2xl font-semibold leading-tight tabular-nums">
                   {typeof value === "number" ? formatSmartTokens(value) : "未读取"}
@@ -98,13 +108,6 @@ export function OverviewPage({
           </dl>
         </div>
       </section>
-      <AnalysisRuntimePanel
-        metrics={metrics}
-        loading={metricsLoading}
-        error={errors.metrics}
-        onRetry={() => void viewModel.refreshMetrics()}
-        onOpenConfig={onOpenConfig}
-      />
       {metrics && (
         <OverviewTrendCharts
           initialTrends={metrics.trends}
@@ -112,6 +115,13 @@ export function OverviewPage({
           totalTokens={metrics.total_tokens_spent}
         />
       )}
+      <AnalysisRuntimePanel
+        metrics={metrics}
+        loading={metricsLoading}
+        error={errors.metrics}
+        onRetry={() => void viewModel.refreshMetrics()}
+        onOpenConfig={onOpenConfig}
+      />
       <div className="grid min-w-0 items-start gap-8 border-0 border-t border-solid border-border pt-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
         <div className="min-w-0" aria-busy={loading}>
           {errors.tasks && (

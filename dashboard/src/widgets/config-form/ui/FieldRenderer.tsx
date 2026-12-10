@@ -635,7 +635,7 @@ export function FieldRenderer({
       data-field-key={fieldKey}
       data-modified={modified || undefined}
       className={cn(
-        "grid min-w-0 gap-4 border-solid border-border",
+        "grid min-w-0 gap-3 border-solid border-border",
         isSubField ? "rounded-xl border bg-card p-4" : "border-0 border-b pb-5",
         modified && isSubField && !error && "border-primary-line",
         modified &&
@@ -696,8 +696,8 @@ export function FieldRenderer({
         <div
           id={`${id}-hint`}
           className={cn(
-            "flex min-w-0 items-start gap-2.5 text-sm leading-7 text-muted-foreground",
-            !isSubField && "rounded-xl bg-muted px-3 py-3 sm:px-4",
+            "flex min-w-0 items-start gap-2 text-sm leading-6 text-muted-foreground",
+            !isSubField && "rounded-lg bg-muted px-3 py-2.5",
           )}
         >
           {!isSubField && (

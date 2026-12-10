@@ -313,25 +313,11 @@
   align-items: center;
   gap: 8px;
 }
-.metric-tile dt::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 2px;
-  background: var(--secondary-ink);
-}
 .metric-tile-highlight {
   background: var(--surface-primary);
 }
-.metric-tile-highlight dt::before {
-  background: var(--primary-ink);
-}
 .metric-tile-consumption {
   background: var(--surface-secondary);
-}
-.metric-tile-consumption dt::before {
-  background: var(--content-report);
 }
 .content-icon {
   display: inline-flex;
@@ -358,6 +344,38 @@
   width: 64px;
   height: 64px;
   border-radius: 20px;
+}
+
+/* 文件封面承担预览入口；整行只增加中性边缘层次，保留页面底色。 */
+.report-file-row {
+  transition: box-shadow 160ms ease;
+}
+.report-file-row:hover,
+.report-file-row:focus-within {
+  box-shadow: 0 2px 10px var(--surface-shadow);
+}
+.report-file-cover {
+  cursor: pointer;
+  box-shadow: 0 2px 4px var(--surface-shadow);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.report-file-cover:hover {
+  border-color: var(--primary-line);
+  box-shadow: 0 3px 8px var(--surface-shadow);
+}
+.report-file-cover:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.config-field {
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.config-field:focus-within {
+  box-shadow: 0 2px 8px var(--surface-shadow);
 }
 
 /* 淡色只提示表头、交互焦点和真实选中项，普通数据行保持留白。 */

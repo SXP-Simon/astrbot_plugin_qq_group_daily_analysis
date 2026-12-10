@@ -71,7 +71,7 @@ it("显示报告身份与明确操作，漫画不提供换模板，图片与HTML
   ).not.toBeInTheDocument();
   fireEvent.click(within(rows[0]).getByRole("button", { name: /查看任务/ }));
   expect(onViewTrace).toHaveBeenCalledWith("trace-example");
-  const preview = within(rows[0]).getByRole("button", { name: "预览" });
+  const preview = within(rows[0]).getByRole("button", { name: `预览文件 ${image.filename}` });
   preview.focus();
   fireEvent.click(preview);
   const dialog = screen.getByRole("dialog", { name: "报告预览" });

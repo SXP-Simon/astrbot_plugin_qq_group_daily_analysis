@@ -105,9 +105,9 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
           <section
             key={chart.label}
             aria-label={chart.label}
-            className="min-w-0 rounded-xl bg-muted/40 p-3"
+            className="min-w-0 rounded-xl bg-muted/40 p-4"
           >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <h3 className="m-0 text-base font-medium">{chart.label}</h3>
               <span className="text-sm tabular-nums text-muted-foreground">
                 {vm.displayedRange ? chart.value : "未读取"}
