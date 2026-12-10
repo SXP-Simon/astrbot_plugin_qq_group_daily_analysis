@@ -42,6 +42,12 @@
   --color-content-report-soft: var(--content-report-soft);
   --color-content-media: var(--content-media);
   --color-content-media-soft: var(--content-media-soft);
+  --color-trigger-console: var(--trigger-console);
+  --color-trigger-console-soft: var(--trigger-console-soft);
+  --color-trigger-manual: var(--trigger-manual);
+  --color-trigger-manual-soft: var(--trigger-manual-soft);
+  --color-trigger-automatic: var(--trigger-automatic);
+  --color-trigger-automatic-soft: var(--trigger-automatic-soft);
   --color-surface-primary: var(--surface-primary);
   --color-surface-secondary: var(--surface-secondary);
   --font-sans: "LXGW WenKai Screen", sans-serif;
@@ -88,6 +94,12 @@
   --content-report-soft: var(--muted);
   --content-media: var(--foreground);
   --content-media-soft: var(--muted);
+  --trigger-console: var(--foreground);
+  --trigger-console-soft: var(--muted);
+  --trigger-manual: var(--foreground);
+  --trigger-manual-soft: var(--muted);
+  --trigger-automatic: var(--foreground);
+  --trigger-automatic-soft: var(--muted);
   --surface-primary: var(--card);
   --surface-secondary: var(--card);
   --chart-input: var(--foreground);

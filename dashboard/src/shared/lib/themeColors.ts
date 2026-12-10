@@ -40,6 +40,12 @@ export const HOST_THEME_PROPERTIES = [
   "--content-report-soft",
   "--content-media",
   "--content-media-soft",
+  "--trigger-console",
+  "--trigger-console-soft",
+  "--trigger-manual",
+  "--trigger-manual-soft",
+  "--trigger-automatic",
+  "--trigger-automatic-soft",
   "--chart-input",
   "--chart-output",
   "--chart-trend-input",
@@ -253,7 +259,7 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
   const secondaryTone = blend(secondary, primary, 0.18);
   const related = Math.abs(((secondaryTone.h - primaryTone.h + 540) % 360) - 180);
   const extension = 42 * Math.max(0, 1 - related / 45);
-  // 内容图标沿用宿主主辅色关系；近似种子的额外色相展开仅用于区分类别的图表。
+  // 内容图标沿用宿主主辅色关系；类别标签与图表可使用受控色相展开。
   const reportTone = blend(primary, secondary, 0.32);
   const mediaTone = blend(secondary, primary, 0.32);
   const surface = (tone: Oklch, light: number, dark: number, amount: number) =>
@@ -291,6 +297,22 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
   const mutedForeground: RGB = isDark ? [170, 170, 180] : [98, 102, 108];
   const reportInk = ink(reportTone, isDark ? 0.84 : 0.45);
   const mediaInk = ink(mediaTone, isDark ? 0.84 : 0.45);
+  // 触发来源是类别而非运行状态；只给小标签展开近邻色，无彩色种子仍保持无彩色。
+  const triggerTones = [
+    primaryTone,
+    { ...secondaryTone, h: secondaryTone.h + extension },
+    { ...ambient, h: ambient.h - 36 },
+  ];
+  const triggerColors = triggerTones.map((tone) => {
+    const soft = surface(tone, 0.945, 0.31, 0.3);
+    const text = readable(
+      { ...tone, l: isDark ? 0.84 : 0.45, c: Math.min(tone.c, 0.15) },
+      [background, card, muted, soft],
+      4.5,
+      isDark,
+    );
+    return { soft: css(soft), text: css(text) };
+  });
   const controlSeed = blend(primary, secondary, 0.15);
   const endSeed = blend(primary, secondary, 0.3);
   // 操作面位于较明亮的感知区间，保留主色相并通过色域映射避免荧光裁色。
@@ -394,6 +416,12 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
     "--content-report-soft": css(reportSoft),
     "--content-media": css(mediaInk),
     "--content-media-soft": css(mediaSoft),
+    "--trigger-console": triggerColors[0].text,
+    "--trigger-console-soft": triggerColors[0].soft,
+    "--trigger-manual": triggerColors[1].text,
+    "--trigger-manual-soft": triggerColors[1].soft,
+    "--trigger-automatic": triggerColors[2].text,
+    "--trigger-automatic-soft": triggerColors[2].soft,
     "--chart-input": css(chartInput),
     "--chart-output": css(chartOutput),
     "--chart-trend-input": css(chartInput),

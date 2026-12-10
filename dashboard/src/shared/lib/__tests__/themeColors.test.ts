@@ -103,6 +103,23 @@ const graphicNames = [
 ] as const;
 
 describe("完整主题与独立输入边界", () => {
+  it.each([false, true])("触发来源标签在不同主题下保持文字对比度：深色 %s", (isDark) => {
+    for (const primary of seedColors) {
+      for (const secondary of seedColors) {
+        const styles = getHostThemeStyles({ primary, secondary }, isDark);
+        for (const name of ["console", "manual", "automatic"] as const) {
+          const ink = styles[`--trigger-${name}`];
+          const soft = styles[`--trigger-${name}-soft`];
+          expect(contrast(ink, soft)).toBeGreaterThanOrEqual(4.5);
+          if (primary === "#888888" && secondary === "#888888") {
+            expect(perceptual(ink).c).toBeLessThan(0.004);
+            expect(perceptual(soft).c).toBeLessThan(0.004);
+          }
+        }
+      }
+    }
+  });
+
   it.each([
     undefined,
     null,
