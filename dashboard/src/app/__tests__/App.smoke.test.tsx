@@ -112,7 +112,9 @@ describe("应用全局冒烟与集成测试 (App Smoke & Integration Test)", () 
         await Promise.allSettled(pending);
       });
       expect(screen.getByText("142")).toBeInTheDocument();
-      const platformLabel = screen.getByText(/aiocqhttp_main · 987654321/);
+      const platformLabel = within(
+        screen.getByRole("region", { name: /正在执行中的分析任务/ }),
+      ).getByText(/aiocqhttp · 987654321/);
       expect(platformLabel.parentElement?.querySelector("img")?.src).toContain("onebot.png");
       fireEvent.click(screen.getAllByRole("button", { name: "发起分析" })[0]);
       const form = within(await screen.findByRole("dialog", { name: "发起分析" }));
