@@ -1,6 +1,6 @@
 import { InlineSkeleton, LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { useInitialLoading } from "@/shared/lib/useInitialLoading";
-import { IconRefresh } from "@tabler/icons-react";
+import { IconDatabase, IconFolders, IconRefresh, IconTypography } from "@tabler/icons-react";
 import FolderOpen from "kubai-icons-react/icons/folder-open";
 import type { ManagedPartition } from "@/entities/plugin-data/api/managedFilesApi";
 import { partitionPresentation } from "@/entities/plugin-data/model/partitionPresentation";
@@ -24,12 +24,15 @@ export function StorageOverview({
   return (
     <>
       <dl aria-busy={vm.overviewLoading} className="m-0 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl bg-surface-primary p-4">
-          <dt className="text-sm text-muted-foreground">插件文件占用</dt>
-          <dd className="m-0 mt-1 text-2xl tabular-nums">
+        <div className="metric-tile metric-tile-highlight">
+          <dt className="text-sm text-muted-foreground">
+            <IconDatabase aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />
+            插件文件占用
+          </dt>
+          <dd className="m-0 mt-3 text-2xl font-semibold leading-tight tabular-nums">
             {initialLoading ? <InlineSkeleton /> : unavailable ? "—" : formatBytes(totalBytes)}
           </dd>
-          <dd className="m-0 mt-1 min-h-5 text-sm text-muted-foreground">
+          <dd className="m-0 mt-2 min-h-5 text-sm text-muted-foreground">
             {initialLoading ? (
               <InlineSkeleton className="w-24" />
             ) : !unavailable ? (
@@ -37,19 +40,25 @@ export function StorageOverview({
             ) : null}
           </dd>
         </div>
-        <div className="rounded-xl bg-muted/60 p-4">
-          <dt className="text-sm text-muted-foreground">受管理分区</dt>
-          <dd className="m-0 mt-1 text-2xl tabular-nums">
+        <div className="metric-tile">
+          <dt className="text-sm text-muted-foreground">
+            <IconFolders aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />
+            受管理分区
+          </dt>
+          <dd className="m-0 mt-3 text-2xl font-semibold leading-tight tabular-nums">
             {initialLoading ? <InlineSkeleton /> : unavailable ? "—" : vm.partitions.length}
           </dd>
-          <dd className="m-0 mt-1 text-sm text-muted-foreground">按用途提供管理入口</dd>
+          <dd className="m-0 mt-2 min-h-5 text-sm text-muted-foreground">按用途提供管理入口</dd>
         </div>
-        <div className="rounded-xl bg-surface-secondary p-4">
-          <dt className="text-sm text-muted-foreground">字体与原始素材</dt>
-          <dd className="m-0 mt-1 text-2xl tabular-nums">
+        <div className="metric-tile metric-tile-consumption">
+          <dt className="text-sm text-muted-foreground">
+            <IconTypography aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />
+            字体与原始素材
+          </dt>
+          <dd className="m-0 mt-3 text-2xl font-semibold leading-tight tabular-nums">
             {initialLoading ? <InlineSkeleton /> : unavailable ? "—" : formatBytes(assetBytes)}
           </dd>
-          <dd className="m-0 mt-1 text-sm text-muted-foreground">可按模板补齐和替换</dd>
+          <dd className="m-0 mt-2 min-h-5 text-sm text-muted-foreground">可按模板补齐和替换</dd>
         </div>
       </dl>
       {vm.error && (
