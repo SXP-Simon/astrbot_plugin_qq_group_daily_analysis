@@ -378,6 +378,22 @@
   box-shadow: 0 2px 8px var(--surface-shadow);
 }
 
+/* 横屏与低高度窗口优先保留图片视野，操作提示仍供辅助技术读取。 */
+@media (max-height: 500px) {
+  .preview-dialog {
+    padding: 12px;
+    gap: 8px;
+  }
+  .preview-dialog .image-viewer-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* 淡色只提示表头、交互焦点和真实选中项，普通数据行保持留白。 */
 .ui-data-table thead {
   background: var(--muted);
