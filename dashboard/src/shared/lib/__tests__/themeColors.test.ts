@@ -244,6 +244,25 @@ describe.each([false, true])("最终RGB可读性与色域矩阵（深色 %s）",
     );
   });
 
+  it("内容图标保持同源色相，仅图表对近似主题色扩展色相", () => {
+    for (const [primary, secondary] of [
+      ["#3c96ca", "#2f86bd"],
+      ["#8b5cf6", "#a855f7"],
+      ["#10b981", "#0d9488"],
+      ["#e11d48", "#e11d48"],
+    ]) {
+      const styles = getHostThemeStyles({ primary, secondary }, isDark);
+      const start = perceptual(primary).h;
+      const delta = ((perceptual(secondary).h - start + 540) % 360) - 180;
+      for (const name of ["--content-report", "--content-media"] as const) {
+        const offset = ((perceptual(styles[name]).h - start + 540) % 360) - 180;
+        // 最终整数 RGB 的量化允许两度误差，不能额外旋转到另一色族。
+        expect(offset).toBeGreaterThanOrEqual(Math.min(0, delta) - 2);
+        expect(offset).toBeLessThanOrEqual(Math.max(0, delta) + 2);
+      }
+    }
+  });
+
   it("同色仍有派生层次，互补色不混成灰泥，灰色不凭空变成彩色", () => {
     const same = getHostThemeStyles({ primary: "#3c96ca", secondary: "#3c96ca" }, isDark);
     expect(

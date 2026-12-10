@@ -253,9 +253,9 @@ export function getHostThemeStyles(value: unknown, isDark: boolean): ThemeStyles
   const secondaryTone = blend(secondary, primary, 0.18);
   const related = Math.abs(((secondaryTone.h - primaryTone.h + 540) % 360) - 180);
   const extension = 42 * Math.max(0, 1 - related / 45);
-  // 近似种子向两侧有限展开；中性种子只使用明度层次，不凭空添加彩度。
-  const reportTone = { ...blend(primary, secondary, 0.32), h: primaryTone.h - extension * 0.45 };
-  const mediaTone = { ...blend(secondary, primary, 0.32), h: secondaryTone.h + extension * 0.65 };
+  // 内容图标沿用宿主主辅色关系；近似种子的额外色相展开仅用于区分类别的图表。
+  const reportTone = blend(primary, secondary, 0.32);
+  const mediaTone = blend(secondary, primary, 0.32);
   const surface = (tone: Oklch, light: number, dark: number, amount: number) =>
     toRgb({
       ...tone,
