@@ -460,14 +460,10 @@
 }
 .report-file-cover {
   cursor: pointer;
-  box-shadow: 0 2px 4px var(--surface-shadow);
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+  transition: background-color 160ms ease;
 }
 .report-file-cover:hover {
-  border-color: var(--primary-line);
-  box-shadow: 0 3px 8px var(--surface-shadow);
+  background-color: var(--muted);
 }
 .report-file-cover:focus-visible {
   outline: 2px solid var(--ring);

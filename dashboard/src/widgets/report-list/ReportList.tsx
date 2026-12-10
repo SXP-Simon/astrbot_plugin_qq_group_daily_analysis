@@ -46,7 +46,7 @@ export function ReportList({
               type="button"
               aria-label={`预览文件 ${report.filename}`}
               onClick={() => onPreview(report)}
-              className="report-file-cover flex min-h-24 w-full flex-col items-center justify-center gap-2 self-start rounded-xl border border-solid border-border bg-card px-1 py-3 text-muted-foreground sm:row-span-2 lg:row-span-1"
+              className="report-file-cover flex min-h-24 w-full flex-col items-center justify-center gap-2 self-start rounded-lg border-0 bg-transparent px-1 py-3 text-muted-foreground sm:row-span-2 lg:row-span-1"
             >
               <span className={`content-icon ${fileTone}`}>
                 <Icon data-kubai size={32} trigger="none" />
@@ -110,7 +110,7 @@ export function ReportList({
                 预览
               </Button>
               {!isComic && (
-                <Button variant="tonal" size="sm" onClick={() => onRerender(report)}>
+                <Button variant="outline" size="sm" onClick={() => onRerender(report)}>
                   <IconPalette aria-hidden="true" />
                   换模板
                 </Button>
