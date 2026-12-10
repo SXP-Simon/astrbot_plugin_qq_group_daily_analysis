@@ -61,11 +61,14 @@ export function OverviewPage({
             {errors.metrics}
           </p>
         )}
-        <div className="grid grid-cols-2 items-start gap-x-6 gap-y-5 sm:grid-cols-3">
-          {summaries.map(([label, value, unit]) => (
-            <dl key={label} className="m-0">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {summaries.map(([label, value, unit], index) => (
+            <dl
+              key={label}
+              className={`metric-tile m-0 ${index === 0 ? "metric-tile-highlight" : ""}`}
+            >
               <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="m-0 mt-1 text-xl tabular-nums">
+              <dd className="m-0 mt-2 text-3xl font-semibold leading-tight tabular-nums">
                 {value ?? "未读取"}
                 {value !== undefined && (
                   <span className="ml-1 text-xs text-muted-foreground">{unit}</span>
@@ -76,7 +79,7 @@ export function OverviewPage({
           <dl
             role="group"
             aria-label="模型消耗"
-            className="m-0 flex flex-wrap gap-x-4 gap-y-2 rounded-xl bg-secondary-soft px-3 py-2"
+            className="metric-tile metric-tile-consumption col-span-2 m-0 flex flex-wrap gap-x-6 gap-y-3"
           >
             {[
               ["今日模型消耗", metrics?.today_tokens_spent],
@@ -84,7 +87,7 @@ export function OverviewPage({
             ].map(([label, value]) => (
               <div key={label} className="min-w-0 flex-1 basis-24">
                 <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="m-0 mt-1 flex flex-wrap items-baseline gap-x-1 text-lg tabular-nums">
+                <dd className="m-0 mt-2 flex flex-wrap items-baseline gap-x-1 text-2xl font-semibold leading-tight tabular-nums">
                   {typeof value === "number" ? formatSmartTokens(value) : "未读取"}
                   {typeof value === "number" && (
                     <span className="text-xs text-muted-foreground">Tokens</span>

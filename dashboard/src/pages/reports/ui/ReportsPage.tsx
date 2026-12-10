@@ -1,4 +1,5 @@
 import { LoadingState } from "@/shared/ui/loading-state";
+import Files from "kubai-icons-react/icons/files";
 import { useState } from "react";
 import type { useReportsViewModel } from "@/pages/reports/model/useReportsViewModel";
 import type { ReportItem } from "@/entities/report/model/types";
@@ -88,9 +89,14 @@ export function ReportsPage({ viewModel: vm, onViewTrace }: ReportsPageProps) {
           onViewTrace={onViewTrace}
         />
       ) : !vm.loading && !vm.error ? (
-        <p role="status" className="py-12 text-center text-muted-foreground">
-          暂无符合条件的报告，可调整筛选或发起分析。
-        </p>
+        <div role="status" className="content-empty">
+          <span className="content-icon bg-creative-soft text-creative">
+            <Files data-kubai size={40} trigger="none" />
+          </span>
+          <p className="m-0 text-sm text-muted-foreground">
+            暂无符合条件的报告，可调整筛选或发起分析。
+          </p>
+        </div>
       ) : null}
       {vm.total > 0 && (
         <Pagination

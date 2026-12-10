@@ -1,5 +1,6 @@
 import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
-import { IconFolderOpen, IconRefresh } from "@tabler/icons-react";
+import { IconRefresh } from "@tabler/icons-react";
+import FolderOpen from "kubai-icons-react/icons/folder-open";
 import type { ManagedPartition } from "@/entities/plugin-data/api/managedFilesApi";
 import { partitionPresentation } from "@/entities/plugin-data/model/partitionPresentation";
 import type { useManagedFiles } from "@/features/manage-stored-files/model/useManagedFiles";
@@ -58,8 +59,10 @@ export function StorageOverview({
       )}
       <section className="grid min-w-0 gap-3" aria-label="存储分区明细与管理">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="m-0 flex items-center gap-2 text-base font-medium">
-            <IconFolderOpen size={18} aria-hidden="true" />
+          <h2 className="m-0 flex items-center gap-3 text-base font-medium">
+            <span className="content-icon bg-teal-soft text-teal">
+              <FolderOpen data-kubai size={32} trigger="none" />
+            </span>
             存储分区明细与管理
           </h2>
           <Button variant="outline" disabled={vm.overviewLoading} onClick={() => void vm.refresh()}>
@@ -147,7 +150,7 @@ export function StorageOverview({
                         aria-valuetext={`${Number(ratio.toFixed(1))}%`}
                       >
                         <div
-                          className="h-full rounded-full bg-secondary-ink/50"
+                          className="h-full rounded-full bg-secondary-ink"
                           style={{ width: `${ratio}%` }}
                         />
                       </div>
@@ -176,7 +179,12 @@ export function StorageOverview({
             </tbody>
           </table>
           {!vm.partitions.length && !vm.overviewLoading && !vm.error && (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">暂无受管理分区</p>
+            <div className="content-empty border-0">
+              <span className="content-icon bg-teal-soft text-teal">
+                <FolderOpen data-kubai size={40} trigger="none" />
+              </span>
+              <p className="m-0 text-sm text-muted-foreground">暂无受管理分区</p>
+            </div>
           )}
         </div>
       </section>
