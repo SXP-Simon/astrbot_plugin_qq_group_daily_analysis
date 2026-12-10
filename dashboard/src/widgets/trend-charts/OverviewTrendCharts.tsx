@@ -1,4 +1,4 @@
-import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { InlineSkeleton, LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { resolveChartColor } from "@/shared/lib/chartColors";
 import { memo } from "react";
 import ReactECharts from "echarts-for-react";
@@ -13,6 +13,7 @@ import { TrendDataTables } from "./TrendDataTables";
 
 interface OverviewTrendChartsProps {
   initialTrends?: AnalyticsTrendsResponse;
+  waitingForSummary?: boolean;
   totalTraces?: number;
   totalTokens?: number;
 }
@@ -20,8 +21,9 @@ interface OverviewTrendChartsProps {
 // 运行中任务每秒刷新耗时；相同趋势数据不应重设图表并打断悬浮提示。
 export const OverviewTrendCharts = memo(function OverviewTrendCharts({
   initialTrends,
+  waitingForSummary = false,
 }: OverviewTrendChartsProps) {
-  const vm = useOverviewTrends(initialTrends);
+  const vm = useOverviewTrends(initialTrends, waitingForSummary);
   useTheme();
   const style = getComputedStyle(document.documentElement);
   const color = (name: string) => resolveChartColor(style.getPropertyValue(name), style.color);
@@ -106,7 +108,7 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <h3 className="m-0 text-base font-medium">{chart.label}</h3>
               <span className="text-sm tabular-nums text-muted-foreground">
-                {vm.displayedRange ? chart.value : "未读取"}
+                {vm.displayedRange ? chart.value : vm.loading ? <InlineSkeleton /> : "—"}
               </span>
             </div>
             {vm.loading && !vm.displayedRange ? (

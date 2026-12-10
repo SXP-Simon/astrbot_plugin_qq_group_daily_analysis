@@ -64,7 +64,9 @@ export function AnalysisRuntimePanel({
                   : "读取失败，请重试"
                 : runtime
                   ? `读取于 ${new Date(runtime.captured_at * 1000).toLocaleTimeString("zh-CN")}`
-                  : "状态尚未读取"}
+                  : metrics
+                    ? "未提供运行状态"
+                    : "运行状态不可用"}
           </span>
           {error && !loading && (
             <Button variant="outline" size="sm" onClick={onRetry}>
@@ -135,7 +137,7 @@ export function AnalysisRuntimePanel({
                   : "text-sm text-muted-foreground"
               }
             >
-              {runtime ? `${cooling} 冷却 · ${recovering} 待恢复` : metrics ? "未读取" : null}
+              {runtime ? `${cooling} 冷却 · ${recovering} 待恢复` : null}
             </span>
           </div>
 
@@ -143,6 +145,9 @@ export function AnalysisRuntimePanel({
             <div className="min-h-40 py-3">
               <LoadingSkeleton />
             </div>
+          )}
+          {!showSkeleton && metrics && !runtime && (
+            <p className="m-0 py-3 text-sm text-muted-foreground">宿主未提供模型运行状态。</p>
           )}
           {runtime &&
             (circuits.length === 0 ? (

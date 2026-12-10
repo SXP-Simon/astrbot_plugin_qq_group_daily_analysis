@@ -152,7 +152,10 @@ export function ContextInsightPage({ viewModel: vm, onViewTrace }: ContextInsigh
             {vm.detailLoading && vm.hasDetail && (
               <LoadingState overlay>正在读取这项任务的明细…</LoadingState>
             )}
-            <ContextFunnelWidget metrics={vm.contextMetrics} />
+            <ContextFunnelWidget
+              metrics={vm.contextMetrics}
+              loading={!vm.hasDetail && !vm.detailError}
+            />
             <TokenChartWidget
               loading={!vm.hasDetail && !vm.detailError}
               tokenUsage={vm.tokenUsage}

@@ -1,6 +1,6 @@
 import { AnalysisRuntimePanel } from "@/widgets/analysis-runtime/ui/AnalysisRuntimePanel";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
-import { LoadingState } from "@/shared/ui/loading-state";
+import { InlineSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { ActiveTaskBoard } from "@/widgets/active-task-board/ActiveTaskBoard";
 import { OverviewTrendCharts } from "@/widgets/trend-charts/OverviewTrendCharts";
@@ -42,6 +42,7 @@ export function OverviewPage({
     handleAcknowledge,
   } = viewModel;
   const initialRecentLoading = useInitialLoading(recentLoading, attentionTraces.length > 0);
+  const initialMetricsLoading = !metrics && metricsLoading;
   const summaries = [
     ["今日分析", metrics?.today_traces, "次"],
     ["今日群聊", metrics?.today_active_groups, "个"],
@@ -56,7 +57,12 @@ export function OverviewPage({
           {feedback}
         </p>
       )}
-      <section aria-labelledby="overview-metrics" className="min-w-0">
+      <section
+        aria-labelledby="overview-metrics"
+        className="relative min-w-0"
+        aria-busy={metricsLoading}
+      >
+        {initialMetricsLoading && <LoadingState overlay>正在读取统计…</LoadingState>}
         <h2 id="overview-metrics" className="m-0 mb-4 text-lg font-medium">
           分析统计
         </h2>
@@ -80,7 +86,7 @@ export function OverviewPage({
                 <dd
                   className={`m-0 mt-3 font-semibold leading-tight tabular-nums ${index === 0 ? "text-4xl lg:mb-1 lg:mt-6 lg:text-6xl" : "text-3xl"}`}
                 >
-                  {value ?? "未读取"}
+                  {initialMetricsLoading ? <InlineSkeleton /> : (value ?? "—")}
                   {value !== undefined && (
                     <span className="ml-1 text-xs text-muted-foreground">{unit}</span>
                   )}
@@ -99,8 +105,14 @@ export function OverviewPage({
             ].map(([label, value]) => (
               <div key={label} className="min-w-0 first:border-r first:border-border first:pr-4">
                 <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="m-0 mt-2 flex flex-wrap items-baseline gap-x-1 text-2xl font-semibold leading-tight tabular-nums">
-                  {typeof value === "number" ? formatSmartTokens(value) : "未读取"}
+                <dd className="m-0 mt-2 flex min-h-[1.25em] flex-wrap items-baseline gap-x-1 text-2xl font-semibold leading-tight tabular-nums">
+                  {initialMetricsLoading ? (
+                    <InlineSkeleton />
+                  ) : typeof value === "number" ? (
+                    formatSmartTokens(value)
+                  ) : (
+                    "—"
+                  )}
                   {typeof value === "number" && (
                     <span className="text-xs text-muted-foreground">Tokens</span>
                   )}
@@ -110,11 +122,12 @@ export function OverviewPage({
           </dl>
         </div>
       </section>
-      {metrics && (
+      {(metrics || initialMetricsLoading) && (
         <OverviewTrendCharts
-          initialTrends={metrics.trends}
-          totalTraces={metrics.total_traces}
-          totalTokens={metrics.total_tokens_spent}
+          waitingForSummary={initialMetricsLoading}
+          initialTrends={metrics?.trends}
+          totalTraces={metrics?.total_traces}
+          totalTokens={metrics?.total_tokens_spent}
         />
       )}
       <AnalysisRuntimePanel

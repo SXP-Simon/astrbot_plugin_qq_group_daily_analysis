@@ -1,4 +1,4 @@
-import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { InlineSkeleton, LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { IconRefresh } from "@tabler/icons-react";
 import FolderOpen from "kubai-icons-react/icons/folder-open";
@@ -20,30 +20,34 @@ export function StorageOverview({
 }) {
   const { totalBytes, totalFiles, assetBytes } = vm.totals;
   const initialLoading = useInitialLoading(vm.overviewLoading, vm.partitions.length > 0);
-  const unavailable = !vm.partitions.length && (vm.overviewLoading || !!vm.error);
+  const unavailable = !vm.partitions.length && (initialLoading || !!vm.error);
   return (
     <>
       <dl aria-busy={vm.overviewLoading} className="m-0 grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl bg-surface-primary p-4">
           <dt className="text-sm text-muted-foreground">插件文件占用</dt>
           <dd className="m-0 mt-1 text-2xl tabular-nums">
-            {unavailable ? "—" : formatBytes(totalBytes)}
+            {initialLoading ? <InlineSkeleton /> : unavailable ? "—" : formatBytes(totalBytes)}
           </dd>
-          {!unavailable && (
-            <dd className="m-0 mt-1 text-sm text-muted-foreground">共 {totalFiles} 个文件</dd>
-          )}
+          <dd className="m-0 mt-1 min-h-5 text-sm text-muted-foreground">
+            {initialLoading ? (
+              <InlineSkeleton className="w-24" />
+            ) : !unavailable ? (
+              `共 ${totalFiles} 个文件`
+            ) : null}
+          </dd>
         </div>
         <div className="rounded-xl bg-muted/60 p-4">
           <dt className="text-sm text-muted-foreground">受管理分区</dt>
           <dd className="m-0 mt-1 text-2xl tabular-nums">
-            {unavailable ? "—" : vm.partitions.length}
+            {initialLoading ? <InlineSkeleton /> : unavailable ? "—" : vm.partitions.length}
           </dd>
           <dd className="m-0 mt-1 text-sm text-muted-foreground">按用途提供管理入口</dd>
         </div>
         <div className="rounded-xl bg-surface-secondary p-4">
           <dt className="text-sm text-muted-foreground">字体与原始素材</dt>
           <dd className="m-0 mt-1 text-2xl tabular-nums">
-            {unavailable ? "—" : formatBytes(assetBytes)}
+            {initialLoading ? <InlineSkeleton /> : unavailable ? "—" : formatBytes(assetBytes)}
           </dd>
           <dd className="m-0 mt-1 text-sm text-muted-foreground">可按模板补齐和替换</dd>
         </div>

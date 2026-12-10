@@ -2,6 +2,20 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { IconLoader2 } from "@tabler/icons-react";
 import { cn } from "@/shared/lib/cn";
 
+/** 在原文字行内预留数值空间，加载期间不把未知值表达为零或缺失记录。 */
+export function InlineSkeleton({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-slot="inline-skeleton"
+      className={cn(
+        "inline-block h-[0.8em] w-[4ch] max-w-full rounded bg-muted align-baseline motion-safe:animate-pulse",
+        className,
+      )}
+    />
+  );
+}
+
 /** 在请求所属区域显示加载反馈；骨架只占位，不冒充真实数据。 */
 export function LoadingState({
   children,
