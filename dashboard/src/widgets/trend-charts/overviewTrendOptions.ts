@@ -157,7 +157,6 @@ export function createOverviewTrendOptions(
         data: ["输入", "输出"],
         itemWidth: 20,
         itemHeight: 12,
-        formatter: (name: string) => `${name} · ${name === "输入" ? "实心" : "斜纹"}`,
         textStyle: { color: colors.muted, fontSize: 12 },
       },
       tooltip: {

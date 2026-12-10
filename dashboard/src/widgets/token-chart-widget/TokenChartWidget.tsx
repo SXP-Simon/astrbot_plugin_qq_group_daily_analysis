@@ -210,7 +210,6 @@ export function TokenChartWidget({
                 style={{ background: color("--chart-input") }}
               />
               {canStack ? "输入" : "模块总量"}
-              {canStack && <span>· 实心</span>}
             </span>
             {canStack && (
               <span className="inline-flex items-center gap-1.5">
@@ -223,7 +222,6 @@ export function TokenChartWidget({
                   }}
                 />
                 输出
-                <span>· 斜纹</span>
               </span>
             )}
           </div>

@@ -71,8 +71,8 @@ it("系列同色时，真实 SVG 仍输出纹理与可对应服务商图例的�
       if (index === 1) {
         expect(container.querySelector("pattern")).not.toBeNull();
         expect(container.querySelector('path[fill^="url("]')).not.toBeNull();
-        expect(container.textContent).toContain("输入 · 实心");
-        expect(container.textContent).toContain("输出 · 斜纹");
+        expect(container.textContent).toContain("输入");
+        expect(container.textContent).toContain("输出");
       } else {
         expect(container.querySelector("pattern")).toBeNull();
         const labels = [...container.querySelectorAll("text")].map((node) => node.textContent);
