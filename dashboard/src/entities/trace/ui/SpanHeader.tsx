@@ -4,6 +4,8 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconLoader2,
+  IconCircle,
+  IconCheck,
 } from "@tabler/icons-react";
 import { resolveSpanOutcome } from "@/entities/trace/model/spanOutcome";
 import { getRenderAttemptDiagnostic } from "@/entities/trace/model/renderAttempts";
@@ -92,7 +94,7 @@ export function SpanHeader({
             <IconChevronRight size={16} aria-hidden="true" />
           )
         ) : (
-          <IconChevronRight size={16} aria-hidden="true" />
+          <IconCircle size={12} className="stage-leaf" aria-hidden="true" />
         )}
         <span className="stage-name">
           {formatStageName(stageName)}
@@ -103,10 +105,11 @@ export function SpanHeader({
         {hasChildren && <small>含子阶段</small>}
       </span>
       <span className="stage-row-meta">
-        {outcome === "running" && taskStatus === "running" && (
-          <IconLoader2 size={14} className="animate-spin" aria-hidden="true" />
-        )}
         <span className="stage-status">
+          {outcome === "running" && taskStatus === "running" && (
+            <IconLoader2 size={14} className="motion-safe:animate-spin" aria-hidden="true" />
+          )}
+          {outcome === "success" && <IconCheck size={14} aria-hidden="true" />}
           {outcome === "warning" && <IconAlertTriangle size={14} aria-hidden="true" />}
           {outcome === "failed" && <IconAlertCircle size={14} aria-hidden="true" />}
           {labels[outcome]} ({timing.live ? "已运行 " : ""}

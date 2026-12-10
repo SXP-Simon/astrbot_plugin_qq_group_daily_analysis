@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconCopy } from "@tabler/icons-react";
+import { IconCopy, IconClock, IconMessages, IconCoins, IconFiles } from "@tabler/icons-react";
 import type { TraceRecord } from "@/entities/trace/model/types";
 import {
   formatDuration,
@@ -66,9 +66,12 @@ export function TraceSummaryCard({
           历史快照缺失，本次续跑已改为重新拉取消息并分析。
         </p>
       )}
-      <dl className="m-0 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <dl className="m-0 grid grid-cols-2 gap-x-5 gap-y-4 rounded-xl border border-solid border-border p-4 sm:grid-cols-4 [&_dt]:flex [&_dt]:items-center [&_dt]:gap-1.5 [&_dd]:mt-2 [&_dd]:tabular-nums">
         <div>
-          <dt className="text-sm text-muted-foreground">已记录耗时</dt>
+          <dt className="text-xs text-muted-foreground">
+            <IconClock aria-hidden="true" className="size-4 text-primary-ink" />
+            已记录耗时
+          </dt>
           <dd className="m-0 text-xl">
             {duration != null && Number.isFinite(duration) && duration >= 0
               ? duration === 0
@@ -78,20 +81,29 @@ export function TraceSummaryCard({
           </dd>
         </div>
         <div>
-          <dt className="text-sm text-muted-foreground">有效 / 拉取消息</dt>
+          <dt className="text-xs text-muted-foreground">
+            <IconMessages aria-hidden="true" className="size-4 text-primary-ink" />
+            有效 / 拉取消息
+          </dt>
           <dd className="m-0 text-xl">
             {cleaned?.toLocaleString() ?? "—"}
             <span className="text-sm text-muted-foreground"> / {raw?.toLocaleString() ?? "—"}</span>
           </dd>
         </div>
         <div>
-          <dt className="text-sm text-muted-foreground">消耗 Tokens</dt>
+          <dt className="text-xs text-muted-foreground">
+            <IconCoins aria-hidden="true" className="size-4 text-secondary-ink" />
+            消耗 Tokens
+          </dt>
           <dd className="m-0 text-xl">
             {formatTokens(trace.token_usage?.total_tokens ?? trace.total_tokens ?? undefined)}
           </dd>
         </div>
         <div>
-          <dt className="text-sm text-muted-foreground">报告文件</dt>
+          <dt className="text-xs text-muted-foreground">
+            <IconFiles aria-hidden="true" className="size-4 text-secondary-ink" />
+            报告文件
+          </dt>
           <dd className="m-0 text-xl">
             {files.length} <span className="text-sm">份</span>
           </dd>
