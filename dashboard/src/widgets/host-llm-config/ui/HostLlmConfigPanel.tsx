@@ -10,6 +10,7 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 import { Button } from "@/shared/ui/button";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { SearchSelect } from "@/shared/ui/search-select";
 import { ModelIcon } from "@/entities/config/ui/ModelIcon";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
@@ -27,8 +28,10 @@ export function HostLlmConfigPanel({
   return (
     <section
       aria-label="宿主模型与调用顺序"
-      className="min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-6"
+      className="relative min-w-0 space-y-6 rounded-2xl border border-border bg-card p-5 sm:p-6"
+      aria-busy={vm.loading}
     >
+      {vm.loading && <LoadingState overlay>正在读取宿主模型配置…</LoadingState>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h3 className="m-0 flex flex-wrap items-center gap-2 text-base font-medium">
@@ -80,11 +83,7 @@ export function HostLlmConfigPanel({
           {vm.groupError}
         </p>
       )}
-      {vm.loading && (
-        <p role="status" className="text-sm text-muted-foreground">
-          正在读取宿主模型配置…
-        </p>
-      )}
+      {vm.loading && !vm.data && <LoadingSkeleton variant="list" />}
       {vm.error && (
         <p role="alert" className="text-sm text-destructive">
           {vm.error}

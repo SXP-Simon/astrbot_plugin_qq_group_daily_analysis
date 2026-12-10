@@ -113,8 +113,11 @@ export function LogFilterBar(props: LogFilterBarProps) {
           disabled={props.loading || props.clearing}
           onClick={props.onRefresh}
         >
-          <IconRefresh aria-hidden="true" />
-          {props.loading ? "刷新中…" : "刷新"}
+          <IconRefresh
+            aria-hidden="true"
+            className={props.loading ? "animate-spin motion-reduce:animate-none" : ""}
+          />
+          刷新
         </Button>
         <Button
           variant="ghost"

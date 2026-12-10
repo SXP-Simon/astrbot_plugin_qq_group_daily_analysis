@@ -1,4 +1,5 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { IconLoader2, IconArrowUpRight } from "@tabler/icons-react";
 import { Button } from "@/shared/ui/button";
 import { SearchSelect } from "@/shared/ui/search-select";
@@ -16,6 +17,7 @@ interface ContextInsightPageProps {
 }
 
 export function ContextInsightPage({ viewModel: vm, onViewTrace }: ContextInsightPageProps) {
+  const initialLoading = useInitialLoading(vm.loading, vm.traces.length > 0);
   return (
     <div className="space-y-6">
       <TraceFilterBar
@@ -79,18 +81,17 @@ export function ContextInsightPage({ viewModel: vm, onViewTrace }: ContextInsigh
             />
           </div>
         </div>
-        {vm.loading && (
-          <LoadingState skeleton={!vm.traces.length} className="m-0 text-sm text-muted-foreground">
-            正在读取分析记录…
-          </LoadingState>
-        )}
-        {vm.traces.length > 0 && (
-          <AnalysisTimelinePicker
-            traces={vm.traces}
-            selectedTrace={vm.selectedTrace}
-            onSelectTrace={vm.setSelectedTrace}
-          />
-        )}
+        <div className="relative" aria-busy={vm.loading}>
+          {vm.loading && <LoadingState overlay>正在读取分析记录…</LoadingState>}
+          {initialLoading && <LoadingSkeleton variant="cards" />}
+          {vm.traces.length > 0 && (
+            <AnalysisTimelinePicker
+              traces={vm.traces}
+              selectedTrace={vm.selectedTrace}
+              onSelectTrace={vm.setSelectedTrace}
+            />
+          )}
+        </div>
         {vm.hasMore && (
           <Button
             variant="outline"
@@ -142,17 +143,15 @@ export function ContextInsightPage({ viewModel: vm, onViewTrace }: ContextInsigh
               </Button>
             )}
           </div>
-          {vm.detailLoading && (
-            <LoadingState className="m-0 text-sm text-muted-foreground">
-              正在读取这项任务的明细…
-            </LoadingState>
-          )}
           {vm.detailError && (
             <p role="alert" className="m-0 text-sm text-destructive">
               {vm.detailError}
             </p>
           )}
-          <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="relative grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            {vm.detailLoading && vm.hasDetail && (
+              <LoadingState overlay>正在读取这项任务的明细…</LoadingState>
+            )}
             <ContextFunnelWidget metrics={vm.contextMetrics} />
             <TokenChartWidget
               loading={!vm.hasDetail && !vm.detailError}
@@ -161,7 +160,7 @@ export function ContextInsightPage({ viewModel: vm, onViewTrace }: ContextInsigh
             />
           </div>
         </section>
-      ) : !vm.loading && !vm.error && !vm.selectionMissing ? (
+      ) : !initialLoading && !vm.error && !vm.selectionMissing ? (
         <p role="status" className="py-12 text-center text-muted-foreground">
           暂无符合条件的分析记录，可调整筛选或发起分析。
         </p>

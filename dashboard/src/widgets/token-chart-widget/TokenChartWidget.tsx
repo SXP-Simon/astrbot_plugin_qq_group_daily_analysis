@@ -1,4 +1,4 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { resolveChartColor } from "@/shared/lib/chartColors";
 import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
@@ -33,10 +33,15 @@ export function TokenChartWidget({
       <section
         aria-label="模型消耗"
         aria-busy="true"
-        className="min-w-0 space-y-5 rounded-2xl border border-solid border-border bg-card p-4 sm:p-5"
+        className="relative min-w-0 space-y-5 rounded-2xl border border-solid border-border bg-card p-4 sm:p-5"
       >
-        <h2 className="m-0 text-lg font-medium">模型消耗</h2>
-        <LoadingState skeleton>正在读取模型用量…</LoadingState>
+        <LoadingState overlay>正在读取模型用量…</LoadingState>
+        <h2 className="m-0 flex items-center gap-2 text-base font-medium">
+          <IconChartBar aria-hidden="true" className="size-5 text-primary-ink" />
+          模型消耗
+        </h2>
+        <LoadingSkeleton />
+        <LoadingSkeleton variant="chart" />
       </section>
     );
   const style = getComputedStyle(document.documentElement);

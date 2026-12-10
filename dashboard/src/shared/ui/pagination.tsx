@@ -38,16 +38,16 @@ export function Pagination({
       aria-label="分页"
       className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm"
     >
-      <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+      <div className="flex items-center gap-2 text-muted-foreground">
         <span>共 {total.toLocaleString()} 条记录</span>
-        <span aria-live="polite" className="inline-flex items-center gap-1.5">
+        <span aria-live="polite" className="inline-flex size-4 shrink-0 items-center">
           {loading && (
             <>
               <IconLoader2
                 aria-hidden="true"
                 className="size-4 animate-spin motion-reduce:animate-none"
               />
-              正在读取第 {page} 页…
+              <span className="sr-only">正在读取第 {page} 页…</span>
             </>
           )}
         </span>

@@ -5,6 +5,8 @@ import { StatusTag } from "@/shared/ui/StatusTag";
 import { TriggerTypeTag } from "@/shared/ui/TriggerTypeTag";
 import { Button } from "@/shared/ui/button";
 import { Pagination } from "@/shared/ui/pagination";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
+import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { formatDuration, formatTokens, formatTimestamp } from "@/shared/lib/formatters";
 
 interface TraceTableProps {
@@ -39,13 +41,10 @@ export function TraceTable({
   onPageChange,
   onSortChange,
 }: TraceTableProps) {
+  const initialLoading = useInitialLoading(loading, traces.length > 0);
   return (
-    <div aria-busy={loading}>
-      {loading && (
-        <p role="status" className="text-sm text-muted-foreground">
-          正在更新分析记录…
-        </p>
-      )}
+    <div className="relative" aria-busy={loading}>
+      {loading && <LoadingState overlay>正在更新分析记录…</LoadingState>}
       <div
         className="overflow-x-auto rounded-xl border border-solid border-border bg-card focus-visible:outline-2 focus-visible:outline-ring"
         role="region"
@@ -102,6 +101,13 @@ export function TraceTable({
             </tr>
           </thead>
           <tbody>
+            {initialLoading && (
+              <tr>
+                <td colSpan={9} className="p-4">
+                  <LoadingSkeleton variant="table" />
+                </td>
+              </tr>
+            )}
             {traces.map((trace) => {
               const hasWarning =
                 Boolean(trace.extra?.has_warnings) ||
@@ -194,7 +200,7 @@ export function TraceTable({
             })}
           </tbody>
         </table>
-        {!loading && traces.length === 0 && (
+        {!initialLoading && traces.length === 0 && (
           <p className="py-12 text-center text-muted-foreground">暂无符合条件的分析记录</p>
         )}
       </div>

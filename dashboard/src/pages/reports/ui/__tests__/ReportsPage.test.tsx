@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReportsPage } from "@/pages/reports/ui/ReportsPage";
 import { useReportsViewModel } from "@/pages/reports/model/useReportsViewModel";
@@ -57,6 +57,29 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.resetAllMocks());
+
+it("刷新等待与失败期间保留报告列表和预览入口", async () => {
+  const view = render(<Page />);
+  const list = await screen.findByRole("list", { name: "报告文件" });
+  let rejectRefresh!: (reason: Error) => void;
+  vi.mocked(fetchReportHistory).mockReturnValueOnce(
+    new Promise((_, reject) => {
+      rejectRefresh = reject;
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+  expect(screen.getByRole("list", { name: "报告文件" })).toBe(list);
+  expect(view.container.querySelector(".loading-placeholder")).toBeNull();
+  expect(screen.getByText("正在读取报告…").closest('[role="status"]')).toHaveClass(
+    "loading-refresh",
+  );
+  expect(within(list).getByRole("button", { name: `预览文件 ${image.filename}` })).toBeEnabled();
+  await waitFor(() => expect(fetchReportHistory).toHaveBeenCalledTimes(2));
+  await act(async () => rejectRefresh(new Error("暂不可用")));
+  expect(screen.getByRole("list", { name: "报告文件" })).toBe(list);
+  expect(screen.getByRole("alert")).toHaveTextContent("保留");
+  expect(view.container.querySelector(".loading-refresh")).toBeNull();
+});
 
 it("显示报告身份与明确操作，漫画不提供换模板，图片与HTML预览和关联任务保留", async () => {
   render(<Page />);

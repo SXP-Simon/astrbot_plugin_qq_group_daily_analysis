@@ -1,4 +1,4 @@
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { resolveChartColor } from "@/shared/lib/chartColors";
 import { memo } from "react";
 import ReactECharts from "echarts-for-react";
@@ -87,11 +87,6 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
           </Button>
         </div>
       </div>
-      {vm.loading && (
-        <LoadingState skeleton={!vm.points.length} className="text-sm text-muted-foreground">
-          正在读取{selectedLabel}…
-        </LoadingState>
-      )}
       {vm.error && (
         <p role="alert" className="text-sm text-destructive">
           {vm.error}
@@ -100,7 +95,8 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
       {displayedLabel && (vm.error || vm.range !== vm.displayedRange) && (
         <p className="text-sm text-muted-foreground">当前保留的是{displayedLabel}的数据。</p>
       )}
-      <div className="grid min-w-0 gap-6 lg:grid-cols-3">
+      <div className="relative grid min-w-0 gap-6 lg:grid-cols-3">
+        {vm.loading && <LoadingState overlay>正在读取{selectedLabel}…</LoadingState>}
         {charts.map((chart, index) => (
           <section
             key={chart.label}
@@ -113,7 +109,9 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
                 {vm.displayedRange ? chart.value : "未读取"}
               </span>
             </div>
-            {chart.hasData && index === 2 ? (
+            {vm.loading && !vm.displayedRange ? (
+              <LoadingSkeleton variant="chart" />
+            ) : chart.hasData && index === 2 ? (
               <div className="grid min-h-[230px] grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] items-center gap-3">
                 {providerTotal > 0 ? (
                   <ReactECharts
@@ -164,7 +162,7 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
                 opts={{ renderer: "svg" }}
               />
             ) : (
-              <p className="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
+              <p className="m-0 flex min-h-[230px] items-center justify-center text-sm text-muted-foreground">
                 {vm.displayedRange ? "此范围暂无记录" : "暂无可显示的数据"}
               </p>
             )}

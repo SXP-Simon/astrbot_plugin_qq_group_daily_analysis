@@ -154,7 +154,7 @@ export function TemplateSelectorRenderer({
   ) : null;
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="relative grid min-w-0 gap-3" aria-busy={loading}>
       {error && (
         <Alert variant="destructive">
           {error}
@@ -163,9 +163,7 @@ export function TemplateSelectorRenderer({
           </Button>
         </Alert>
       )}
-      {loading && (
-        <LoadingState className="m-0 text-sm text-muted-foreground">正在读取模板列表…</LoadingState>
-      )}
+      {loading && <LoadingState overlay>正在读取模板列表…</LoadingState>}
       {ready && !remoteTemplates.length && (
         <p className="m-0 text-sm text-muted-foreground">暂无可用模板，请安装模板或刷新列表。</p>
       )}

@@ -314,6 +314,50 @@
   animation: page-enter 180ms ease-out;
 }
 
+/* 刷新反馈脱离文档流，保留内容高度和焦点，不遮挡原有操作。 */
+.loading-refresh {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  pointer-events: none;
+}
+.loading-refresh::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary-ink), transparent);
+  background-size: 200% 100%;
+  animation: loading-stream 1.5s linear infinite;
+}
+.loading-refresh > div:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes loading-stream {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-refresh::before {
+    animation: none;
+  }
+}
+
 /* 主操作沿用浅底、主题描边与同色系文字，强调轮廓而非大块填色。 */
 .ui-button-primary {
   border-width: 1.5px;

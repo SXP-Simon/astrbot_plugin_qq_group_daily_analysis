@@ -1,6 +1,7 @@
 import { AnalysisRuntimePanel } from "@/widgets/analysis-runtime/ui/AnalysisRuntimePanel";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
 import { LoadingState } from "@/shared/ui/loading-state";
+import { useInitialLoading } from "@/shared/lib/useInitialLoading";
 import { ActiveTaskBoard } from "@/widgets/active-task-board/ActiveTaskBoard";
 import { OverviewTrendCharts } from "@/widgets/trend-charts/OverviewTrendCharts";
 import { Button } from "@/shared/ui/button";
@@ -40,6 +41,7 @@ export function OverviewPage({
     acknowledgementError,
     handleAcknowledge,
   } = viewModel;
+  const initialRecentLoading = useInitialLoading(recentLoading, attentionTraces.length > 0);
   const summaries = [
     ["今日分析", metrics?.today_traces, "次"],
     ["今日群聊", metrics?.today_active_groups, "个"],
@@ -123,7 +125,8 @@ export function OverviewPage({
         onOpenConfig={onOpenConfig}
       />
       <div className="grid min-w-0 items-start gap-8 border-0 border-t border-solid border-border pt-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
-        <div className="min-w-0" aria-busy={loading}>
+        <div className="relative min-w-0" aria-busy={loading}>
+          {loading && tasksLoaded && <LoadingState overlay>正在更新运行中任务…</LoadingState>}
           {errors.tasks && (
             <p role="alert" className="mb-3 text-sm text-destructive">
               {errors.tasks}
@@ -154,8 +157,12 @@ export function OverviewPage({
         </div>
         <section
           aria-labelledby="overview-attention"
-          className="min-w-0 rounded-xl bg-muted/50 p-4"
+          className="relative min-w-0 rounded-xl bg-muted/50 p-4"
+          aria-busy={recentLoading}
         >
+          {recentLoading && !initialRecentLoading && (
+            <LoadingState overlay>正在更新近期记录…</LoadingState>
+          )}
           <h2 id="overview-attention" className="m-0 text-lg font-medium">
             需要关注
           </h2>
@@ -181,7 +188,7 @@ export function OverviewPage({
             </p>
           )}
           {attentionTraces.length === 0 ? (
-            recentLoading ? (
+            initialRecentLoading ? (
               <LoadingState skeleton className="my-5">
                 正在读取记录…
               </LoadingState>

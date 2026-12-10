@@ -76,36 +76,39 @@ export function LogsPage({ viewModel: vm, onViewTrace }: LogsPageProps) {
           </Button>
         )}
       </div>
-      <div
-        ref={logBox}
-        role="region"
-        aria-label="日志内容"
-        tabIndex={0}
-        aria-busy={vm.loading}
-        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 80)}
-        onKeyDown={(event) => {
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
-            event.preventDefault();
-            const range = document.createRange();
-            range.selectNodeContents(event.currentTarget);
-            const selection = window.getSelection();
-            selection?.removeAllRanges();
-            selection?.addRange(range);
-          }
-        }}
-        className="h-[65dvh] min-h-80 overflow-auto rounded-xl border border-solid border-border bg-card p-2 font-sans text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {!vm.logs.length ? (
-          vm.loading ? (
-            <LoadingState skeleton className="p-4">
-              正在加载日志…
-            </LoadingState>
+      <div className="relative">
+        {vm.loading && vm.logs.length > 0 && <LoadingState overlay>正在刷新日志…</LoadingState>}
+        <div
+          ref={logBox}
+          role="region"
+          aria-label="日志内容"
+          tabIndex={0}
+          aria-busy={vm.loading}
+          onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 80)}
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+              event.preventDefault();
+              const range = document.createRange();
+              range.selectNodeContents(event.currentTarget);
+              const selection = window.getSelection();
+              selection?.removeAllRanges();
+              selection?.addRange(range);
+            }
+          }}
+          className="h-[65dvh] min-h-80 overflow-auto rounded-xl border border-solid border-border bg-card p-2 font-sans text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {!vm.logs.length ? (
+            vm.loading ? (
+              <LoadingState skeleton className="p-4">
+                正在加载日志…
+              </LoadingState>
+            ) : (
+              <p className="py-12 text-center text-muted-foreground">暂无匹配的插件运行日志</p>
+            )
           ) : (
-            <p className="py-12 text-center text-muted-foreground">暂无匹配的插件运行日志</p>
-          )
-        ) : (
-          vm.logs.map((item) => <LogEntry key={item.id} item={item} onViewTrace={onViewTrace} />)
-        )}
+            vm.logs.map((item) => <LogEntry key={item.id} item={item} onViewTrace={onViewTrace} />)
+          )}
+        </div>
       </div>
       <Dialog
         open={confirmClear}

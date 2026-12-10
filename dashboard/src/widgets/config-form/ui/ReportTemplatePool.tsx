@@ -3,7 +3,7 @@ import { useReportTemplates } from "@/entities/report/model/useReportTemplates";
 import { cn } from "@/shared/lib/cn";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
-import { LoadingState } from "@/shared/ui/loading-state";
+import { LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 
 export function ReportTemplatePool({
   id,
@@ -27,8 +27,8 @@ export function ReportTemplatePool({
   const activeCount = compatible.filter((item) => selected.includes(item.id)).length;
 
   return (
-    <div className="grid min-w-0 gap-3">
-      {loading && <LoadingState>正在读取模板列表…</LoadingState>}
+    <div className="relative grid min-w-0 gap-3" aria-busy={loading}>
+      {loading && <LoadingState overlay>正在读取模板列表…</LoadingState>}
       {error && <Alert variant="destructive">{error}</Alert>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 text-sm text-muted-foreground" role="status">
@@ -44,6 +44,7 @@ export function ReportTemplatePool({
         aria-label={title}
         className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3"
       >
+        {loading && !ready && !choices.size && <LoadingSkeleton className="col-span-full" />}
         {[...choices].map((name) => {
           const template = templates.find((item) => item.id === name);
           const checked = selected.includes(name);
