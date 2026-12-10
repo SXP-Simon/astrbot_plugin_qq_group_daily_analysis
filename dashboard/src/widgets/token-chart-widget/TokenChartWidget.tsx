@@ -4,6 +4,7 @@ import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
 import type { TokenUsage } from "@/entities/trace/model/types";
 import { useTheme } from "@/shared/lib/useTheme";
+import { IconChartBar } from "@tabler/icons-react";
 
 interface TokenChartWidgetProps {
   loading?: boolean;
@@ -29,7 +30,11 @@ export function TokenChartWidget({
   useTheme();
   if (loading)
     return (
-      <section aria-label="模型消耗" aria-busy="true" className="min-w-0 space-y-4">
+      <section
+        aria-label="模型消耗"
+        aria-busy="true"
+        className="min-w-0 space-y-5 rounded-2xl border border-solid border-border bg-card p-4 sm:p-5"
+      >
         <h2 className="m-0 text-lg font-medium">模型消耗</h2>
         <LoadingState skeleton>正在读取模型用量…</LoadingState>
       </section>
@@ -160,25 +165,33 @@ export function TokenChartWidget({
     ],
   };
   return (
-    <section aria-label="模型消耗" className="min-w-0 space-y-4">
-      <h2 className="m-0 text-lg font-medium">模型消耗</h2>
-      <dl className="m-0 grid grid-cols-3 gap-2">
+    <section
+      aria-label="模型消耗"
+      className="min-w-0 space-y-5 rounded-2xl border border-solid border-border bg-card p-4 sm:p-5"
+    >
+      <h2 className="m-0 flex items-center gap-2 text-base font-medium">
+        <IconChartBar aria-hidden="true" className="size-5 text-primary-ink" />
+        模型消耗
+      </h2>
+      <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
         {[
-          { label: "总 Tokens", value: total, tone: "bg-card" },
+          { label: "总 Tokens", value: total, tone: "col-span-2 sm:col-span-1" },
           {
             label: "输入 Tokens",
             value: recordedCount(tokenUsage?.prompt_tokens),
-            tone: "bg-primary-soft",
+            tone: "sm:border-l sm:border-border sm:pl-4",
           },
           {
             label: "输出 Tokens",
             value: recordedCount(tokenUsage?.completion_tokens),
-            tone: "bg-secondary-soft",
+            tone: "border-l border-border pl-4",
           },
         ].map(({ label, value, tone }) => (
-          <div key={label} className={`min-w-0 rounded-xl p-3 ${tone}`}>
+          <div key={label} className={`flex min-w-0 flex-col-reverse gap-1 ${tone}`}>
             <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="m-0 mt-1 break-words text-lg tabular-nums">
+            <dd
+              className={`m-0 break-words font-medium tabular-nums leading-tight ${label === "总 Tokens" ? "text-3xl" : "text-2xl"}`}
+            >
               {typeof value === "number" ? value.toLocaleString() : "未记录"}
             </dd>
           </div>
