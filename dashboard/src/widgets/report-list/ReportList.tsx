@@ -28,11 +28,6 @@ export function ReportList({
       {reports.map((report) => {
         const isHtml = Boolean(report.is_html || /\.html?$/i.test(report.filename));
         const isComic = Boolean(report.is_comic || /^(comic_|漫画_)/i.test(report.filename));
-        const fileTone = isComic
-          ? "bg-content-media-soft text-content-media"
-          : isHtml
-            ? "bg-secondary-soft text-secondary-ink"
-            : "bg-content-report-soft text-content-report";
         const Icon = isHtml ? Code : Image;
         const time = report.modified_at ?? report.created_at;
         const busy = downloadingFiles.has(report.filename);
@@ -46,9 +41,9 @@ export function ReportList({
               type="button"
               aria-label={`预览文件 ${report.filename}`}
               onClick={() => onPreview(report)}
-              className="report-file-cover flex min-h-24 w-full flex-col items-center justify-center gap-2 self-start rounded-xl border border-solid border-border bg-card px-1 py-3 text-muted-foreground sm:row-span-2 lg:row-span-1"
+              className="report-file-cover flex min-h-24 w-full flex-col items-center justify-center gap-2 self-start rounded-lg border-0 bg-transparent px-1 py-3 text-muted-foreground sm:row-span-2 lg:row-span-1"
             >
-              <span className={`content-icon ${fileTone}`}>
+              <span className="content-icon bg-primary-soft text-primary-ink">
                 <Icon data-kubai size={32} trigger="none" />
               </span>
               <span className="text-xs">{kind}</span>
@@ -88,7 +83,7 @@ export function ReportList({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-auto max-w-full gap-1 px-0 py-1 text-xs text-primary-ink hover:bg-primary-soft"
+                    className="h-auto max-w-full gap-1 px-0 py-1 text-xs text-secondary-ink hover:bg-secondary-soft"
                     onClick={() => report.trace_id && onViewTrace(report.trace_id)}
                   >
                     查看任务
@@ -110,7 +105,7 @@ export function ReportList({
                 预览
               </Button>
               {!isComic && (
-                <Button variant="tonal" size="sm" onClick={() => onRerender(report)}>
+                <Button variant="outline" size="sm" onClick={() => onRerender(report)}>
                   <IconPalette aria-hidden="true" />
                   换模板
                 </Button>

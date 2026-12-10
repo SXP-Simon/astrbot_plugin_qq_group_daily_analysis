@@ -32,13 +32,13 @@ export function StatusTag({ status }: { status: string }) {
           ? "bg-success/10 text-success"
           : ["warning", "partial_success"].includes(status)
             ? "bg-warning/10 text-warning"
-            : "bg-muted text-muted-foreground";
+            : "bg-muted/60 text-muted-foreground";
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium ${tone}`}
+      className={`inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium leading-4 ${tone}`}
     >
       <Icon
-        className={`size-3.5 ${status === "running" ? "animate-spin" : ""}`}
+        className={`size-3.5 shrink-0 ${status === "running" ? "motion-safe:animate-spin" : ""}`}
         aria-hidden="true"
       />
       {item?.label ?? (status || "状态未记录")}

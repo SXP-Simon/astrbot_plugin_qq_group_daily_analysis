@@ -122,10 +122,10 @@ describe("完整主题与独立输入边界", () => {
         for (const name of ["console", "manual", "automatic"] as const) {
           const ink = styles[`--trigger-${name}`];
           const soft = styles[`--trigger-${name}-soft`];
+          expect(soft).toBe(styles["--muted"]);
           expect(contrast(ink, soft)).toBeGreaterThanOrEqual(4.5);
           if (primary === "#888888" && secondary === "#888888") {
             expect(perceptual(ink).c).toBeLessThan(0.004);
-            expect(perceptual(soft).c).toBeLessThan(0.004);
           }
         }
       }
@@ -183,6 +183,23 @@ describe("完整主题与独立输入边界", () => {
       document.documentElement.style.removeProperty("--default-primary");
     }
   });
+});
+
+it.each([false, true])("同色主题的触发分类不会额外旋转出异色：深色 %s", (isDark) => {
+  for (const seed of ["#7c3aed", "#15803d", "#fff3a3", "#3c96ca"]) {
+    const styles = getHostThemeStyles({ primary: seed, secondary: seed }, isDark);
+    const seedHue = perceptual(seed).h;
+    for (const name of ["console", "manual", "automatic"] as const) {
+      const icon = styles[`--trigger-${name}`];
+      const distance = Math.abs(((perceptual(icon).h - seedHue + 540) % 360) - 180);
+      expect(distance).toBeLessThan(3);
+      for (const surface of ["--card", "--primary-soft", "--background"] as const) {
+        const background = mix(styles[surface], styles["--muted"], 0.6);
+        expect(contrast(icon, background)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(styles["--muted-foreground"], background)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
 });
 
 describe.each([false, true])("最终RGB可读性与色域矩阵（深色 %s）", (isDark) => {

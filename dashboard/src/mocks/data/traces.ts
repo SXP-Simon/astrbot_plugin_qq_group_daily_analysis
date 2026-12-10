@@ -1,3 +1,4 @@
+import { mockActiveTasks } from "./tasks";
 import { mockTypstTraces } from "./typstTraces";
 import type { TraceRecord } from "@/entities/trace/model/types";
 
@@ -7,7 +8,6 @@ import type { TraceRecord } from "@/entities/trace/model/types";
  * Discord 社区总结、QQ 官方机器人原生链路、增量定时汇总等真实多态场景
  */
 export const mockTraces: TraceRecord[] = [
-  ...mockTypstTraces,
   // 1. 标准成功链路：按实际分析阶段和追踪字段展示
   {
     trace_id: "trace-20260926-001",
@@ -16,8 +16,8 @@ export const mockTraces: TraceRecord[] = [
     platform: "aiocqhttp",
     trigger_type: "auto",
     status: "succeeded",
-    started_at: (Date.now() - 3600000) / 1000,
-    completed_at: (Date.now() - 3586670) / 1000,
+    started_at: (Date.now() - 60000) / 1000,
+    completed_at: (Date.now() - 46670) / 1000,
     duration_ms: 13330,
     total_tokens: 4820,
     estimated_cost: 0.0096,
@@ -30,7 +30,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "FETCH_MESSAGES",
         status: "success",
-        started_at: (Date.now() - 3600000) / 1000,
+        started_at: (Date.now() - 60000) / 1000,
         duration_ms: 1200,
         start_memory_mb: 85.2,
         end_memory_mb: 88.1,
@@ -51,7 +51,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "CLEAN_MESSAGES",
         status: "success",
-        started_at: (Date.now() - 3598800) / 1000,
+        started_at: (Date.now() - 58800) / 1000,
         duration_ms: 400,
         start_memory_mb: 88.1,
         end_memory_mb: 86.8,
@@ -74,7 +74,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "STATS_ANALYSIS",
         status: "success",
-        started_at: (Date.now() - 3598400) / 1000,
+        started_at: (Date.now() - 58400) / 1000,
         duration_ms: 300,
         start_memory_mb: 86.8,
         end_memory_mb: 89.2,
@@ -96,7 +96,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "LLM_ANALYSIS",
         status: "success",
-        started_at: (Date.now() - 3598100) / 1000,
+        started_at: (Date.now() - 58100) / 1000,
         duration_ms: 7850,
         start_memory_mb: 89.2,
         end_memory_mb: 132.8,
@@ -188,7 +188,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "SAVE_SUMMARY",
         status: "success",
-        started_at: (Date.now() - 3590250) / 1000,
+        started_at: (Date.now() - 50250) / 1000,
         duration_ms: 350,
         start_memory_mb: 132.8,
         end_memory_mb: 131.6,
@@ -208,7 +208,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "RENDER_REPORT",
         status: "success",
-        started_at: (Date.now() - 3589900) / 1000,
+        started_at: (Date.now() - 49900) / 1000,
         duration_ms: 2880,
         start_memory_mb: 131.6,
         end_memory_mb: 94.0,
@@ -279,7 +279,7 @@ export const mockTraces: TraceRecord[] = [
         trace_id: "trace-20260926-001",
         stage_name: "DISPATCH_REPORT",
         status: "success",
-        started_at: (Date.now() - 3587020) / 1000,
+        started_at: (Date.now() - 47020) / 1000,
         duration_ms: 350,
         start_memory_mb: 94.0,
         end_memory_mb: 92.4,
@@ -328,7 +328,7 @@ export const mockTraces: TraceRecord[] = [
         format: "png",
         report_type: "image",
         size_bytes: 482910,
-        created_at: (Date.now() - 3588000) / 1000,
+        created_at: (Date.now() - 48000) / 1000,
       },
     ],
     extra: {
@@ -1004,3 +1004,78 @@ mockTraces.push({
   started_at: (Date.now() - 86400000) / 1000,
   duration_ms: 2100,
 });
+
+// 活跃任务沿用同一份身份信息，阶段详情只显示已完成或正在执行的工作。
+const showcase = mockTraces[0];
+export const mockLiveTraces: TraceRecord[] = [];
+for (const task of mockActiveTasks.filter((item) => !item.task_id.startsWith("trace-typst-"))) {
+  const stages = [
+    "FETCH_MESSAGES",
+    "CLEAN_MESSAGES",
+    "STATS_ANALYSIS",
+    "LLM_ANALYSIS",
+    "RENDER_REPORT",
+    "COMIC_DRAWING",
+  ];
+  const currentIndex = stages.indexOf(task.current_stage);
+  const hasMessages = currentIndex > 0;
+  const hasUsage = currentIndex > 3;
+  let elapsed = 0;
+  const spans = stages.slice(0, currentIndex + 1).map((stage, index) => {
+    const source = showcase.spans?.find((span) => span.stage_name === stage);
+    const active = index === currentIndex;
+    const started = task.started_at + elapsed / 1000;
+    const duration = source?.duration_ms ?? 300;
+    elapsed += duration;
+    return {
+      span_id: `${task.task_id}-stage-${index}`,
+      trace_id: task.task_id,
+      stage_name: stage,
+      status: active ? "running" : "success",
+      started_at: started,
+      duration_ms: active ? null : duration,
+      payload: active
+        ? {
+            progress_message:
+              stage === "LLM_ANALYSIS"
+                ? "话题整理已完成，正在生成群聊质量评价。"
+                : "正在处理本阶段数据，完成后自动更新。",
+          }
+        : structuredClone(source?.payload ?? {}),
+    };
+  });
+  mockLiveTraces.push({
+    trace_id: task.task_id,
+    group_id: task.group_id,
+    group_name: task.group_name,
+    platform: task.platform,
+    trigger_type: task.trigger_type,
+    status: "running",
+    started_at: task.started_at,
+    current_stage: task.current_stage,
+    spans,
+    ...(hasMessages
+      ? {
+          raw_message_count: 1540,
+          cleaned_message_count: 1210,
+          compression_ratio: 1210 / 1540,
+          context_metrics: {
+            trace_id: task.task_id,
+            raw_message_count: 1540,
+            cleaned_message_count: 1210,
+            compression_ratio: 1210 / 1540,
+            incremental_batches: 3,
+            window_size: 24,
+          },
+        }
+      : {}),
+    ...(hasUsage && showcase.token_usage
+      ? {
+          total_tokens: showcase.total_tokens,
+          token_usage: { ...structuredClone(showcase.token_usage), trace_id: task.task_id },
+        }
+      : {}),
+    report_files: [],
+  });
+}
+mockTraces.push(...mockTypstTraces);

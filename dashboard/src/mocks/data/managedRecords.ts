@@ -1,6 +1,7 @@
 import { recordKey } from "@/entities/plugin-data/model/managedRecord";
 import type { ManagedRecord, RecordLocator } from "@/entities/plugin-data/api/managedRecordsApi";
-import { mockCheckpoints, mockIncrementalBatches, incrementalMockSession } from "./pluginData";
+import { mockCheckpoints, mockIncrementalSessions, incrementalMockSession } from "./pluginData";
+import { demoDiscussions } from "./demoContent";
 
 let version = 0;
 const records = new Map<string, ManagedRecord>();
@@ -9,11 +10,14 @@ function put(locator: RecordLocator, data: ManagedRecord["data"]) {
   records.set(recordKey(locator), record);
   return record;
 }
-for (const batch of mockIncrementalBatches.batches) {
-  put(
-    { kind: "batch", platform_id: "aiocqhttp", group_id: batch.group_id, batch_id: batch.batch_id },
-    JSON.parse(JSON.stringify(batch)) as ManagedRecord["data"],
-  );
+for (const [key, session] of mockIncrementalSessions) {
+  const [platform] = JSON.parse(key) as [string, string];
+  for (const batch of session.batches) {
+    put(
+      { kind: "batch", platform_id: platform, group_id: batch.group_id, batch_id: batch.batch_id },
+      JSON.parse(JSON.stringify(batch)) as ManagedRecord["data"],
+    );
+  }
 }
 for (const item of mockCheckpoints.items) {
   put(
@@ -35,18 +39,45 @@ for (const item of mockCheckpoints.items) {
       expire_at: Math.floor(Date.now() / 1000) + 86400 * 30,
       data:
         item.stage_name === "STATS_ANALYSIS"
-          ? { total_messages: 420, active_users: 23, total_characters: 6850 }
+          ? {
+              total_messages: 420,
+              active_users: 23,
+              total_characters: 6850,
+              hourly_distribution: { "09": 62, "10": 98, "11": 75, "14": 105, "15": 80 },
+              active_members: [
+                { user_id: "demo-lin", nickname: "示例小林", message_count: 48 },
+                { user_id: "demo-xia", nickname: "示例小夏", message_count: 36 },
+                { user_id: "demo-zhou", nickname: "示例阿舟", message_count: 31 },
+              ],
+            }
           : ["FETCH_MESSAGES", "CLEAN_MESSAGES"].includes(item.stage_name)
             ? {
                 messages_count: 420,
                 messages: [
-                  { sender_id: "demo-user", text_content: "示例：讨论报告排版与字体管理。" },
+                  {
+                    sender_id: "demo-lin",
+                    text_content: "我把超时日志和最小配置整理好了，先确认能否稳定复现。",
+                  },
+                  {
+                    sender_id: "demo-xia",
+                    text_content: "本地字体可以复用，下载阶段不需要每次重新开始。",
+                  },
+                  {
+                    sender_id: "demo-zhou",
+                    text_content: "跨批次消息要按编号去重，游标附近可能存在乱序。",
+                  },
+                  {
+                    sender_id: "demo-lin",
+                    text_content: "补上重启恢复的测试后，报告已经正常生成了。",
+                  },
+                  { sender_id: "demo-xia", text_content: "周六共学时一起看这次排查记录吧。" },
                 ],
               }
             : ["RENDER_REPORT", "COMIC_DRAWING"].includes(item.stage_name)
               ? { output_format: "png", template: "HatsuneMiku", note: "示例渲染产物记录" }
               : {
-                  topics: [{ topic: "Typst 模板优化", detail: "讨论报告排版与字体按需管理。" }],
+                  ...structuredClone(demoDiscussions[item.group_id === "8899001122" ? 1 : 0]),
+                  token_usage: { prompt_tokens: 2800, completion_tokens: 800, total_tokens: 3600 },
                   messages_count: 420,
                 },
     },
@@ -62,9 +93,7 @@ put(
   {
     summary: { total_messages: 420, active_users: 23 },
     analysis: {
-      topics: [
-        { topic: "Typst 模板优化", contributors: ["未来"], detail: "完善模板排版和资源管理。" },
-      ],
+      ...structuredClone(demoDiscussions[0]),
     },
   },
 );
@@ -75,7 +104,10 @@ put(
     group_id: "123456789",
     date_str: "2026-11-02",
   },
-  { summary: { total_messages: 306, active_users: 18 }, analysis: { topics: [] } },
+  {
+    summary: { total_messages: 306, active_users: 18 },
+    analysis: structuredClone(demoDiscussions[1]),
+  },
 );
 put(
   { kind: "avatar", key: "onebot:123456" },
@@ -107,7 +139,8 @@ for (const [index, platform] of ["aiocqhttp_main", "telegram_main"].entries()) {
         platform_id: platform,
         group_id: "123456789",
         trace_id: `demo-history-session-${index}`,
-        topics: [{ topic: "示例：周末出游", detail: "展示同号群在不同接入下的独立历史版本。" }],
+        ...structuredClone(demoDiscussions[index]),
+        token_usage: { prompt_tokens: 2800, completion_tokens: 800, total_tokens: 3600 },
       },
     },
   );
@@ -123,12 +156,12 @@ for (let day = 1; day <= 24; day++) {
       demo: true,
       summary: { total_messages: 300 + day * 7, active_users: 12 + (day % 9) },
       analysis: {
-        topics: [
-          {
-            topic: day % 2 ? "周末出游安排" : "做饭与摄影交流",
-            detail: "示例存档，用于检查历史浏览、导出与修订。",
-          },
-        ],
+        ...structuredClone(demoDiscussions[day % demoDiscussions.length]),
+        token_usage: {
+          prompt_tokens: 2800 + day * 40,
+          completion_tokens: 800 + day * 10,
+          total_tokens: 3600 + day * 50,
+        },
       },
     },
   );
