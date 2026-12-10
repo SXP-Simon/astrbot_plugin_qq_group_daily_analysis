@@ -60,7 +60,7 @@ export function StorageOverview({
       <section className="grid min-w-0 gap-3" aria-label="存储分区明细与管理">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="m-0 flex items-center gap-3 text-base font-medium">
-            <span className="content-icon bg-content-media-soft text-content-media">
+            <span className="content-icon bg-primary-soft text-primary-ink">
               <FolderOpen data-kubai size={32} trigger="none" />
             </span>
             存储分区明细与管理
@@ -180,7 +180,7 @@ export function StorageOverview({
           </table>
           {!vm.partitions.length && !vm.overviewLoading && !vm.error && (
             <div className="content-empty border-0">
-              <span className="content-icon bg-content-media-soft text-content-media">
+              <span className="content-icon bg-primary-soft text-primary-ink">
                 <FolderOpen data-kubai size={40} trigger="none" />
               </span>
               <p className="m-0 text-sm text-muted-foreground">暂无受管理分区</p>
