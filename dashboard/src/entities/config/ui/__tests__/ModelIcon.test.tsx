@@ -43,6 +43,8 @@ it("明确的提供商可作为回退，单色图标适配深色主题且不改�
 it("运行记录只有模型 ID 时仍可识别品牌，兼容协议 ID 使用通用图标", () => {
   const view = render(<ModelIcon id="openai" />);
   expect(view.container.querySelector("img")?.src).toContain("openai.svg");
+  view.rerender(<ModelIcon id="OpenRouter" />);
+  expect(view.container.querySelector("img")?.src).toContain("openrouter.svg");
   view.rerender(<ModelIcon id="ollama_local" />);
   expect(view.container.querySelector("img")?.src).toContain("ollama.svg");
   view.rerender(<ModelIcon id="openai_compatible" />);
