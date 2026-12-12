@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 from ....domain.repositories.bot_client_protocol import TelegramClientProtocol
 from ....domain.value_objects.platform_capabilities import (
@@ -22,6 +23,7 @@ from ....domain.value_objects.platform_capabilities import (
     PlatformCapabilities,
 )
 from ....domain.value_objects.unified_group import UnifiedGroup, UnifiedMember
+from ....entrypoints.plugin_host import PluginHostProtocol
 from ....shared.type_guards import (
     is_object_list,
     is_string_mapping,
@@ -51,6 +53,9 @@ TELEGRAM_AVAILABLE: bool = _telegram_available
 TELEGRAM_AVATAR_NEGATIVE_CACHE_TTL = 600
 TELEGRAM_AVATAR_NEGATIVE_CACHE_MAX_SIZE = 1024
 
+# 以文档形式发送图片时允许沿用的图片后缀，其余情况回退 .png。
+_IMAGE_DOCUMENT_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
+
 
 class TelegramAdapter(PlatformAdapter[object]):
     """Telegram Bot API 适配器。
@@ -68,6 +73,7 @@ class TelegramAdapter(PlatformAdapter[object]):
         super().__init__(bot_instance, config)
         self._cached_client: TelegramClientProtocol | None = None
         self._context: Context | None = None
+        self._plugin_instance: object | None = None
 
         # 机器人自身 ID（用于消息过滤）
         self.bot_user_id = str(config.get("bot_user_id", "")) if config else ""
@@ -455,13 +461,83 @@ class TelegramAdapter(PlatformAdapter[object]):
             logger.error(f"[Telegram] 发送文本失败: {e}")
             return False
 
+    def _should_send_image_as_file(self) -> bool:
+        """读取「图片以文件形式发送」配置。
+
+        Returns:
+            bool: 插件实例可用且配置开启时为 True，否则为 False。
+        """
+        plugin = self._plugin_instance
+        if not isinstance(plugin, PluginHostProtocol):
+            return False
+        return plugin.config_manager.get_telegram_send_image_as_file()
+
+    def _image_document_filename(
+        self, group_id: str, image_path: str, file_obj: BytesIO | str | None
+    ) -> str:
+        """为以文档发送的图片构造文件名。
+
+        Args:
+            group_id: 目标群聊 ID。
+            image_path: 原始图片来源（Base64 / URL / 本地文件）。
+            file_obj: 已加载的发送载荷，用于嗅探真实图片格式。
+
+        Returns:
+            str: 形如 ``analysis_report_<群>_<时间>.<后缀>`` 的文件名。
+        """
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        safe_group = "".join(ch for ch in group_id if ch.isalnum() or ch in "-_")
+        suffix = self._image_suffix(image_path, file_obj)
+        return f"analysis_report_{safe_group or 'group'}_{ts}{suffix}"
+
+    @staticmethod
+    def _image_suffix(image_path: str, file_obj: BytesIO | str | None) -> str:
+        """推断图片文件后缀，无法识别时回退 ``.png``。
+
+        Args:
+            image_path: 原始图片来源。
+            file_obj: 已加载的发送载荷。
+
+        Returns:
+            str: 小写图片后缀，如 ``.png``、``.jpg``。
+        """
+        if isinstance(file_obj, BytesIO):
+            data = file_obj.getvalue()
+            if data.startswith(b"\xff\xd8\xff"):
+                return ".jpg"
+            if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                return ".png"
+            if data.startswith((b"GIF87a", b"GIF89a")):
+                return ".gif"
+            if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+                return ".webp"
+            return ".png"
+
+        candidate = file_obj if isinstance(file_obj, str) else image_path
+        if candidate.startswith(("http://", "https://")):
+            candidate = urlparse(candidate).path
+        suffix = os.path.splitext(candidate)[1].lower()
+        return suffix if suffix in _IMAGE_DOCUMENT_SUFFIXES else ".png"
+
     async def send_image(
         self,
         group_id: str,
         image_path: str,
         caption: str = "",
     ) -> bool:
-        """发送图片消息"""
+        """发送图片消息。
+
+        默认按图片消息发送；开启「图片以文件形式发送」后改用文档发送原图，
+        避免 Telegram 压缩长图导致文字模糊，文档发送失败时回退图片消息。
+
+        Args:
+            group_id: 目标群聊，支持 ``chat_id`` 或 ``chat_id#thread_id``。
+            image_path: 图片来源，支持 Base64、URL、本地文件路径。
+            caption: 可选说明文字。
+
+        Returns:
+            bool: 发送成功时为 True。
+        """
         client = self._telegram_client
         if not client:
             logger.error("[Telegram] 客户端未初始化，无法发送图片")
@@ -469,6 +545,7 @@ class TelegramAdapter(PlatformAdapter[object]):
 
         try:
             chat_id, message_thread_id = self._parse_group_id(group_id)
+            thread_id = int(message_thread_id) if message_thread_id else None
             file_obj: BytesIO | str | None = None
             is_temp_obj = False
 
@@ -510,21 +587,37 @@ class TelegramAdapter(PlatformAdapter[object]):
                 else:
                     file_obj = image_path
 
-            # 2. 发送图片
+            # 2. 发送：按配置选择文档或图片消息
             try:
+                if self._should_send_image_as_file():
+                    filename = self._image_document_filename(
+                        group_id, image_path, file_obj
+                    )
+                    try:
+                        await client.send_document(
+                            chat_id=chat_id,
+                            document=file_obj,
+                            filename=filename,
+                            caption=caption if caption else None,
+                            message_thread_id=thread_id,
+                        )
+                        return True
+                    except Exception as document_error:
+                        logger.warning(
+                            "[Telegram] 以文件形式发送图片失败，"
+                            f"回退为图片消息: {document_error}"
+                        )
+
                 await client.send_photo(
                     chat_id=chat_id,
                     photo=file_obj,
                     caption=caption if caption else None,
-                    message_thread_id=int(message_thread_id)
-                    if message_thread_id
-                    else None,
+                    message_thread_id=thread_id,
                 )
+                return True
             finally:
                 if is_temp_obj and isinstance(file_obj, BytesIO):
                     file_obj.close()
-
-            return True
 
         except Exception as e:
             err_msg = str(e)
@@ -537,7 +630,9 @@ class TelegramAdapter(PlatformAdapter[object]):
                 # 构造一个更有意义的文件名
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 fn = f"analysis_report_{group_id}_{ts}.png"
-                return await self.send_file(group_id, image_path, filename=fn)
+                return await self.send_file(
+                    group_id, image_path, filename=fn, caption=caption
+                )
 
             logger.error(f"[Telegram] 发送图片失败: {e}")
             return False
@@ -547,8 +642,19 @@ class TelegramAdapter(PlatformAdapter[object]):
         group_id: str,
         file_path: str,
         filename: str | None = None,
+        caption: str = "",
     ) -> bool:
-        """发送文件消息"""
+        """发送文件消息。
+
+        Args:
+            group_id: 目标群聊，支持 ``chat_id`` 或 ``chat_id#thread_id``。
+            file_path: 文件来源，支持 Base64、本地文件路径或 URL。
+            filename: 可选文件名，缺省时按来源推断。
+            caption: 可选说明文字，随文件一并发送。
+
+        Returns:
+            bool: 发送成功时为 True。
+        """
         client = self._telegram_client
         if not client:
             logger.error("[Telegram] 客户端未初始化，无法发送文件")
@@ -590,6 +696,7 @@ class TelegramAdapter(PlatformAdapter[object]):
                     chat_id=chat_id,
                     document=file_obj,
                     filename=filename,
+                    caption=caption if caption else None,
                     message_thread_id=int(message_thread_id)
                     if message_thread_id
                     else None,
