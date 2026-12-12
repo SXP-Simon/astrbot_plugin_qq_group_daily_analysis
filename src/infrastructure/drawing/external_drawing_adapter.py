@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ...shared.type_guards import is_object_list
+from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .character_reference import format_character_prompt
 
@@ -26,7 +27,7 @@ class ExternalDrawingAdapter:
     ) -> bytes | None:
         """通过「通用生图」插件的公共 API 生成漫画。
 
-        未安装、未激活、未配置 API 或调用失败时返回 None，由调用方回退内置 DrawingClient。
+        每次绘图重新获取服务句柄，兼容旧版 public_api。失败时由调用方决定是否回退。
 
         Args:
             scene_prompt: 已生成的漫画场景提示词。
@@ -38,39 +39,69 @@ class ExternalDrawingAdapter:
         if self.context is None:
             logger.debug("[Comic] 未注入插件 Context，跳过通用生图后端。")
             return None
-        try:
-            meta = self.context.get_registered_star("astrbot_plugin_image_generation")
-        except Exception as exc:
-            logger.debug(f"[Comic] 获取通用生图插件注册信息失败: {exc}")
-            return None
-        image_plugin = meta.star_cls if meta and meta.activated else None
-        if image_plugin is None:
-            logger.warning(
-                "[Comic] 未检测到已激活的「通用生图」插件，回退内置绘图后端。"
-            )
-            return None
+        registry = getattr(self.context, "service", None)
+        api = None
+        if registry is not None:
+            try:
+                api = await registry.require(
+                    "railgun19457/astrbot_plugin_image_generation",
+                    "image-generation",
+                    timeout=0,
+                )
+            except RuntimeError as exc:
+                logger.debug(f"[Comic] 通用生图服务不可用，检查旧版接口: {exc}")
 
-        public_api = getattr(image_plugin, "public_api", None)
-        if public_api is None:
-            logger.warning("[Comic] 通用生图插件未暴露 public_api，回退内置绘图后端。")
-            return None
+        # 仅在获取不到服务时查找旧版接口，避免服务已接单后重复提交。
+        if api is None:
+            try:
+                meta = self.context.get_registered_star(
+                    "astrbot_plugin_image_generation"
+                )
+            except Exception as exc:
+                logger.debug(f"[Comic] 获取通用生图插件注册信息失败: {exc}")
+                return None
+            image_plugin = meta.star_cls if meta and meta.activated else None
+            api = getattr(image_plugin, "public_api", None)
+            if api is None:
+                logger.warning(
+                    "[Comic] 通用生图服务与旧版接口均不可用，请检查插件是否已启用。"
+                )
+                return None
+            references = images_data
+        else:
+            references = [
+                {
+                    "data_base64": base64.b64encode(data).decode("ascii"),
+                    "mime_type": mime,
+                }
+                for data, mime in images_data or []
+            ] or None
 
         try:
             logger.info("[Comic] 通过「通用生图」插件公共 API 生成漫画...")
-            result = await public_api.generate_image_files(
+            result: object = await api.generate_image_files(
                 prompt=format_character_prompt(scene_prompt, len(images_data or [])),
                 source="群分析插件",
                 aspect_ratio="16:9",
-                reference_image_data=images_data,
+                reference_image_data=references,
                 timeout_seconds=600,
             )
         except Exception as exc:
             logger.error(f"[Comic] 通用生图后端调用异常: {exc}")
             return None
 
-        if not getattr(result, "ok", False):
+        if is_string_mapping(result):
+            ok = result.get("ok")
+            code = str(result.get("code", ""))
+            message = result.get("message") or result.get("error", "")
+            paths = result.get("paths")
+        else:
+            ok = getattr(result, "ok", False)
             code = str(getattr(result, "code", ""))
             message = getattr(result, "message", "") or getattr(result, "error", "")
+            paths = getattr(result, "paths", None)
+
+        if ok is not True:
             hint = ""
             if code == "prompt_blocked":
                 hint = "（提示词被通用生图插件安全审核拦截，可调整其审核配置或精简 scene 提示词）"
@@ -83,7 +114,6 @@ class ExternalDrawingAdapter:
             logger.warning(f"[Comic] 通用生图后端失败 [{code}]: {message}{hint}")
             return None
 
-        paths: object = getattr(result, "paths", None)
         if (
             not is_object_list(paths)
             or not paths
@@ -95,7 +125,7 @@ class ExternalDrawingAdapter:
             return None
         try:
             return Path(paths[0]).read_bytes()
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             logger.warning(f"[Comic] 读取通用生图后端结果失败: {exc}")
             return None
 
