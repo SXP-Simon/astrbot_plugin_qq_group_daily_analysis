@@ -23,6 +23,7 @@ from ...domain.value_objects import (
 from ...shared.constants import AnalysisStage
 from ...shared.report_language import apply_auto_language_detection
 from ...shared.trace_context import TraceContext
+from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .analysis_recovery_service import AnalysisRecoveryService
 from .analysis_serializer import AnalysisResultSerializer
@@ -924,7 +925,7 @@ class AnalysisApplicationService:
 
         Returns:
             成功时返回提取到的话题和适配器信息；失败时返回 no_messages、
-            muted 或 no_topics 等原因。
+            muted、no_topics 或 llm_failed 等原因。
 
         Raises:
             ValueError: 找不到对应平台适配器时抛出。
@@ -962,8 +963,15 @@ class AnalysisApplicationService:
                 days = int(days)
             max_count = self.config_manager.get_max_messages()
 
-            raw_messages = await adapter.fetch_messages(
-                group_id=group_id, days=days, max_count=max_count
+            trace = TraceContext.current()
+            pipeline = PipelineContext(
+                trace=trace,
+                checkpoint_store=None,
+                group_id=group_id,
+                date_str=dt.date.today().isoformat(),
+            )
+            raw_messages = await self._fetch_daily_messages(
+                pipeline, adapter, group_id, days, max_count, platform_id
             )
             logger.info(
                 "手动漫画消息拉取完成: group=%s, platform=%s, raw_count=%s, days=%s, max_count=%s",
@@ -976,16 +984,25 @@ class AnalysisApplicationService:
             if not raw_messages:
                 return {"success": False, "reason": "no_messages"}
 
-            cleaner = MessageCleanerService()
-            filter_bot_messages = self.config_manager.get_filter_bot_messages()
-            known_ids = message_bot_ids(
-                self.config_manager.get_bot_self_ids() or [], adapter.bot_self_ids
-            )
-            unified_messages = cleaner.clean_messages(
-                raw_messages,
-                bot_self_ids=known_ids,
-                filter_bot_messages=filter_bot_messages,
-            )
+            async with pipeline.step(AnalysisStage.CLEAN_MESSAGES) as step:
+                known_ids = message_bot_ids(
+                    self.config_manager.get_bot_self_ids() or [], adapter.bot_self_ids
+                )
+                unified_messages = MessageCleanerService().clean_messages(
+                    raw_messages,
+                    bot_self_ids=known_ids,
+                    filter_bot_messages=self.config_manager.get_filter_bot_messages(),
+                )
+                step.set_payload(
+                    raw_count=len(raw_messages),
+                    cleaned_count=len(unified_messages),
+                    dropped_count=len(raw_messages) - len(unified_messages),
+                )
+                if trace:
+                    trace.set_context_metrics(
+                        raw_message_count=len(raw_messages),
+                        cleaned_message_count=len(unified_messages),
+                    )
             logger.info(
                 "手动漫画消息清洗完成: group=%s, platform=%s, cleaned_count=%s, dropped=%s",
                 group_id,
@@ -1000,13 +1017,32 @@ class AnalysisApplicationService:
                 f"{platform_id}:GroupMessage:{group_id}" if platform_id else group_id
             )
 
-            async with self._llm_slot(group_id, "comic_manual"):
-                topics, token_usage = await self.llm_analyzer.analyze_topics(
-                    unified_messages, unified_msg_origin
-                )
-
-            if not topics:
-                return {"success": False, "reason": "no_topics"}
+            async with pipeline.step(AnalysisStage.LLM_ANALYSIS) as step:
+                async with self._llm_slot(group_id, "comic_manual"):
+                    topics, token_usage = await self.llm_analyzer.analyze_topics(
+                        unified_messages, unified_msg_origin
+                    )
+                if trace and token_usage and token_usage.total_tokens:
+                    trace.add_token_usage(
+                        token_usage.prompt_tokens,
+                        token_usage.completion_tokens,
+                        "topics",
+                    )
+                step.set_payload(topics_count=len(topics))
+                if not topics:
+                    reason = "no_topics"
+                    message = "未提取到可用于生成漫画的话题"
+                    attempts = step.payload.get("llm_attempts")
+                    if is_object_list(attempts) and attempts:
+                        last = attempts[-1]
+                        if is_string_mapping(last) and last.get("status") == "failed":
+                            reason = "llm_failed"
+                            message = "漫画话题模型调用失败，请查看分析记录中的调用详情"
+                            code = str(last.get("error", "")).lstrip().partition(" ")[0]
+                            if code == "504":
+                                message = "漫画话题模型网关超时（HTTP 504），请稍后重试"
+                    step.mark_failed(message)
+                    return {"success": False, "reason": reason, "error": message}
 
             return {
                 "success": True,
