@@ -467,6 +467,14 @@ class ConfigManager:
         """获取是否启用 Base64 图片传输"""
         return self._get_scalar("basic", "enable_base64_image", False)
 
+    def get_telegram_send_image_as_file(self) -> bool:
+        """获取 Telegram 是否以文件（文档）形式发送图片。
+
+        Returns:
+            bool: 开启时为 True；未配置或类型异常时回退 False。
+        """
+        return self._get_scalar("telegram", "send_image_as_file", False)
+
     def get_napcat_stream_threshold_mb(self) -> float:
         """获取可触发 NapCat 流式上传兜底的本地图片最小大小。"""
         value = self.get_group("basic").get("napcat_stream_threshold_mb", 2.0)

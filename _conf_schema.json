@@ -233,6 +233,19 @@
             }
         }
     },
+    "telegram": {
+        "description": "Telegram 设置",
+        "type": "object",
+        "hint": "仅作用于 Telegram 平台的报告发送。",
+        "items": {
+            "send_image_as_file": {
+                "type": "bool",
+                "description": "图片以文件形式发送",
+                "default": false,
+                "hint": "Telegram 会对图片消息做压缩，报告长图容易变模糊。开启后图片报告（含群漫画等图片）改为以文档发送原图，不再压缩；文档发送失败时自动回退为图片消息。"
+            }
+        }
+    },
     "t2i_rendering": {
         "description": "图片渲染策略",
         "type": "object",
