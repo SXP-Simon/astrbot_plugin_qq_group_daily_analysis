@@ -245,7 +245,9 @@ _✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器
 4. 使用 `漫画群名单模式` 和 `漫画群白/黑名单列表` 控制哪些群可以生成漫画。默认 `inherit` 会继承基础群权限：分析报告触发的漫画会直接复用已通过的手动/定时/增量入口判定，不需要重复填写名单。若只想开放漫画、不开放分析，可把漫画名单模式改为 `blacklist`（空列表=所有群允许）或 `whitelist`（只允许列表里的群）。
 5. 通过 `drawing_backend` 选择绘图后端。使用外部插件时，需在对应插件中配置绘图服务。外部绘图失败时，`drawing_external_fallback` 默认允许回退到内置后端，关闭后会停止本次漫画生成。
    - `builtin`（默认）使用本插件的内置绘图客户端。
-   - `general_plugin` 调用[通用生图](https://github.com/Railgun19457/astrbot_plugin_image_generation)。通用生图 v2.2.0 起需要 AstrBot 4.30.4 或更高版本，插件会自动使用 [`image-generation` 服务](https://github.com/Railgun19457/astrbot_plugin_image_generation/blob/master/docs/public-api.md)。旧版通用生图仍可使用 `public_api`，无需更改后端选项。
+   - `general_plugin` 调用[通用生图](https://github.com/Railgun19457/astrbot_plugin_image_generation)。通用生图 v2.2.0 起需要 AstrBot 4.30.4 或更高版本，插件会自动使用 [`image-generation` 服务](https://github.com/Railgun19457/astrbot_plugin_image_generation/blob/master/docs/public-api.md)。旧版通用生图通过 `public_api` 接入，需支持提交、等待和取消任务。
+     - 手动 `/群漫画` 和 `/群分析` 联动漫画沿用原会话、发送者和管理员身份。平台未提供发送者 ID 时只使用会话额度。定时漫画以系统身份使用群会话，不占个人额度。
+     - 停止或等待超时（600 秒）时，插件按任务 ID 和原会话请求通用生图取消任务。取消、等待中断、审核或限额拒绝后不会再回退到内置绘图。已发往绘图供应商的请求仍可能计费。
    - `big_banana` 调用[大香蕉](https://github.com/sukafon/astrbot_plugin_big_banana)的绘图管线。
 6. 在 `绘图供应商配置表` 点击“添加条目”，选择与上游服务匹配的预设；每个条目独立填写 API Key、端点、模型、尺寸、宽高比、超时与可选代理。至少保留一个启用且包含 API Key 的条目。
 7. 多个条目按 `priority` 从高到低尝试；优先级相同时按表中顺序尝试。当前条目请求失败后会自动切换到下一个候选，全部失败才判定本次漫画生成失败。

@@ -50,7 +50,7 @@ class ExternalDrawingAdapter:
         self,
         scene_prompt: str,
         images_data: list[tuple[bytes, str]] | None,
-        caller: DrawingCaller | None = None,
+        caller: DrawingCaller,
     ) -> bytes | None:
         """通过「通用生图」插件的公共 API 生成漫画。
 
@@ -121,7 +121,7 @@ class ExternalDrawingAdapter:
                 source="群分析插件",
                 aspect_ratio="16:9",
                 reference_image_data=references,
-                **(caller or {}),
+                **caller,
             )
         except Exception as exc:
             logger.error(f"[Comic] 通用生图提交失败: {exc}")
@@ -144,10 +144,7 @@ class ExternalDrawingAdapter:
                 try:
                     async with asyncio.timeout(5):
                         ack: object = cancel(
-                            task_id,
-                            unified_msg_origin=caller["unified_msg_origin"]
-                            if caller
-                            else None,
+                            task_id, unified_msg_origin=caller["unified_msg_origin"]
                         )
                         if is_object_awaitable(ack):
                             ack = await ack
