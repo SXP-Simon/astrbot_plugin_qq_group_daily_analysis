@@ -25,7 +25,7 @@ export function ReportList({
   onViewTrace,
 }: ReportListProps) {
   return (
-    <ul aria-label="报告文件" className="m-0 list-none divide-y divide-border p-0">
+    <ul aria-label="报告文件" className="m-0 grid list-none gap-3 p-0">
       {reports.map((report) => {
         const isHtml = Boolean(report.is_html || /\.html?$/i.test(report.filename));
         const isComic = Boolean(report.is_comic || /^(comic_|漫画_)/i.test(report.filename));
@@ -36,7 +36,7 @@ export function ReportList({
         return (
           <li
             key={report.filename}
-            className="report-file-row grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl px-3 py-5 sm:gap-x-5 lg:grid-cols-[5rem_minmax(0,1fr)_auto] lg:items-center"
+            className="report-file-row grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 rounded-xl border border-solid border-border bg-card px-3 py-4 sm:px-5 sm:gap-x-5 lg:grid-cols-[5rem_minmax(0,1fr)_auto] lg:items-center"
           >
             <button
               type="button"
@@ -44,7 +44,13 @@ export function ReportList({
               onClick={() => onPreview(report)}
               className="report-file-cover flex min-h-24 w-full flex-col items-center justify-center gap-2 self-start rounded-lg border-0 bg-transparent px-1 py-3 text-muted-foreground sm:row-span-2 lg:row-span-1"
             >
-              <span className="content-icon bg-primary-soft text-primary-ink">
+              <span
+                className={
+                  isComic
+                    ? "content-icon bg-content-media-soft text-content-media"
+                    : "content-icon bg-content-report-soft text-content-report"
+                }
+              >
                 <Icon data-kubai size={32} trigger="none" />
               </span>
               <span className="text-xs">{kind}</span>

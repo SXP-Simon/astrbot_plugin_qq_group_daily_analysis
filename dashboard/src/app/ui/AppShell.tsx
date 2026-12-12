@@ -13,6 +13,7 @@ interface AppShellProps {
   onOpenTrigger: () => void;
   loading: boolean;
   configDirty?: boolean;
+  developerTools?: ReactNode;
 }
 
 export function AppShell({
@@ -24,6 +25,7 @@ export function AppShell({
   onOpenTrigger,
   loading,
   configDirty = false,
+  developerTools,
 }: AppShellProps) {
   const currentPage = items.find((item) => item.key === activePage);
   const navigation = useRef<HTMLDivElement>(null);
@@ -125,6 +127,7 @@ export function AppShell({
             ))}
           </TabsList>
         </div>
+        {developerTools}
       </header>
       <main id="page-content" tabIndex={-1} className="app-main">
         <div className="page-heading">

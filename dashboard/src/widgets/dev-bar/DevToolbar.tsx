@@ -97,18 +97,35 @@ export function DevToolbar() {
 
   return (
     <Dialog>
-      <div className="fixed bottom-3 right-3 z-50 flex items-center gap-2 rounded-xl border border-solid border-border bg-card px-3 py-1 text-foreground">
-        <span className="font-mono text-xs text-muted-foreground">
+      <div className="ml-auto flex shrink-0 items-center gap-2 text-foreground">
+        {isPagesDemo && (
+          <a
+            href="../"
+            target="_top"
+            className="text-xs text-primary-ink underline underline-offset-4"
+          >
+            插件首页
+          </a>
+        )}
+        <span className="hidden rounded-md bg-muted px-2 py-1 font-mono text-xs text-muted-foreground xl:inline">
           {isPagesDemo
             ? "在线演示：Mock 数据"
             : mode === "mock"
               ? "DEV: MOCK"
               : "DEV: PROXY (:6185)"}
         </span>
+        <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs text-muted-foreground xl:hidden">
+          {isPagesDemo || mode === "mock" ? "MOCK" : "PROXY"}
+        </span>
         <DialogTrigger asChild>
-          <Button variant="ghost" size="sm">
+          <Button
+            variant="ghost"
+            size="sm"
+            title="开发工具箱"
+            className="px-2 text-muted-foreground"
+          >
             <IconAdjustments aria-hidden="true" />
-            开发工具箱
+            <span className="sr-only xl:not-sr-only">开发工具箱</span>
           </Button>
         </DialogTrigger>
       </div>
