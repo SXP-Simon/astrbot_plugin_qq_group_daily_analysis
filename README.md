@@ -243,7 +243,10 @@ _✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器
 2. `enable_auto_daily_comic` 是自动联动开关，默认开启。它同时控制手动群分析、定时分析和增量最终报告完成后的漫画生成；关闭后仍可使用 `/群漫画` 按需出图。
 3. 如果希望“群分析完成后自动联动漫画”，需要在 `分析功能` 配置组保持 `topic_analysis_enabled` 开启，让漫画直接复用报告已提取的话题；手动 `/群漫画` 会单独提取话题。
 4. 使用 `漫画群名单模式` 和 `漫画群白/黑名单列表` 控制哪些群可以生成漫画。默认 `inherit` 会继承基础群权限：分析报告触发的漫画会直接复用已通过的手动/定时/增量入口判定，不需要重复填写名单。若只想开放漫画、不开放分析，可把漫画名单模式改为 `blacklist`（空列表=所有群允许）或 `whitelist`（只允许列表里的群）。
-5. 可选切换绘图后端 `drawing_backend`：`builtin`（默认，使用本插件内置绘图客户端）；`general_plugin`（调用 [「通用生图」插件](https://github.com/Railgun19457/astrbot_plugin_image_generation) 公共 API）；`big_banana`（调用 [「大香蕉」插件](https://github.com/sukafon/astrbot_plugin_big_banana) 绘图管线）。外部后端需在对应插件中配置其自身的 API/提供商。外部后端失败时由 `drawing_external_fallback` 决定是否回退内置后端（默认回退，关闭则直接取消本次漫画）。
+5. 通过 `drawing_backend` 选择绘图后端。使用外部插件时，需在对应插件中配置绘图服务。外部绘图失败时，`drawing_external_fallback` 默认允许回退到内置后端，关闭后会停止本次漫画生成。
+   - `builtin`（默认）使用本插件的内置绘图客户端。
+   - `general_plugin` 调用[通用生图](https://github.com/Railgun19457/astrbot_plugin_image_generation)。通用生图 v2.2.0 起需要 AstrBot 4.30.4 或更高版本，插件会自动使用 [`image-generation` 服务](https://github.com/Railgun19457/astrbot_plugin_image_generation/blob/master/docs/public-api.md)。旧版通用生图仍可使用 `public_api`，无需更改后端选项。
+   - `big_banana` 调用[大香蕉](https://github.com/sukafon/astrbot_plugin_big_banana)的绘图管线。
 6. 在 `绘图供应商配置表` 点击“添加条目”，选择与上游服务匹配的预设；每个条目独立填写 API Key、端点、模型、尺寸、宽高比、超时与可选代理。至少保留一个启用且包含 API Key 的条目。
 7. 多个条目按 `priority` 从高到低尝试；优先级相同时按表中顺序尝试。当前条目请求失败后会自动切换到下一个候选，全部失败才判定本次漫画生成失败。
 8. 可选填写 `drawing_prompt_provider_id`。它用于把分析结果整理成绘图分镜提示词；留空时使用插件的常规 Provider 回退策略。
