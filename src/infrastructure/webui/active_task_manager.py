@@ -97,13 +97,16 @@ class ActiveTaskManager:
         stage_name: str | AnalysisStage,
         *,
         asyncio_task: asyncio.Task[object] | None = None,
-    ) -> None:
+    ) -> bool:
         """更新阶段和心跳，必要时将取消操作移交给接手任务的协程。
 
         Args:
             task_id: 活跃任务标识。
             stage_name: 新阶段。
             asyncio_task: 接手的后台协程，省略时沿用当前协程。
+
+        Returns:
+            更新成功返回 True，任务已取消或移除时返回 False。
         """
         stage_str = (
             stage_name.value
@@ -124,6 +127,8 @@ class ActiveTaskManager:
             await self._broadcast_event(
                 {"event": "task_progress", "data": info.to_dict()}
             )
+
+        return info is not None
 
     update_task_stage = update_stage
 
@@ -367,35 +372,42 @@ class ActiveTaskManager:
             info: 扫描到的超时任务。
             timeout_seconds: 当前任务心跳超时阈值。
         """
-        logger.warning(
-            f"[TaskReaper] 任务 {info.task_id} (群 {info.group_id}) 超过 {timeout_seconds}s 未更新心跳，强制回收清理"
-        )
-        active_trace = TraceContext.get_active_trace(info.task_id)
-        if active_trace and active_trace.status == TaskStatus.RUNNING.value:
-            try:
-                await active_trace.persist_snapshot_async()
-            except Exception as e:
-                logger.warning(
-                    f"超时回收任务 {info.task_id} 前保存 Trace 快照失败: {e}"
-                )
-        if self.lifecycle_service:
-            try:
-                await asyncio.to_thread(
-                    self.lifecycle_service.transition,
-                    info.task_id,
-                    TaskEvent.TIMEOUT,
-                    error_stage=info.current_stage,
-                    error_message=f"任务超过 {timeout_seconds} 秒未更新心跳，已回收",
-                )
-            except KeyError as e:
-                logger.warning(f"Reaper 找不到任务 {info.task_id} 的追踪记录: {e}")
-            except Exception as e:
-                logger.info(f"Reaper 未改变任务 {info.task_id} 的终态: {e}")
-
-        if info.asyncio_task and not info.asyncio_task.done():
-            info.asyncio_task.cancel()
+        # 扫描与回收之间可能已更新心跳、移交协程或注册同名任务。
         async with self._lock:
-            self._tasks.pop(info.task_id, None)
+            if (
+                self._tasks.get(info.task_id) is not info
+                or time.time() - info.last_heartbeat <= timeout_seconds
+            ):
+                return
+            del self._tasks[info.task_id]
+
+            logger.warning(
+                f"[TaskReaper] 任务 {info.task_id} (群 {info.group_id}) 超过 {timeout_seconds}s 未更新心跳，强制回收清理"
+            )
+            active_trace = TraceContext.get_active_trace(info.task_id)
+            if active_trace and active_trace.status == TaskStatus.RUNNING.value:
+                try:
+                    await active_trace.persist_snapshot_async()
+                except Exception as e:
+                    logger.warning(
+                        f"超时回收任务 {info.task_id} 前保存 Trace 快照失败: {e}"
+                    )
+            if self.lifecycle_service:
+                try:
+                    await asyncio.to_thread(
+                        self.lifecycle_service.transition,
+                        info.task_id,
+                        TaskEvent.TIMEOUT,
+                        error_stage=info.current_stage,
+                        error_message=f"任务超过 {timeout_seconds} 秒未更新心跳，已回收",
+                    )
+                except KeyError as e:
+                    logger.warning(f"Reaper 找不到任务 {info.task_id} 的追踪记录: {e}")
+                except Exception as e:
+                    logger.info(f"Reaper 未改变任务 {info.task_id} 的终态: {e}")
+
+            if info.asyncio_task and not info.asyncio_task.done():
+                info.asyncio_task.cancel()
 
         await self._broadcast_event(
             {
