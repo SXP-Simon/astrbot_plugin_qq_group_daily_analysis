@@ -350,6 +350,8 @@ async def test_group_comic_reads_and_sends_via_the_originating_lark_bot(
         get_group_id=lambda: group,
         get_platform_id=lambda: platform,
         get_self_id=lambda: "ou_bot",
+        get_sender_id=lambda: "ou_alice",
+        is_admin=lambda: True,
         should_call_llm=Mock(),
         plain_result=str,
         unified_msg_origin=f"{platform}:GroupMessage:ou_alice%{group}",
@@ -381,6 +383,13 @@ async def test_group_comic_reads_and_sends_via_the_originating_lark_bot(
     replies = [item async for item in handler.handle_group_comic(event, 1)]
     assert "任务已启动" in replies[-1]
     await handler.comic_group_tasks[f"{platform}:{group}"]
+    assert handler.comic_service.generate_comic.await_args.args[4] == {
+        "unified_msg_origin": event.unified_msg_origin,
+        "sender_id": "ou_alice",
+        "group_id": group,
+        "is_admin": True,
+        "caller_type": "user",
+    }
     assert history.await_args.args[0].container_id == group
     send.assert_awaited_once()
     request = send.await_args.args[0]

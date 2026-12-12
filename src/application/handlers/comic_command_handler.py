@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
     from ...domain.value_objects import AnalysisResultPayload
     from ...infrastructure.config.config_manager import ConfigManager
+    from ...infrastructure.drawing.external_drawing_adapter import DrawingCaller
     from ...infrastructure.platform.bot_manager import BotManager
     from ...infrastructure.webui.active_task_manager import ActiveTaskManager
     from ..services.analysis_application_service import ComicTopicSuccess
@@ -242,6 +243,7 @@ class ComicCommandHandler:
                 platform_id,
                 result,
                 require_auto_enabled=False,
+                event=event,
                 trace=trace,
             )
             if status == "started":
@@ -335,6 +337,7 @@ class ComicCommandHandler:
         analysis_result: AnalysisResultPayload | ComicTopicSuccess,
         *,
         require_auto_enabled: bool = True,
+        event: AstrMessageEvent | None = None,
         trace: TraceContext | None = None,
         stop_request: StopRequest | None = None,
     ) -> str:
@@ -344,6 +347,7 @@ class ComicCommandHandler:
             group_id: 目标群号。
             platform_id: 平台标识。
             analysis_result: 分析结果字典（包含 topics 字段）。
+            event: 手动指令的原始事件，定时任务不传入。
             require_auto_enabled: 是否要求开启自动生成配置（手动指令触发时为 False）。
             trace: 当前执行链路追踪上下文。
             stop_request: 仅关联本次手动分析新建的漫画任务，定时任务不传入。
@@ -395,12 +399,24 @@ class ComicCommandHandler:
             logger.info(f"群 {group_id} 已有漫画任务等待或执行，跳过重复任务。")
             return "duplicate"
 
+        caller: DrawingCaller | None = None
+        if event is not None:
+            sender_id = str(event.get_sender_id() or "").strip()
+            caller = {
+                "unified_msg_origin": event.unified_msg_origin or umo,
+                "group_id": group_id,
+                "sender_id": sender_id or None,
+                "is_admin": bool(sender_id) and event.is_admin() is True,
+                "caller_type": "user" if sender_id else "legacy",
+            }
+
         task = asyncio.create_task(
             self.trigger_comic_generation(
                 comic_topics,
                 group_id,
                 platform_id,
                 umo,
+                caller=caller,
                 trace=trace,
                 stop_request=stop_request,
             )
@@ -427,6 +443,7 @@ class ComicCommandHandler:
         umo: str,
         trace: TraceContext | None = None,
         stop_request: StopRequest | None = None,
+        caller: DrawingCaller | None = None,
     ) -> None:
         """后台生成并上传漫画，通过信号量控制并发。
 
@@ -436,6 +453,7 @@ class ComicCommandHandler:
             platform_id: 平台实例标识。
             umo: 目标会话标识。
             trace: 可选的任务追踪上下文。
+            caller: 手动触发的生图身份快照。
             stop_request: 所属手动分析的停止请求，防止取消后仍交付迟到结果。
 
         Returns:
@@ -489,7 +507,7 @@ class ComicCommandHandler:
                 else:
                     session = GroupSession(actual_id, group_id)
                 comic_bytes, fallback_url = await self.comic_service.generate_comic(
-                    topics, group_id, umo, session
+                    topics, group_id, umo, session, caller
                 )
                 # 绘图提供方可能捕获取消异常后仍返回图片，交付前再次核对。
                 if (

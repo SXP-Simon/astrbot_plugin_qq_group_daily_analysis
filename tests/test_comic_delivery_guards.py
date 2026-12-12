@@ -38,7 +38,7 @@ async def test_comic_delivery_preserves_fallback_and_album_gate(tmp_path, monkey
     handler.try_upload_image = AsyncMock()
     await handler.trigger_comic_generation([], "123", "platform", "umo")
     generate_comic.assert_awaited_once_with(
-        [], "123", "umo", GroupSession("platform-instance", "123")
+        [], "123", "umo", GroupSession("platform-instance", "123"), None
     )
     adapter.send_image.assert_awaited_once()
     if mode == "fallback":

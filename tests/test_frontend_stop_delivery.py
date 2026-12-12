@@ -309,7 +309,7 @@ async def test_html_upload_stop_prevents_followup_caption_or_fallback(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("comic_mode", ["owned", "existing", "ignores_cancel"])
+@pytest.mark.parametrize("comic_mode", ["owned", "existing", "ignores_cancel", "no_sender"])
 async def test_stop_only_cancels_this_manual_reports_comic(
     comic_mode, monkeypatch, tmp_path
 ):
@@ -317,6 +317,16 @@ async def test_stop_only_cancels_this_manual_reports_comic(
     started, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     async def generate_comic(*_args):
+        if comic_mode == "existing":
+            assert _args[4] is None
+        else:
+            assert _args[4] == {
+                "unified_msg_origin": event.unified_msg_origin,
+                "sender_id": None if comic_mode == "no_sender" else "42",
+                "group_id": "123456",
+                "is_admin": False,
+                "caller_type": "legacy" if comic_mode == "no_sender" else "user",
+            }
         started.set()
         try:
             await release.wait()
@@ -360,6 +370,8 @@ async def test_stop_only_cancels_this_manual_reports_comic(
     handler = make_handler(service, manager, report_generator=renderer, config=config)
     handler.comic_handler = comic
     event = HostEvent()
+    event.get_sender_id = lambda: "" if comic_mode == "no_sender" else "42"
+    event.is_admin = lambda: comic_mode == "no_sender"
     parent = asyncio.create_task(collect(handler, event))
     try:
         await asyncio.wait_for(

@@ -517,14 +517,13 @@ class AnalysisCommandHandler:
 
         comic_handler = self.comic_handler
         if comic_handler:
-            if stop_request is None:
-                comic_handler.try_trigger_comic_generation(
-                    group_id, platform_id, analysis_result
-                )
-            else:
-                comic_handler.try_trigger_comic_generation(
-                    group_id, platform_id, analysis_result, stop_request=stop_request
-                )
+            comic_handler.try_trigger_comic_generation(
+                group_id,
+                platform_id,
+                analysis_result,
+                event=event,
+                stop_request=stop_request,
+            )
 
         output_format_list = self.config_manager.get_output_format()
         output_format = output_format_list[0] if output_format_list else "image"

@@ -387,7 +387,8 @@ def test_qq_official_webhook_uses_official_report_capabilities():
             "adapter": adapter,
         }
 
-        async for _ in send_analysis_report(plugin, SimpleNamespace(), result):
+        event = SimpleNamespace()
+        async for _ in send_analysis_report(plugin, event, result):
             pass
 
         markdown.assert_awaited_once()
@@ -397,7 +398,9 @@ def test_qq_official_webhook_uses_official_report_capabilities():
         adapter.send_text_report.assert_awaited_once_with(
             "123456", "正文", fallback_content="回退正文",
         )
-        mock_comic_trigger.assert_called_once_with("123456", "qq-official-main", {})
+        mock_comic_trigger.assert_called_once_with(
+            "123456", "qq-official-main", {}, event=event, stop_request=None
+        )
 
     asyncio.run(scenario())
 
@@ -1344,6 +1347,13 @@ def test_generate_comic_prefers_general_plugin_backend():
         assert comic_bytes == b"comic-bytes"
         assert fallback_url is None
         service.external_drawing.generate_general.assert_awaited_once()
+        assert service.external_drawing.generate_general.await_args.args[2] == {
+            "unified_msg_origin": "umo",
+            "group_id": "123456",
+            "sender_id": None,
+            "is_admin": False,
+            "caller_type": "system",
+        }
         service.external_drawing.generate_big_banana.assert_not_called()
         drawing_client.generate_image.assert_not_called()
 
