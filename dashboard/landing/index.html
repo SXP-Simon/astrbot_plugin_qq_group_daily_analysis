@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="把群聊里的话题、金句与日常，变成值得收藏的日报和漫画。探索 AstrBot 群分析的报告主题，在线体验控制台，从零开始连接你的群聊。"
+    />
+    <meta name="theme-color" content="#fafbf7" />
+    <script>
+      // 在样式加载前确定外观，避免深色偏好下先闪现浅色页面。
+      try {
+        const saved = localStorage.getItem("astr-landing-appearance");
+        document.documentElement.dataset.theme =
+          saved === "light" || saved === "dark"
+            ? saved
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+      } catch {
+        document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;family=Noto+Serif+SC:wght@600;700;900&amp;display=swap"
+      rel="stylesheet"
+    />
+    <title>让群聊的精彩，有自己的封面 · AstrBot 群分析</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <main id="main">
+      <div class="hero-shell">
+        <header class="site-header wrap">
+          <a href="./" class="brand" aria-label="AstrBot 群分析首页">
+            <img data-logo width="38" height="38" alt="" />
+            <span><strong>AstrBot</strong><span>群分析</span></span>
+          </a>
+          <nav aria-label="首页导航">
+            <a href="#reports">报告画廊</a><a href="#comics">群漫画</a><a href="#start">开始使用</a>
+            <a href="https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis"
+              >GitHub ↗</a
+            >
+          </nav>
+          <!-- 太阳与月亮图标沿用 Tabler Icons（MIT）路径。 -->
+          <button
+            id="appearance"
+            class="appearance-toggle"
+            type="button"
+            aria-label="切换到深色模式"
+            title="切换到深色模式"
+          >
+            <svg
+              class="moon-icon"
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008"
+              />
+            </svg>
+            <svg
+              class="sun-icon"
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" />
+              <path
+                d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"
+              />
+            </svg>
+          </button>
+          <a class="button button-primary header-cta" data-demo href="./demo/"
+            >体验控制台 <span aria-hidden="true">↗</span></a
+          >
+        </header>
+        <section class="hero wrap" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="hero-intro" data-entrance>
+              <span aria-hidden="true"></span>AstrBot 群聊日报插件
+            </p>
+            <h1 id="hero-title" data-entrance>
+              让群聊的精彩，<br /><span
+                >有自己的<em
+                  >封面<svg viewBox="0 0 180 24" fill="none" aria-hidden="true">
+                    <path d="M3 17 Q64 -1 177 7 Q88 5 4 22Z" fill="currentColor" />
+                    <path
+                      d="M45 20 Q108 8 155 13"
+                      stroke="currentColor"
+                      stroke-width="2.5"
+                      stroke-linecap="round"
+                    /></svg></em
+                >。</span
+              >
+            </h1>
+            <p class="hero-description" data-entrance>
+              错过几百条消息？先看话题总结和群聊锐评。<br />再翻翻群友画像，重温今天的金句。
+            </p>
+            <div class="hero-actions" data-entrance>
+              <a class="button button-primary" href="#reports"
+                >翻开群聊日报 <span aria-hidden="true">↓</span></a
+              >
+              <a class="button hero-link" href="#comics"
+                >看看群漫画 <span aria-hidden="true">↓</span></a
+              >
+            </div>
+            <p class="hero-note" data-entrance>
+              在群里发送 <code>/群分析</code> 即可生成。<a href="#start">安装指南 →</a>
+            </p>
+          </div>
+          <div class="hero-art" data-hero-report="atri">
+            <svg
+              class="cover-planet"
+              aria-hidden="true"
+              viewBox="0 0 148 100"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+            >
+              <g transform="rotate(-26 74 50)">
+                <circle cx="74" cy="50" r="31" fill="currentColor" fill-opacity=".11" />
+                <path d="M45 39c16 5 42 5 58 0M52 28q20 5 44 0M53 73q20 5 42 0" opacity=".46" />
+                <path d="M43 39C-19 48 14 65 74 65s93-17 31-26" />
+                <path
+                  d="M19 55q47 14 110 0-48 23-110 0Z"
+                  fill="currentColor"
+                  stroke="none"
+                  opacity=".45"
+                />
+                <circle cx="122" cy="60" r="4" fill="currentColor" />
+              </g>
+              <path
+                d="M21 12q2 11 11 13-9 2-11 13-2-11-11-13 9-2 11-13Zm105 51q1 8 8 9-7 2-8 10-1-8-8-10 7-1 8-9Z"
+                fill="currentColor"
+                stroke="none"
+              />
+            </svg>
+            <a class="cover-scene" href="#reports" aria-label="查看 ATRI 主题日报">
+              <span class="cover-window"></span>
+              <span class="cover-character"></span>
+            </a>
+            <svg class="cover-stars" viewBox="0 0 700 600" aria-hidden="true" fill="currentColor">
+              <path
+                d="M89 167q2 25 20 27-18 3-20 27-3-24-21-27 18-2 21-27M117 153q1 12 10 14-9 2-10 14-2-12-11-14 9-2 11-14M595 72q3 21 18 23-15 3-18 24-2-21-17-24 15-2 17-23M639 139q1 10 8 11-7 2-8 12-2-10-9-12 7-1 9-11"
+              />
+              <path
+                d="M16 252l20 10m-5-32 16 17m600 60 18-21m-7 34 27-9"
+                stroke="currentColor"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <button class="hero-sheet sheet-left" type="button" aria-haspopup="dialog">
+              <span class="sheet-crop"><img alt="" fetchpriority="high" /></span>
+              <span class="sheet-name">话题总结<span aria-hidden="true">↗</span></span>
+            </button>
+            <button class="hero-sheet sheet-right" type="button" aria-haspopup="dialog">
+              <span class="sheet-crop"><img alt="" fetchpriority="high" /></span>
+              <span class="sheet-name">群聊锐评<span aria-hidden="true">↗</span></span>
+            </button>
+            <div class="cover-picker" role="group" aria-label="切换封面人物">
+              <button
+                type="button"
+                data-report="atri"
+                aria-pressed="true"
+                aria-label="切换到 ATRI 封面"
+              >
+                <span class="theme-portrait" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                data-report="maid"
+                aria-pressed="false"
+                aria-label="切换到 DeepSeek Maid 封面"
+              >
+                <span class="theme-portrait" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                data-report="miku"
+                aria-pressed="false"
+                aria-label="切换到初音未来封面"
+              >
+                <span class="theme-portrait" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                data-report="maria"
+                aria-pressed="false"
+                aria-label="切换到圣母在上封面"
+              >
+                <span class="theme-portrait" aria-hidden="true"></span>
+              </button>
+              <a href="#reports" class="cover-link"
+                ><span aria-live="polite">ATRI</span><span aria-hidden="true">↗</span></a
+              >
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="gallery-section" id="reports" aria-labelledby="gallery-title">
+        <div class="wrap">
+          <div class="section-heading" data-reveal>
+            <h2 id="gallery-title">
+              <span class="heading-icon" data-icon="image" aria-hidden="true"></span
+              >选一张你们的封面。
+            </h2>
+            <p>这里展示部分内置主题。切换主题无需重新分析。</p>
+          </div>
+          <div data-reveal>
+            <div class="theme-options" role="group" aria-label="选择报告主题">
+              <button type="button" data-report="miku" aria-pressed="true">
+                <span class="theme-portrait" aria-hidden="true"></span><span>初音未来</span>
+              </button>
+              <button type="button" data-report="scrapbook" aria-pressed="false">
+                <span class="theme-portrait" aria-hidden="true"></span><span>Scrapbook</span>
+              </button>
+              <button type="button" data-report="atri" aria-pressed="false">
+                <span class="theme-portrait" aria-hidden="true"></span><span>ATRI</span>
+              </button>
+              <button type="button" data-report="maid" aria-pressed="false">
+                <span class="theme-portrait" aria-hidden="true"></span><span>DeepSeek Maid</span>
+              </button>
+              <button type="button" data-report="maria" aria-pressed="false">
+                <span class="theme-portrait" aria-hidden="true"></span><span>圣母在上</span>
+              </button>
+              <button type="button" data-report="hack" aria-pressed="false">
+                <span class="theme-portrait" aria-hidden="true"></span><span>Hack</span>
+              </button>
+            </div>
+            <div class="gallery">
+              <div class="gallery-copy">
+                <span class="report-kind">日报样张　<span id="report-number">01</span></span>
+                <div id="report-description" aria-live="polite">
+                  <h3 id="report-name">初音未来</h3>
+                  <p id="report-caption">
+                    青绿、音符与熟悉的身影。给今天的热闹，配上一点轻快的节奏。
+                  </p>
+                  <a
+                    class="maid-credit"
+                    href="https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/blob/HEAD/assets/deepseek_maid/SOURCE-NOTICE.md"
+                    >角色改绘 StuGRua · 美术来源与许可 ↗</a
+                  >
+                </div>
+                <div class="report-facts">
+                  <a href="#chapters" data-chapter="topics">话题总结</a>
+                  <a href="#chapters" data-chapter="people">群友画像</a>
+                  <a href="#chapters" data-chapter="quotes">每日金句</a>
+                  <a href="#chapters" data-chapter="quality">群聊锐评</a>
+                </div>
+                <button class="button button-primary" id="report-open" type="button">
+                  展开完整报告 <span aria-hidden="true">↗</span>
+                </button>
+
+                <div class="gallery-arrows">
+                  <button id="report-prev" type="button" aria-label="上一个报告主题">←</button
+                  ><button id="report-next" type="button" aria-label="下一个报告主题">→</button
+                  ><span>切换主题</span>
+                </div>
+              </div>
+              <button
+                class="gallery-paper"
+                id="report-paper"
+                type="button"
+                aria-label="查看完整初音未来报告"
+              >
+                <img id="report-preview" alt="初音未来主题的群聊日报示例" loading="lazy" /><span
+                  class="paper-zoom"
+                  >查看长图 ↗</span
+                >
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="story-section wrap" id="chapters" aria-labelledby="story-title">
+        <div class="section-heading" data-reveal>
+          <h2 id="story-title">
+            <span class="heading-icon" data-icon="book" aria-hidden="true"></span>日报里都有什么？
+          </h2>
+          <p>除了消息统计和活跃趋势，还可以按需开启这四项分析。</p>
+        </div>
+        <div class="report-excerpts" data-reveal>
+          <div class="chapter-list" role="group" aria-label="选择日报章节">
+            <button type="button" data-chapter="topics" aria-pressed="true">
+              <span aria-hidden="true">01</span><strong>话题总结</strong>
+              <small>谁提了什么，讨论到哪一步，最后定了什么。</small>
+            </button>
+            <button type="button" data-chapter="people" aria-pressed="false">
+              <span aria-hidden="true">02</span><strong>群友画像</strong>
+              <small>从发言里找出每个人的特点，送上今日称号。</small>
+            </button>
+            <button type="button" data-chapter="quotes" aria-pressed="false">
+              <span aria-hidden="true">03</span><strong>每日金句</strong>
+              <small>留住群友的原话，配上一句点评。</small>
+            </button>
+            <button type="button" data-chapter="quality" aria-pressed="false">
+              <span aria-hidden="true">04</span><strong>群聊锐评</strong>
+              <small>从不同角度点评今天的讨论，看看群聊氛围如何。</small>
+            </button>
+          </div>
+          <button class="excerpt-image" type="button" aria-haspopup="dialog">
+            <span class="excerpt-crop"><img alt="" loading="lazy" /></span>
+            <span class="excerpt-action">
+              <span aria-live="polite" id="excerpt-title"></span>
+              <span>查看原文 ↗</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section class="comic-section" id="comics" aria-labelledby="comic-title">
+        <div class="wrap">
+          <div class="comic-heading" data-reveal>
+            <div>
+              <p class="comic-intro">
+                <span data-icon="book" aria-hidden="true"></span>群漫画 · 三种画风
+              </p>
+              <h2 id="comic-title">群里的故事，<br />这次有了<span>分镜。</span></h2>
+            </div>
+            <p>像素世界、复古美漫、怪盗剧场……<br />同一个群，也可以拥有不同的宇宙。</p>
+          </div>
+          <div class="comic-gallery">
+            <button class="comic-poster" type="button" data-comic="pixel" data-reveal>
+              <img data-comic-image="pixel" alt="像素 RPG 群漫画示例" loading="lazy" /><span
+                ><strong>像素 RPG</strong><span>打开冒险日志 ↗</span></span
+              >
+            </button>
+            <button class="comic-poster" type="button" data-comic="golden" data-reveal>
+              <img data-comic-image="golden" alt="黄金时代美漫群漫画示例" loading="lazy" /><span
+                ><strong>黄金时代美漫</strong><span>翻开今日特刊 ↗</span></span
+              >
+            </button>
+            <button class="comic-poster" type="button" data-comic="phantom" data-reveal>
+              <img data-comic-image="phantom" alt="怪盗剧场群漫画示例" loading="lazy" /><span
+                ><strong>怪盗剧场</strong><span>进入这一幕 ↗</span></span
+              >
+            </button>
+          </div>
+          <p class="comic-note">
+            群漫画需单独配置绘图服务。<a
+              href="https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis#每日群漫画配置"
+              >查看配置指南 ↗</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <section class="console-section wrap" id="console" aria-labelledby="console-title">
+        <div class="section-heading" data-reveal>
+          <div>
+            <h2 id="console-title">
+              <span class="heading-icon" data-icon="chart" aria-hidden="true"></span
+              >在控制台跟进每一次分析。
+            </h2>
+            <p>点击下方的示例任务，试试查看进度和报告。</p>
+          </div>
+          <a class="button button-primary" data-demo href="./demo/">打开完整演示 ↗</a>
+        </div>
+        <div class="console-notes">
+          <span><span class="note-mark" aria-hidden="true">✓</span>追踪执行过程</span
+          ><span><span class="note-mark" aria-hidden="true">✓</span>查看模型消耗</span
+          ><span><span class="note-mark" aria-hidden="true">✓</span>预览与更换模板</span>
+        </div>
+        <div class="console-frame" data-reveal>
+          <div class="console-bar">
+            <span>AstrBot / 群分析控制台</span><span>可操作演示 · 示例数据</span>
+          </div>
+          <iframe
+            id="console-demo"
+            title="群分析控制台交互演示"
+            loading="lazy"
+            referrerpolicy="same-origin"
+          ></iframe>
+        </div>
+        <p class="small-note">
+          无需登录，不会读取你的群消息。试着打开一份报告，或查看一次分析的执行过程。
+        </p>
+      </section>
+
+      <section class="start-section" id="start" aria-labelledby="start-title">
+        <div class="wrap">
+          <div class="start-heading" data-reveal>
+            <h2 id="start-title">下一份日报，<br />写你们的故事。</h2>
+            <p>群分析是 AstrBot 的插件。<br />从还没有机器人，到发出第一份日报，我们一起开始。</p>
+          </div>
+          <div class="start-paths">
+            <article class="start-new" data-reveal>
+              <span class="path-label"
+                ><span data-icon="files" aria-hidden="true"></span>还没有 AstrBot</span
+              >
+              <h3>先认识你的群聊 AI 助手。</h3>
+              <p>
+                AstrBot 是开源的 AI 助手平台，可以接入聊天平台，并通过插件扩展能力。先按官方指引部署
+                AstrBot、连接聊天平台与模型，再安装群分析插件。
+              </p>
+              <div class="path-actions">
+                <a class="button button-primary" href="https://astrbot.app/"
+                  >了解并开始使用 AstrBot ↗</a
+                ><span class="destination">前往 AstrBot 官方网站</span>
+              </div>
+            </article>
+            <article class="start-existing" data-reveal>
+              <span class="path-label"
+                ><span data-icon="book" aria-hidden="true"></span>已经在用 AstrBot</span
+              >
+              <h3>给你的机器人，加一份日报。</h3>
+              <ol>
+                <li>在插件市场安装「群分析总结」</li>
+                <li>配置分析模型与群聊权限</li>
+                <li>在群里发送 <code>/群分析</code>，或从控制台发起</li>
+              </ol>
+              <div class="path-actions">
+                <a
+                  class="button button-primary"
+                  href="https://cloud.astrbot.app/plugin/SXP-Simon/astrbot_plugin_qq_group_daily_analysis"
+                  >安装群分析插件 ↗</a
+                ><a
+                  class="setup-guide"
+                  href="https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis#readme"
+                  >查看完整配置说明</a
+                >
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="faq wrap" aria-labelledby="faq-title">
+        <h2 id="faq-title">开始前的几个问题</h2>
+        <div>
+          <details>
+            <summary>在线演示会读取我的群消息吗？</summary>
+            <p>
+              不会。这个网站使用内置示例数据，不连接你的机器人或群聊。实际使用时，插件运行在你自己的
+              AstrBot 中。
+            </p>
+          </details>
+          <details>
+            <summary>模型和绘图服务需要自己配置吗？</summary>
+            <p>
+              需要。群分析使用你在 AstrBot
+              中配置的模型服务商；群漫画还需要相应的绘图服务。调用成本取决于你选择的服务与实际用量。
+            </p>
+          </details>
+          <details>
+            <summary>换个模板，需要重新分析吗？</summary>
+            <p>
+              已有报告支持复用分析数据重新渲染，换模板无需再次调用话题分析模型。也可以安装自定义模板。
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer wrap">
+      <span>AstrBot 群分析总结插件</span>
+      <div>
+        <a href="https://astrbot.app/">AstrBot 官网 ↗</a
+        ><a href="https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis#readme"
+          >使用文档</a
+        ><a href="https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis">GitHub ↗</a>
+      </div>
+    </footer>
+    <dialog id="report-dialog" aria-labelledby="dialog-title">
+      <div class="dialog-toolbar">
+        <h2 id="dialog-title">完整报告</h2>
+        <button type="button" id="dialog-close">关闭 ×</button>
+      </div>
+      <div class="dialog-scroll"><img id="dialog-image" alt="" /></div>
+    </dialog>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
