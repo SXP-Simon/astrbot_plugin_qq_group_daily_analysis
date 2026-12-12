@@ -7,16 +7,44 @@ import BookOpen from "kubai-icons-react/icons/book-open";
 import Chart from "kubai-icons-react/line/icons/chart-column-increasing";
 import { animate, inView, scroll, stagger } from "motion";
 import { DEFAULT_THEME_COLORS, getHostThemeStyles } from "@/shared/lib/themeColors";
-import logo from "@/shared/assets/logo.png";
-import scrapbook from "@report-assets/scrapbook-demo.webp";
-import miku from "@report-assets/HatsuneMiku-demo.webp";
-import atri from "@report-assets/ATRI-demo.webp";
-import maid from "@report-assets/deepseek_maid-demo.webp";
-import maria from "@report-assets/maria-demo.webp";
-import hack from "@report-assets/hack-demo.webp";
-import pixel from "@report-assets/comic_previews/pixel_rpg/preview.webp";
-import golden from "@report-assets/comic_previews/golden_age_comic/preview.webp";
-import phantom from "@report-assets/comic_previews/phantom_thief/preview.webp";
+import images from "./images.json";
+
+const { logo, scrapbook, miku, atri, maid, maria, hack, pixel, golden, phantom } = images;
+
+const repository = "SXP-Simon/astrbot_plugin_qq_group_daily_analysis";
+const imageRoots: string[] = import.meta.env.DEV
+  ? [import.meta.env.LANDING_LOCAL_ROOT]
+  : [
+      "https://cdn.jsdmirror.com/gh/" + repository + "@main/",
+      "https://raw.githubusercontent.com/" + repository + "/main/",
+      "./",
+    ];
+const preferredRoots = new Map<string, number>();
+
+function setImage(image: HTMLImageElement, path: string, onFailure?: () => void) {
+  let index = preferredRoots.get(path) ?? 0;
+  image.onerror = () => {
+    if (++index < imageRoots.length) {
+      preferredRoots.set(path, index);
+      image.src = imageRoots[index] + path;
+    } else {
+      image.onerror = null;
+      onFailure?.();
+    }
+  };
+  image.src = imageRoots[index] + path;
+}
+
+function loadBackgrounds(...keys: (keyof typeof images)[]) {
+  const style = document.documentElement.style;
+  for (const key of keys) {
+    const property = "--image-" + key;
+    if (style.getPropertyValue(property)) continue;
+    const image = new Image();
+    image.onload = () => style.setProperty(property, 'url("' + image.src + '")');
+    setImage(image, images[key]);
+  }
+}
 
 // 展示页沿用控制台的 Kubai 图标，只在明确的内容类别和功能入口使用。
 const icons = { files: Files, image: ImageIcon, book: BookOpen, chart: Chart };
@@ -142,10 +170,21 @@ colorPreference.addEventListener("change", () => {
 });
 applyAppearance();
 const brand = document.querySelector<HTMLImageElement>("[data-logo]");
-if (brand) brand.src = logo;
+if (brand) setImage(brand, logo);
+loadBackgrounds(
+  "miku-portrait",
+  "scrapbook-portrait",
+  "atri-portrait",
+  "maria-portrait",
+  "hack",
+  "maid-mouth",
+  "maid-eye-1",
+  "maid-eye-0",
+  "maid-front",
+);
 for (const img of document.querySelectorAll<HTMLImageElement>("[data-comic-image]")) {
   const comic = comics.find((item) => item.key === img.dataset.comicImage);
-  if (comic) img.src = comic.src;
+  if (comic) setImage(img, comic.src);
 }
 
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -176,7 +215,7 @@ function selectChapter(key: string | undefined) {
     if (active)
       excerptTitle.textContent = `${report.name} · ${button.querySelector("strong")!.textContent}`;
   }
-  excerptImage.src = report.src;
+  setImage(excerptImage, report.src);
   excerptImage.style.setProperty("--crop", `${report.sections[chapter] * 100}%`);
   // Hack 样张采用双栏排版，画像和金句在右栏。
   if (report.key === "hack") {
@@ -190,17 +229,21 @@ for (const item of document.querySelectorAll<HTMLElement>("[data-chapter]")) {
 }
 excerpt.addEventListener("click", () => {
   const report = reports[selectedIndex];
-  void openPreview(report.src, `群聊日报 · ${report.name}`, report.sections[chapter]);
+  openPreview(report.src, `群聊日报 · ${report.name}`, report.sections[chapter]);
 });
 
 async function selectReport(index: number) {
   const nextIndex = (index + reports.length) % reports.length;
   const report = reports[nextIndex];
   const request = ++selectionRequest;
-  if (!preview || preview.getAttribute("src") === report.src) return;
+  if (!preview || (preview.hasAttribute("src") && selectedIndex === nextIndex)) return;
   // 解码完成后原位切换，连续快速选择时只呈现最后一次请求，避免闪白和旧图回写。
   const image = new Image();
-  image.src = report.src;
+  const loaded = await new Promise<boolean>((resolve) => {
+    image.onload = () => resolve(true);
+    setImage(image, report.src, () => resolve(false));
+  });
+  if (!loaded) return;
   try {
     await image.decode();
   } catch {
@@ -210,7 +253,7 @@ async function selectReport(index: number) {
   selectedIndex = nextIndex;
   selectChapter(chapter);
   galleryMotion?.complete();
-  preview.src = report.src;
+  preview.src = image.src;
   preview.alt = `${report.name}主题的群聊日报示例`;
   if (caption) caption.textContent = report.description;
   if (reportName) reportName.textContent = report.name;
@@ -246,6 +289,10 @@ function selectCover(button: HTMLButtonElement) {
   if (!sample?.crops) return;
   void selectReport(index);
   for (const item of coverButtons) item.setAttribute("aria-pressed", String(item === button));
+  if (sample.key === "atri") loadBackgrounds("atri-sky", "atri-character");
+  if (sample.key === "miku") loadBackgrounds("miku-character");
+  if (sample.key === "maid") loadBackgrounds("maid-star", "maid-outline");
+  if (sample.key === "maria") loadBackgrounds("maria-red", "maria-white", "maria-character");
   hero.dataset.heroReport = sample.key;
   hero.querySelector(".cover-scene")!.setAttribute("aria-label", `查看 ${sample.name} 主题日报`);
   hero.querySelector(".cover-link [aria-live]")!.textContent = sample.name;
@@ -256,9 +303,9 @@ function selectCover(button: HTMLButtonElement) {
     const position = sample.sections[key];
     sheet.style.setProperty("--sheet-height", String(sample.crops[key]));
     sheet.style.setProperty("--crop", `${position * 100}%`);
-    sheet.querySelector("img")!.src = sample.src;
+    setImage(sheet.querySelector("img")!, sample.src);
     sheet.setAttribute("aria-label", `查看 ${sample.name} ${label}`);
-    sheet.onclick = () => void openPreview(sample.src, `群聊日报 · ${sample.name}`, position);
+    sheet.onclick = () => openPreview(sample.src, `群聊日报 · ${sample.name}`, position);
   }
   try {
     localStorage.setItem("astr-landing-last-cover", sample.key);
@@ -300,10 +347,9 @@ const dialog = document.querySelector<HTMLDialogElement>("#report-dialog");
 const dialogImage = document.querySelector<HTMLImageElement>("#dialog-image");
 const dialogTitle = document.querySelector("#dialog-title");
 let previewRequest = 0;
-async function openPreview(src: string, title: string, position = 0) {
+function openPreview(src: string, title: string, position = 0) {
   if (!dialog || !dialogImage || !dialogTitle) return;
   const request = ++previewRequest;
-  dialogImage.src = src;
   dialogImage.alt = `${title}完整示例`;
   dialogTitle.textContent = title;
   dialog.showModal();
@@ -311,25 +357,23 @@ async function openPreview(src: string, title: string, position = 0) {
   dialog.querySelector(".dialog-scroll")?.scrollTo(0, 0);
   if (!motionPreference.matches)
     animate(dialog, { opacity: [0, 1], y: [18, 0], scale: [0.98, 1] }, { duration: 0.25, ease });
-  try {
-    await dialogImage.decode();
-  } catch {
-    return;
-  }
-  // 等图片获得真实高度再定位片段；关闭或切换预览后不回写旧滚动位置。
-  if (request === previewRequest && dialog.open)
-    dialog.querySelector(".dialog-scroll")?.scrollTo(0, dialogImage.clientHeight * position);
+  dialogImage.onload = () => {
+    // 等图片获得真实高度再定位片段；关闭或切换预览后不回写旧滚动位置。
+    if (request === previewRequest && dialog.open)
+      dialog.querySelector(".dialog-scroll")?.scrollTo(0, dialogImage.clientHeight * position);
+  };
+  setImage(dialogImage, src);
 }
 for (const id of ["report-open", "report-paper"]) {
   document.getElementById(id)?.addEventListener("click", () => {
     const selected = reports[selectedIndex];
-    void openPreview(selected.src, `群聊日报 · ${selected.name}`);
+    openPreview(selected.src, `群聊日报 · ${selected.name}`);
   });
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-comic]")) {
   button.addEventListener("click", () => {
     const comic = comics.find((item) => item.key === button.dataset.comic);
-    if (comic) void openPreview(comic.src, `群漫画 · ${comic.name}`);
+    if (comic) openPreview(comic.src, `群漫画 · ${comic.name}`);
   });
 }
 document.getElementById("dialog-close")?.addEventListener("click", () => dialog?.close());

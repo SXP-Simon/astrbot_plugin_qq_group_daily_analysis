@@ -313,29 +313,26 @@ h1 em svg {
   border-radius: inherit;
 }
 [data-hero-report="atri"] .cover-window {
-  background: url("../../assets/ATRI/file/1775130588385_1774881257527_bg1.webp") 44% center / cover;
+  background: var(--image-atri-sky, none) 44% center / cover;
 }
 [data-hero-report="atri"] .cover-character {
-  background: url("../../assets/ATRI/file/1775130626446_1774881312214_atri1.webp") top center / 88%
-    auto no-repeat;
+  background: var(--image-atri-character, none) top center / 88% auto no-repeat;
 }
 [data-hero-report="miku"] .cover-character {
   inset: 6% 0 0;
   border-radius: 50%;
-  background: url("../../assets/HatsuneMiku/retouch_2026032802083201.png") 51% center / cover;
+  background: var(--image-miku-character, none) 51% center / cover;
 }
 [data-hero-report="maid"],
 [data-report="maid"] {
   --maid-art:
-    url("../../assets/deepseek_maid/layers/mouth.png"),
-    url("../../assets/deepseek_maid/layers/eye-1.png"),
-    url("../../assets/deepseek_maid/layers/eye-0.png"),
-    url("../../assets/deepseek_maid/layers/front.png");
+    var(--image-maid-mouth, none), var(--image-maid-eye-1, none), var(--image-maid-eye-0, none),
+    var(--image-maid-front, none);
 }
 [data-hero-report="maid"] .cover-window {
   background:
-    url("../../assets/deepseek_maid/star.svg") 16% 22% / 7% auto no-repeat,
-    url("../../assets/deepseek_maid/star-outline.svg") 84% 13% / 5% auto no-repeat,
+    var(--image-maid-star, none) 16% 22% / 7% auto no-repeat,
+    var(--image-maid-outline, none) 84% 13% / 5% auto no-repeat,
     var(--primary-soft);
 }
 [data-hero-report="maid"] .cover-character {
@@ -346,13 +343,12 @@ h1 em svg {
 }
 [data-hero-report="maria"] .cover-window {
   background:
-    url("../../assets/maria/rose_red.png") 13% 21% / 10% auto no-repeat,
-    url("../../assets/maria/rose_white.png") 85% 17% / 10% auto no-repeat,
+    var(--image-maria-red, none) 13% 21% / 10% auto no-repeat,
+    var(--image-maria-white, none) 85% 17% / 10% auto no-repeat,
     var(--secondary-soft);
 }
 [data-hero-report="maria"] .cover-character {
-  background: url("../../assets/maria/rosa_chinensis_sachiko_yumi.png") 50% 95% / 123% auto
-    no-repeat;
+  background: var(--image-maria-character, none) 50% 95% / 123% auto no-repeat;
 }
 .hero-art::before,
 .hero-art::after {
@@ -1292,13 +1288,13 @@ dialog::backdrop {
   transform: rotate(-6deg) scale(1.06);
 }
 [data-report="miku"] .theme-portrait {
-  background-image: url("../../assets/HatsuneMiku/retouch_2026032810151717.png");
+  background-image: var(--image-miku-portrait, none);
 }
 [data-report="scrapbook"] .theme-portrait {
-  background-image: url("../../assets/scrapbook/assistant.jpg");
+  background-image: var(--image-scrapbook-portrait, none);
 }
 [data-report="atri"] .theme-portrait {
-  background-image: url("../../assets/ATRI/file/1775130613783_1774881310058_atri3.webp");
+  background-image: var(--image-atri-portrait, none);
   background-size: 125%;
 }
 [data-report="maid"] .theme-portrait {
@@ -1317,10 +1313,10 @@ dialog::backdrop {
   display: inline-block;
 }
 [data-report="maria"] .theme-portrait {
-  background-image: url("../../assets/maria/sachiko_yumi_wind_ribbon.png");
+  background-image: var(--image-maria-portrait, none);
 }
 [data-report="hack"] .theme-portrait {
-  background-image: url("../../assets/hack-demo.webp");
+  background-image: var(--image-hack, none);
   background-position: top;
 }
 .theme-options button[aria-pressed="true"] {
