@@ -5,6 +5,11 @@ import { moduleAliases } from "./moduleAliases";
 export default defineConfig({
   root: fileURLToPath(new URL("./landing", import.meta.url)),
   base: "./",
+  define: {
+    "import.meta.env.LANDING_LOCAL_ROOT": JSON.stringify(
+      "/@fs/" + fileURLToPath(new URL("../", import.meta.url)).replaceAll("\\", "/"),
+    ),
+  },
   resolve: {
     alias: moduleAliases,
   },

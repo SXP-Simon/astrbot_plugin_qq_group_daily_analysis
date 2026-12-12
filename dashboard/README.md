@@ -110,7 +110,9 @@ Vitest 与 Testing Library 覆盖模型、页面、通信、Mock、竞态、弹�
 
 ### GitHub Pages 首页与演示
 
-`pnpm build:pages` 将产品介绍页构建到 `dist/pages-demo/index.html`，将现有 Mock 控制台构建到 `dist/pages-demo/demo/index.html`。GitHub Pages 工作流上传整个目录，因此同时支持仓库子路径和自定义域名；主页与演示均使用相对资源链接。
+`pnpm build:pages` 将产品介绍页构建到 `dist/pages-demo/index.html`，将现有 Mock 控制台构建到 `dist/pages-demo/demo/index.html`。GitHub Pages 工作流上传整个目录，因此同时支持仓库子路径和自定义域名；演示资源继续使用相对链接。
+
+介绍页的图片按 `landing/images.json` 中的路径从 `cdn.jsdmirror.com` 加载，失败后依次尝试 GitHub Raw 和随 Pages 发布的本站副本。开发模式直接读取本地图片。
 
 介绍页源码在 `landing/`，使用仓库已有的报告与漫画样图。首屏首次展示 ATRI，点击人物头像可同步切换插画、同一份主题日报的两处节选和下方画廊的选中主题。点击首屏左侧「话题总结」或右侧「群聊锐评」可在完整报告中定位到对应章节。画廊里的章节链接可跳转至「日报里都有什么？」预览区，默认展示话题总结，也可切换到群友画像、每日金句和群聊锐评。预览跟随所选主题，点击片段可在原文中继续阅读。浏览器在本地记录上次展示的人物，下次打开时顺序切换到下一组，停留期间不自动轮播。首屏选择仅影响展示站。介绍页复用控制台的默认主题种子与 `getHostThemeStyles` 深浅配色算法，按钮沿用浅底描边样式；使用 Motion 入场、滚动、画廊切换动效，并尊重系统减少动态效果设置。标题与正文分别通过 Google Fonts CDN 加载 Noto Serif SC 和 Noto Sans SC，字体加载失败时使用系统宋体与黑体；CDN 字体仅用于介绍页。页面默认跟随系统深浅模式，也可通过太阳／月亮图标按钮手动切换，外观选择独立保存在展示站。它不进入插件正式 `pages/daily-analysis/` 产物。访问旧的 `?devMode=mock` 链接会保留查询参数并进入 `demo/`；演示工具栏提供返回插件首页的入口。
 

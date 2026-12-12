@@ -1,9 +1,10 @@
+import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { runInNewContext } from "node:vm";
+import { runInNewContext, Script } from "node:vm";
 
 const site = fileURLToPath(new URL("../dist/pages-demo/", import.meta.url));
 
@@ -33,8 +34,78 @@ test("介绍页使用打包素材，正式 Pages 脚本不含开发服务器地�
     const source = readFileSync(join(assets, script), "utf8");
     assert.doesNotMatch(source, /localhost:5175|127\.0\.0\.1:5175|\/@fs\//);
   }
-  assert.ok(readdirSync(assets).some((name) => /^scrapbook-demo.*\.webp$/.test(name)));
-  assert.ok(readdirSync(assets).some((name) => /^preview.*\.webp$/.test(name)));
+  const images = JSON.parse(
+    readFileSync(new URL("../landing/images.json", import.meta.url), "utf8"),
+  );
+  for (const path of Object.values(images)) {
+    assert.ok(existsSync(join(site, path)), `缺失本站图片：${path}`);
+  }
+});
+
+test("介绍页按 CDN、GitHub Raw、本站的顺序加载图片，切换后沿用可用来源", async (t) => {
+  const html = readFileSync(join(site, "index.html"), "utf8");
+  const dom = new JSDOM(html, { url: "https://example.org/plugin/", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  window.matchMedia = () => ({ matches: true, addEventListener() {} });
+  window.IntersectionObserver = class {
+    observe() {}
+  };
+  window.HTMLImageElement.prototype.decode = async () => {};
+  const sources = [];
+  const src = Object.getOwnPropertyDescriptor(window.HTMLImageElement.prototype, "src");
+  Object.defineProperty(window.HTMLImageElement.prototype, "src", {
+    ...src,
+    set(value) {
+      src.set.call(this, value);
+      const url = this.src;
+      sources.push(url);
+      queueMicrotask(() => {
+        if (this.src !== url) return;
+        const failed =
+          (url.includes("cdn.jsdmirror.com") && !url.endsWith("HatsuneMiku-demo.webp")) ||
+          (url.includes("raw.githubusercontent.com") && !url.endsWith("logo.png"));
+        this.dispatchEvent(new window.Event(failed ? "error" : "load"));
+      });
+    },
+  });
+  const { document } = window;
+  const script = document.querySelector("script[type=module]").getAttribute("src");
+  new Script(readFileSync(join(site, script), "utf8")).runInContext(dom.getInternalVMContext());
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(
+    sources.filter((url) => url.endsWith("/logo.png")),
+    [
+      "https://cdn.jsdmirror.com/gh/SXP-Simon/astrbot_plugin_qq_group_daily_analysis@main/logo.png",
+      "https://raw.githubusercontent.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/main/logo.png",
+    ],
+  );
+  const local = "https://example.org/plugin/assets/";
+  assert.ok(
+    document.documentElement.style.getPropertyValue("--image-atri-character").includes(local),
+  );
+  for (const img of document.querySelectorAll(
+    ".hero-sheet img, #report-preview, [data-comic-image]",
+  )) {
+    assert.ok(img.src.startsWith(local), img.src);
+  }
+  sources.length = 0;
+  document.querySelector('[data-chapter="quality"]').click();
+  assert.deepEqual(sources, [local + "ATRI-demo.webp"]);
+  document.querySelector('.cover-picker [data-report="miku"]').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  const cdn =
+    "https://cdn.jsdmirror.com/gh/SXP-Simon/astrbot_plugin_qq_group_daily_analysis@main/assets/";
+  for (const img of document.querySelectorAll(
+    ".hero-sheet img, #report-preview, .excerpt-crop img",
+  )) {
+    assert.equal(img.src, cdn + "HatsuneMiku-demo.webp");
+  }
+  assert.ok(
+    sources
+      .filter((url) => url.endsWith("HatsuneMiku-demo.webp"))
+      .every((url) => url.startsWith(cdn)),
+  );
 });
 
 test("首屏以话题总结和群聊锐评为主，画廊和章节预览覆盖四项分析", () => {
