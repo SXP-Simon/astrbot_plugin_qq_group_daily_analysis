@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import re
 import time as time_mod
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from ...domain.services.message_cleaner_service import (
     MessageCleanerService,
@@ -32,7 +34,7 @@ from .incremental_batch_builder import (
     compute_hourly_counts,
     convert_user_activity_for_merge,
 )
-from .pipeline_context import PipelineContext
+from .pipeline_context import PipelineContext, PipelineStep
 from .task_guard import DuplicateGroupTaskError, TaskGuard
 
 if TYPE_CHECKING:
@@ -101,6 +103,26 @@ class CleanedDailyMessages:
     messages: list[UnifiedMessage]
     bot_self_ids: list[str]
     detected_language: str | None
+
+
+class ComicTopicSuccess(TypedDict):
+    """独立漫画命令提取到的话题及来源。"""
+
+    success: Literal[True]
+    topics: list[SummaryTopic]
+    token_usage: TokenUsage
+    messages_count: int
+    adapter: PlatformAdapterProtocol
+    group_id: str
+    platform_id: str
+
+
+class ComicTopicFailure(TypedDict):
+    """不能启动绘图的原因及可公开的提示。"""
+
+    success: Literal[False]
+    reason: Literal["muted", "no_messages", "no_topics", "llm_failed"]
+    error: str
 
 
 class AnalysisApplicationService:
@@ -367,14 +389,17 @@ class AnalysisApplicationService:
                 days = int(days)
             max_count = self.config_manager.get_max_messages()
 
-            raw_messages = await self._fetch_daily_messages(
-                pipeline,
-                adapter,
-                group_id,
-                days,
-                max_count,
-                str(actual_platform or platform_id or ""),
-            )
+            async with pipeline.step(
+                AnalysisStage.FETCH_MESSAGES, {"days": days, "max_count": max_count}
+            ) as step:
+                raw_messages = await self._fetch_daily_messages(
+                    step,
+                    adapter,
+                    group_id,
+                    days,
+                    max_count,
+                    str(actual_platform or platform_id or ""),
+                )
             logger.info(
                 "消息拉取完成: group=%s, platform=%s, raw_count=%s, days=%s, max_count=%s",
                 group_id,
@@ -608,7 +633,7 @@ class AnalysisApplicationService:
 
     async def _fetch_daily_messages(
         self,
-        pipeline: PipelineContext,
+        step: PipelineStep,
         adapter: PlatformAdapterProtocol,
         group_id: str,
         days: int,
@@ -618,7 +643,7 @@ class AnalysisApplicationService:
         """执行 Fetch 阶段并记录拉取数量与原始文本体积。
 
         Args:
-            pipeline: 当前分析的阶段与快照上下文。
+            step: 当前消息拉取阶段。
             adapter: 已解析的平台消息适配器。
             group_id: 目标群组 ID。
             days: 消息回溯天数。
@@ -628,28 +653,24 @@ class AnalysisApplicationService:
         Returns:
             list[UnifiedMessage]: 平台返回的统一消息列表。
         """
-        async with pipeline.step(
-            AnalysisStage.FETCH_MESSAGES,
-            initial_payload={"days": days, "max_count": max_count},
-        ) as step:
-            raw_messages = await adapter.fetch_messages(
-                group_id=group_id, days=days, max_count=max_count
+        raw_messages = await adapter.fetch_messages(
+            group_id=group_id, days=days, max_count=max_count
+        )
+        raw_data_size_kb = round(
+            sum(
+                len(message.text_content.encode("utf-8", errors="replace"))
+                for message in raw_messages
             )
-            raw_data_size_kb = round(
-                sum(
-                    len(message.text_content.encode("utf-8", errors="replace"))
-                    for message in raw_messages
-                )
-                / 1024,
-                2,
-            )
-            step.set_payload(
-                days=days,
-                max_count=max_count,
-                fetched_count=len(raw_messages),
-                raw_data_size_kb=raw_data_size_kb,
-                source=source_platform,
-            )
+            / 1024,
+            2,
+        )
+        step.set_payload(
+            days=days,
+            max_count=max_count,
+            fetched_count=len(raw_messages),
+            raw_data_size_kb=raw_data_size_kb,
+            source=source_platform,
+        )
         return raw_messages
 
     async def _clean_daily_messages(
@@ -915,7 +936,7 @@ class AnalysisApplicationService:
         group_id: str,
         platform_id: str | None = None,
         days: int | None = None,
-    ) -> dict[str, object]:
+    ) -> ComicTopicSuccess | ComicTopicFailure:
         """为独立漫画命令提取话题。
 
         Args:
@@ -931,48 +952,57 @@ class AnalysisApplicationService:
             ValueError: 找不到对应平台适配器时抛出。
         """
         platform_id = self.bot_manager.resolve_platform_id(platform_id)
-        async with self.group_lock(group_id, "comic", platform_id):
-            logger.info(
-                "开始执行手动漫画话题分析: group=%s, platform=%s, days=%s",
-                group_id,
-                platform_id or "default",
-                days or "default",
-            )
-
-            adapter = self.bot_manager.get_adapter(platform_id)
-            if not adapter:
-                raise ValueError(f"未找到平台 {platform_id} 的适配器")
-
-            try:
-                if await adapter.is_group_muted(group_id):
-                    logger.info(
-                        "群 %s 开启了禁言，跳过本次手动漫画话题分析",
-                        group_id,
-                    )
-                    return {"success": False, "reason": "muted"}
-            except Exception as e:
-                logger.warning(
-                    "检查群 %s 禁言状态时出错: %s",
+        trace = TraceContext.current()
+        pipeline = PipelineContext(
+            trace=trace,
+            checkpoint_store=None,
+            group_id=group_id,
+            date_str=dt.date.today().isoformat(),
+        )
+        # 拉取阶段从获取群锁前开始，锁持续到话题提取结束。
+        async with AsyncExitStack() as stack:
+            async with pipeline.step(AnalysisStage.FETCH_MESSAGES) as step:
+                await stack.enter_async_context(
+                    self.group_lock(group_id, "comic", platform_id)
+                )
+                logger.info(
+                    "开始执行手动漫画话题分析: group=%s, platform=%s, days=%s",
                     group_id,
-                    e,
+                    platform_id or "default",
+                    days or "default",
                 )
 
-            if days is None:
-                days = int(self.config_manager.get_analysis_days() or 1)
-            else:
-                days = int(days)
-            max_count = self.config_manager.get_max_messages()
+                adapter = self.bot_manager.get_adapter(platform_id)
+                if not adapter:
+                    raise ValueError(f"未找到平台 {platform_id} 的适配器")
 
-            trace = TraceContext.current()
-            pipeline = PipelineContext(
-                trace=trace,
-                checkpoint_store=None,
-                group_id=group_id,
-                date_str=dt.date.today().isoformat(),
-            )
-            raw_messages = await self._fetch_daily_messages(
-                pipeline, adapter, group_id, days, max_count, platform_id
-            )
+                try:
+                    if await adapter.is_group_muted(group_id):
+                        logger.info(
+                            "群 %s 开启了禁言，跳过本次手动漫画话题分析",
+                            group_id,
+                        )
+                        return {
+                            "success": False,
+                            "reason": "muted",
+                            "error": "群已禁言，跳过漫画生成",
+                        }
+                except Exception as e:
+                    logger.warning(
+                        "检查群 %s 禁言状态时出错: %s",
+                        group_id,
+                        e,
+                    )
+
+                if days is None:
+                    days = int(self.config_manager.get_analysis_days() or 1)
+                else:
+                    days = int(days)
+                max_count = self.config_manager.get_max_messages()
+
+                raw_messages = await self._fetch_daily_messages(
+                    step, adapter, group_id, days, max_count, platform_id
+                )
             logger.info(
                 "手动漫画消息拉取完成: group=%s, platform=%s, raw_count=%s, days=%s, max_count=%s",
                 group_id,
@@ -982,7 +1012,11 @@ class AnalysisApplicationService:
                 max_count,
             )
             if not raw_messages:
-                return {"success": False, "reason": "no_messages"}
+                return {
+                    "success": False,
+                    "reason": "no_messages",
+                    "error": "未找到可用于生成漫画的群聊记录",
+                }
 
             async with pipeline.step(AnalysisStage.CLEAN_MESSAGES) as step:
                 known_ids = message_bot_ids(
@@ -1011,7 +1045,11 @@ class AnalysisApplicationService:
                 max(len(raw_messages) - len(unified_messages), 0),
             )
             if not unified_messages:
-                return {"success": False, "reason": "no_messages"}
+                return {
+                    "success": False,
+                    "reason": "no_messages",
+                    "error": "未找到可用于生成漫画的群聊记录",
+                }
 
             unified_msg_origin = (
                 f"{platform_id}:GroupMessage:{group_id}" if platform_id else group_id
@@ -1030,19 +1068,40 @@ class AnalysisApplicationService:
                     )
                 step.set_payload(topics_count=len(topics))
                 if not topics:
-                    reason = "no_topics"
-                    message = "未提取到可用于生成漫画的话题"
                     attempts = step.payload.get("llm_attempts")
-                    if is_object_list(attempts) and attempts:
-                        last = attempts[-1]
-                        if is_string_mapping(last) and last.get("status") == "failed":
-                            reason = "llm_failed"
-                            message = "漫画话题模型调用失败，请查看分析记录中的调用详情"
-                            code = str(last.get("error", "")).lstrip().partition(" ")[0]
-                            if code == "504":
-                                message = "漫画话题模型网关超时（HTTP 504），请稍后重试"
+                    last = (
+                        attempts[-1] if is_object_list(attempts) and attempts else None
+                    )
+                    prompts = trace.metadata.get("llm_prompts") if trace else None
+                    # 无可用提供商时已记录提示词，但不会产生调用记录。
+                    if (
+                        last is None
+                        and is_string_mapping(prompts)
+                        and "话题" in prompts
+                    ):
+                        message = "漫画话题模型调用失败，请检查可用的模型提供商"
+                    elif is_string_mapping(last) and last.get("status") in (
+                        "failed",
+                        "skipped",
+                    ):
+                        message = "漫画话题模型调用失败，请查看分析记录中的调用详情"
+                        if re.search(
+                            r"(?i)^\s*504\b|\b504\s+gateway\b|"
+                            r"\b(?:http(?:/[\d.]+)?|status(?:[ _]code)?|server error|error code)"
+                            r"[:=\s'\"]+504\b",
+                            str(last.get("error", "")),
+                        ):
+                            message = "漫画话题模型网关超时（HTTP 504），请稍后重试"
+                    else:
+                        message = "未提取到可用于生成漫画的话题"
+                        step.mark_warning(message)
+                        return {
+                            "success": False,
+                            "reason": "no_topics",
+                            "error": message,
+                        }
                     step.mark_failed(message)
-                    return {"success": False, "reason": reason, "error": message}
+                    return {"success": False, "reason": "llm_failed", "error": message}
 
             return {
                 "success": True,
