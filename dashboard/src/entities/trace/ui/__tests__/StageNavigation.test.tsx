@@ -19,6 +19,38 @@ const renderSpan: TraceSpan = {
   payload: { render_attempts: [{ status: "failed", error: "首次超时" }, { status: "success" }] },
 };
 
+it("手机内联详情随阶段切换，可收起，刷新不会重新展开或重复面板", () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+  const original = HTMLElement.prototype.scrollIntoView;
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    const view = render(<SpanTimeline spans={[first, renderSpan]} taskStatus="succeeded" />);
+    const tree = screen.getByRole("navigation", { name: "执行阶段" });
+    const fetch = within(tree).getByRole("button", { name: /拉取聊天记录/ });
+    fireEvent.click(fetch);
+    expect(fetch).toHaveAttribute("aria-expanded", "true");
+    expect(fetch.parentElement).toContainElement(screen.getByRole("region", { name: "阶段详情" }));
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "收起详情" }));
+    expect(fetch).toHaveFocus();
+    expect(fetch).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "阶段详情" })).not.toBeInTheDocument();
+    view.rerender(
+      <SpanTimeline spans={[{ ...first }, { ...renderSpan }]} taskStatus="succeeded" />,
+    );
+    expect(screen.queryByRole("region", { name: "阶段详情" })).not.toBeInTheDocument();
+    fireEvent.click(fetch);
+    expect(screen.getAllByRole("region", { name: "阶段详情" })).toHaveLength(1);
+    fireEvent.click(within(tree).getByRole("button", { name: /报告长图渲染与生成/ }));
+    expect(fetch).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByRole("region", { name: "阶段详情" })).toHaveLength(1);
+  } finally {
+    width.mockRestore();
+    HTMLElement.prototype.scrollIntoView = original;
+  }
+});
+
 it("警告阶段选中与取消选中均保留警告状态，耗时条不改变统计含义", () => {
   render(
     <SpanTimeline

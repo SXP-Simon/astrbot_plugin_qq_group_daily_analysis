@@ -22,6 +22,7 @@ interface SpanHeaderProps {
   taskStatus?: string;
   isExpanded: boolean;
   isSelected?: boolean;
+  detailExpanded?: boolean;
   onToggleExpand: () => void;
   payload?: Record<string, unknown>;
   parentStageName?: string;
@@ -38,6 +39,7 @@ export function SpanHeader({
   taskStatus,
   isExpanded,
   isSelected,
+  detailExpanded,
   onToggleExpand,
   payload,
   parentStageName,
@@ -83,7 +85,7 @@ export function SpanHeader({
       data-selected={isSelected || undefined}
       data-outcome={outcome}
       aria-current={isSelected ? "true" : undefined}
-      aria-expanded={hasChildren ? isExpanded : undefined}
+      aria-expanded={hasChildren ? isExpanded : detailExpanded}
       onClick={onToggleExpand}
     >
       <span className="stage-row-heading">
@@ -103,6 +105,13 @@ export function SpanHeader({
             ` · ${payload.strategy_name}`}
         </span>
         {hasChildren && <small>含子阶段</small>}
+        {detailExpanded !== undefined &&
+          !hasChildren &&
+          (detailExpanded ? (
+            <IconChevronDown size={16} aria-hidden="true" />
+          ) : (
+            <IconChevronRight size={16} aria-hidden="true" />
+          ))}
       </span>
       <span className="stage-row-meta">
         <span className="stage-status">

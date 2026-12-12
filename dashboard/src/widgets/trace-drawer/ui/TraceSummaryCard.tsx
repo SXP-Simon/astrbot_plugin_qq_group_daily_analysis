@@ -66,7 +66,7 @@ export function TraceSummaryCard({
           历史快照缺失，本次续跑已改为重新拉取消息并分析。
         </p>
       )}
-      <dl className="m-0 grid grid-cols-2 gap-x-5 gap-y-4 rounded-xl border border-solid border-border p-4 sm:grid-cols-4 [&_dt]:flex [&_dt]:items-center [&_dt]:gap-1.5 [&_dd]:mt-2 [&_dd]:tabular-nums">
+      <dl className="trace-summary-metrics m-0 grid grid-cols-2 gap-x-5 gap-y-4 rounded-xl border border-solid border-border p-4 sm:grid-cols-4 [&_dt]:flex [&_dt]:items-center [&_dt]:gap-1.5 [&_dd]:mt-2 [&_dd]:tabular-nums">
         <div>
           <dt className="text-xs text-muted-foreground">
             <IconClock aria-hidden="true" className="size-4 text-primary-ink" />
