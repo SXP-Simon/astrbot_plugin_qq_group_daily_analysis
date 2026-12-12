@@ -60,7 +60,7 @@ const modelBrands: [RegExp, keyof typeof brands][] = [
   [/\bclaude\b/i, "anthropic"],
   [/\bgemini\b/i, "google"],
   [/\bqwen(?:\d|\b)/i, "qwen"],
-  [/\b(?:gpt|chatgpt|o[134])\b|^openai$/i, "openai"],
+  [/\b(?:gpt|chatgpt|o[134])\b|\bopenai$/i, "openai"],
   [/\bgrok\b/i, "xai"],
   [/\bkimi\b/i, "moonshot"],
   [/\bglm\b/i, "zhipu"],
@@ -123,6 +123,7 @@ export function ModelIcon({
   const providerById = useContext(ProviderBrandsContext);
   const providerKey = provider || (id ? providerById.get(id) : undefined);
   let icon = providerKey ? providerBrands.get(providerKey) : undefined;
+  if (!icon && id && !model && !name) icon = providerBrands.get(id.trim().toLowerCase());
   if (!icon) {
     for (const text of [model, name, id]) {
       if (!text) continue;

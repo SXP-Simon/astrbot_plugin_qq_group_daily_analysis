@@ -21,7 +21,7 @@ export function TraceReportFiles({
       {files.map((file) => (
         <li
           key={file.filename}
-          className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 sm:flex"
+          className="trace-report-file grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 sm:flex"
         >
           <span
             className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg ${file.isComic ? "bg-content-media-soft text-content-media" : file.isHtml ? "bg-secondary-soft text-secondary-ink" : "bg-content-report-soft text-content-report"}`}

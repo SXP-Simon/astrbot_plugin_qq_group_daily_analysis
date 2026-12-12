@@ -11,6 +11,7 @@ import { ReportPreviewModal } from "@/widgets/report-preview-modal/ReportPreview
 import { TraceLogViewer } from "./ui/TraceLogViewer";
 import { TraceSummaryCard } from "./ui/TraceSummaryCard";
 import { useTraceDrawerViewModel } from "./model/useTraceDrawerViewModel";
+import "./TraceDrawer.css";
 
 interface TraceDrawerProps {
   traceId: string | null;
@@ -28,8 +29,8 @@ export function TraceDrawer({ traceId, open, onClose }: TraceDrawerProps) {
         if (!next && !vm.resuming) onClose();
       }}
     >
-      <DialogContent className="flex max-w-6xl flex-col gap-0 overflow-hidden p-0">
-        <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-0 border-b border-solid border-border px-5 py-5 pr-14 sm:px-7 sm:pr-14">
+      <DialogContent className="trace-dialog flex max-w-6xl flex-col gap-0 overflow-hidden p-0">
+        <div className="trace-dialog-header flex shrink-0 flex-wrap items-start justify-between gap-3 border-0 border-b border-solid border-border px-5 py-5 pr-14 sm:px-7 sm:pr-14">
           <div className="grid gap-1">
             <DialogTitle>{trace?.group_name || "任务详情"}</DialogTitle>
             <DialogDescription className="flex flex-wrap items-center gap-2">
@@ -47,7 +48,7 @@ export function TraceDrawer({ traceId, open, onClose }: TraceDrawerProps) {
               {!trace && "查看阶段记录、日志与报告"}
             </DialogDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="trace-dialog-actions flex gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -68,7 +69,7 @@ export function TraceDrawer({ traceId, open, onClose }: TraceDrawerProps) {
             )}
           </div>
         </div>
-        <div className="min-h-0 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
+        <div className="trace-dialog-body min-h-0 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
           {vm.error && (
             <p role="alert" className="m-0 text-sm text-destructive">
               {vm.error}

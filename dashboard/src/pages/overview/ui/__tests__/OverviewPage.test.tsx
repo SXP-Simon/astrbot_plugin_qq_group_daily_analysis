@@ -58,6 +58,10 @@ describe("总览页面", () => {
     const statistics = within(screen.getByRole("region", { name: "分析统计" }));
     const values = statistics.getAllByRole("definition").map((node) => node.textContent);
     expect(values).toEqual(["18次", "6个", "142次", "95.1%", "42,300Tokens", "333,700Tokens"]);
+    expect(statistics.getByText("比昨日多 4 次")).toBeVisible();
+    const week = within(statistics.getByRole("list", { name: "近七日分析次数" }));
+    expect(week.getAllByRole("listitem")).toHaveLength(7);
+    expect(week.getAllByRole("listitem").at(-1)).toHaveTextContent("分析 18 次");
     const tokens = within(statistics.getByRole("group", { name: "模型消耗" }));
     expect(tokens.getAllByRole("term").map((node) => node.textContent)).toEqual([
       "今日模型消耗",
@@ -67,6 +71,30 @@ describe("总览页面", () => {
       "42,300Tokens",
       "333,700Tokens",
     ]);
+  });
+
+  it.each([
+    [0, "比昨日少 14 次"],
+    [14, "与昨日持平"],
+  ] as const)("今日分析 %i 次时使用昨日全天次数比较", (count, expected) => {
+    const trends = mockMetricsSummary.trends!;
+    const metrics = {
+      ...mockMetricsSummary,
+      today_traces: count,
+      trends: {
+        ...trends,
+        points: [...trends.points.slice(0, -1), { ...trends.points.at(-1)!, request_count: count }],
+      },
+    };
+    render(
+      <OverviewPage
+        viewModel={{ ...viewModel(), metrics }}
+        onOpenConfig={vi.fn()}
+        onViewTrace={vi.fn()}
+        onOpenTrigger={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(expected)).toBeVisible();
   });
 
   it("统计置顶，任务与提醒在趋势后展示；诊断、中止和发起入口保持可用", async () => {
@@ -165,6 +193,8 @@ it("首次统计使用数值骨架，刷新保留真实零值，失败不继续�
   );
   expect(region.querySelector('[data-slot="inline-skeleton"]')).toBeNull();
   expect(within(region).getAllByRole("definition")[0]).toHaveTextContent("0次");
+  expect(within(region).queryByText(/比昨日/)).not.toBeInTheDocument();
+  expect(within(region).queryByRole("list", { name: "近七日分析次数" })).not.toBeInTheDocument();
   view.rerender(
     <OverviewPage
       {...props}

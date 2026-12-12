@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "build:no-typecheck": "vite build",
-    "build:pages": "vite build --mode pages",
+    "build:pages": "node scripts/build-pages.mjs",
+    "dev:landing": "vite --config vite.landing.config.ts --port 5177",
+    "preview:pages": "vite preview --config vite.landing.config.ts --port 5176",
     "generate:types": "openapi-typescript ../openapi.json -o src/shared/api/generated/schema.d.ts",
     "test": "pnpm test:tooling && vitest run",
     "test:watch": "vitest",
@@ -17,7 +19,8 @@
     "preview": "vite preview",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "test:tooling": "node --test scripts/tooling.test.mjs"
+    "test:tooling": "node --test scripts/tooling.test.mjs",
+    "test:pages": "node --test scripts/pages.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",
@@ -46,6 +49,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
     "lxgw-wenkai-screen-webfont": "1.7.0",
+    "motion": "15.0.2",
     "openapi-typescript": "^7.13.0",
     "oxfmt": "0.76.0",
     "oxlint": "1.91.0",

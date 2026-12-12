@@ -1,0 +1,155 @@
+.trend-panel {
+  container-type: inline-size;
+}
+
+.provider-breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 620px;
+  margin: auto;
+  min-height: 230px;
+}
+
+.provider-ring {
+  container-type: inline-size;
+  position: relative;
+  width: min(100%, 244px);
+  margin: auto;
+}
+
+.provider-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  font-size: clamp(11px, 6cqi, 13px);
+  line-height: 1.4;
+}
+
+.provider-center strong {
+  color: var(--foreground);
+  font-size: clamp(14px, 9.5cqi, 21px);
+  font-weight: 600;
+}
+
+.provider-legend-row {
+  display: grid;
+  grid-template-columns: 9px 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 5px;
+  padding: 4px 2px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: 7px;
+}
+
+.provider-legend-row[data-active="true"] {
+  background: var(--surface-primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.provider-legend-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.provider-key {
+  grid-row: 1;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.provider-share {
+  grid-column: 3 / -1;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--muted);
+}
+
+.provider-share > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+@media (64rem <= width < 80rem) {
+  .trend-panel:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 325px) {
+  .provider-breakdown {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.trend-tip {
+  width: 178px;
+  border-radius: 11px;
+  overflow: hidden;
+  padding: 0 12px 11px;
+  color: var(--foreground);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-tip > strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -12px 9px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--tip-accent) 12%, var(--card));
+}
+
+.trend-tip > strong::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 15px;
+  border-radius: 4px;
+  background: var(--tip-accent);
+}
+
+.trend-tip > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.trend-tip span {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.trend-tip span[aria-hidden] {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 1px;
+}
+
+.trend-tip b {
+  margin-left: auto;
+  font-weight: 500;
+  text-align: right;
+}
+
+.trend-tip > div:first-of-type b {
+  font-size: 14px;
+  font-weight: 600;
+}

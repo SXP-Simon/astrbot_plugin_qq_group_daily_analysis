@@ -290,6 +290,7 @@ export const App: React.FC = () => {
           <ProviderBrandsContext.Provider value={providerBrands}>
             <Toaster />
             <AppShell
+              developerTools={import.meta.env.DEV && <DevToolbar />}
               activePage={activeTab}
               visited={visited}
               onNavigate={handleTabChange}
@@ -334,9 +335,6 @@ export const App: React.FC = () => {
               open={!!selectedTraceId}
               onClose={() => setSelectedTraceId(null)}
             />
-
-            {/* 独立开发调试浮动工具栏 (Dev Only) */}
-            {import.meta.env.DEV && <DevToolbar />}
           </ProviderBrandsContext.Provider>
         </PlatformTypesContext.Provider>
       </ResourceManagementContext.Provider>

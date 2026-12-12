@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'dashboard/**'
+      - 'assets/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -45,6 +46,10 @@ jobs:
       - name: Build Pages demo
         working-directory: ./dashboard
         run: pnpm build:pages
+
+      - name: Verify Pages entry points and assets
+        working-directory: ./dashboard
+        run: pnpm test:pages
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

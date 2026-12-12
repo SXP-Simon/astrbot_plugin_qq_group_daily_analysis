@@ -1,3 +1,4 @@
+import { ModelIcon } from "@/entities/config/ui/ModelIcon";
 import type { AnalyticsTrendPoint, ProviderBreakdownItem } from "@/entities/metric/model/types";
 
 export function TrendDataTables({
@@ -85,7 +86,10 @@ export function TrendDataTables({
               {providers.map((item, index) => (
                 <tr key={`${item.name}-${index}`}>
                   <th scope="row" className="break-all px-3 py-2 font-normal">
-                    {item.name}
+                    <span className="flex items-center gap-2">
+                      <ModelIcon id={item.name} className="size-4" />
+                      {item.name}
+                    </span>
                   </th>
                   <td className="px-3 py-2 tabular-nums">{item.request_count.toLocaleString()}</td>
                   <td className="px-3 py-2 tabular-nums">{item.total_tokens.toLocaleString()}</td>

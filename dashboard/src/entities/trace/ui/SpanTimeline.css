@@ -188,9 +188,30 @@
 }
 @container (max-width: 700px) {
   .stage-tree {
-    max-height: 360px;
-    overflow: auto;
-    padding: 4px;
+    max-height: none;
+    overflow: visible;
+    padding: 2px;
+    scrollbar-gutter: auto;
+  }
+  .stage-branch > li + li {
+    margin-top: 12px;
+  }
+  .stage-row {
+    padding: 14px 12px;
+    outline: 1px solid var(--border);
+    outline-offset: -1px;
+  }
+  .stage-row-heading {
+    font-size: 14px;
+  }
+  .stage-row-meta {
+    margin-top: 10px;
+    gap: 8px 16px;
+  }
+  .stage-branch .stage-branch {
+    margin-top: 12px;
+    margin-left: 4px;
+    padding-left: 8px;
   }
   .stage-return {
     display: inline-flex;
@@ -201,6 +222,10 @@
     gap: 20px;
   }
   .stage-evidence {
-    padding: 16px;
+    padding: 20px 16px;
+    margin: 8px 0 20px;
+  }
+  .stage-evidence h3 {
+    scroll-margin-top: 20px;
   }
 }
