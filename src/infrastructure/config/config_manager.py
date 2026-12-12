@@ -14,7 +14,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from astrbot.api.star import StarTools
 
-from ...domain.value_objects.group_session import lark_chat_id
+from ...domain.value_objects.group_session import GroupSession, lark_chat_id
+from ...domain.value_objects.report_destination import parse_report_routes
 from ...shared.constants import (
     DEFAULT_ATRI_ASSETS_CDN_URL,
     GITHUB_REPO_BRANCH,
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from astrbot.api import AstrBotConfig
 
     from ...domain.value_objects.analysis_results import ComicCharacterConfig
-    from ...domain.value_objects.group_session import GroupSession
+    from ...domain.value_objects.report_destination import ReportDestination
 
 
 _ConfigScalar = TypeVar("_ConfigScalar", str, int, float, bool)
@@ -396,6 +397,13 @@ class ConfigManager:
         if is_object_list(val):
             return [item for item in val if isinstance(item, str)]
         return [val] if isinstance(val, str) else ["image"]
+
+    def get_report_destination(
+        self, group_id: str, platform_id: str | None
+    ) -> ReportDestination | None:
+        """查询来源群配置的日报收件会话。"""
+        rules = self.get_group("basic").get("report_delivery_routes", [])
+        return parse_report_routes(rules).get(GroupSession(platform_id or "", group_id))
 
     def get_qq_official_t2i_summary_dashboard_enabled(self) -> bool:
         """是否启用 QQ 官方群聊概览图。"""

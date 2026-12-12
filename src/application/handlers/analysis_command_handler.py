@@ -81,6 +81,7 @@ if TYPE_CHECKING:
     from ...infrastructure.messaging.message_sender import MessageSender
     from ...infrastructure.persistence.trace_sqlite_store import TraceSQLiteStore
     from ...infrastructure.platform.bot_manager import BotManager
+    from ...infrastructure.reporting.dispatcher import ReportDispatcher
     from ...infrastructure.reporting.generators import ReportGenerator
     from ...infrastructure.webui.active_task_manager import ActiveTaskManager
     from ..services.stop_request import StopWatcher
@@ -115,6 +116,7 @@ class AnalysisCommandHandler:
         comic_handler: ComicCommandHandler | None = None,
         plugin_data_dir: Path | None = None,
         stop_watcher_factory: Callable[[AstrMessageEvent], StopWatcher] | None = None,
+        report_dispatcher: ReportDispatcher | None = None,
     ) -> None:
         self.config_manager = config_manager
         self.bot_manager = bot_manager
@@ -124,6 +126,7 @@ class AnalysisCommandHandler:
         self.active_task_manager = active_task_manager
         self.trace_store = trace_store
         self.message_sender = message_sender
+        self.report_dispatcher = report_dispatcher
         self.comic_handler = comic_handler
         self.plugin_data_dir = (
             plugin_data_dir or Path.cwd() / "data" / "plugin_data" / PLUGIN_NAME
@@ -525,6 +528,18 @@ class AnalysisCommandHandler:
                 comic_handler.try_trigger_comic_generation(
                     group_id, platform_id, analysis_result, stop_request=stop_request
                 )
+
+        if self.report_dispatcher is not None:
+            routed = await self._await_with_stop(
+                self.report_dispatcher.dispatch_configured(
+                    group_id, analysis_result, platform_id
+                ),
+                stop_request,
+            )
+            if routed is not None:
+                if not routed:
+                    raise RuntimeError("日报投递失败，请查看任务日志中的投递记录")
+                return
 
         output_format_list = self.config_manager.get_output_format()
         output_format = output_format_list[0] if output_format_list else "image"
