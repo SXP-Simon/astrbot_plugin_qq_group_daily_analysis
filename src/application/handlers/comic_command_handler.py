@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -22,6 +23,7 @@ from ..services.analysis_application_service import (
     AnalysisApplicationService,
     DuplicateGroupTaskError,
 )
+from ..services.pipeline_context import PipelineContext
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -218,12 +220,17 @@ class ComicCommandHandler:
                     await asyncio.to_thread(
                         trace.finish,
                         event=TaskEvent.FAIL,
-                        error_message=f"提取漫画话题失败: {reason}",
+                        error_stage=trace.current_stage or None,
+                        error_message=str(
+                            result.get("error") or f"提取漫画话题失败: {reason}"
+                        ),
                     )
                 if trace_id and self.active_task_manager:
                     await self.active_task_manager.finish_task(trace_id)
                 if reason == "no_messages":
                     yield event.plain_result("❌ 未找到可用于生成漫画的群聊记录")
+                elif reason == "llm_failed":
+                    yield event.plain_result(f"❌ {result['error']}")
                 elif reason == "no_topics":
                     yield event.plain_result("❌ 未提取到可用于生成漫画的话题")
                 elif reason == "muted":
@@ -309,7 +316,10 @@ class ComicCommandHandler:
         except Exception as e:
             if trace and trace.status == "running":
                 await asyncio.to_thread(
-                    trace.finish, event=TaskEvent.FAIL, error_message=str(e)
+                    trace.finish,
+                    event=TaskEvent.FAIL,
+                    error_stage=trace.current_stage or None,
+                    error_message=str(e),
                 )
             if trace_id and self.active_task_manager:
                 await self.active_task_manager.finish_task(trace_id)
@@ -441,17 +451,35 @@ class ComicCommandHandler:
         if cur_trace:
             TraceContext.bind_current(cur_trace)
 
-        async with self._comic_semaphore:
-            if self.terminating or (
-                stop_request is not None and stop_request.refresh()
-            ):
-                return
-            try:
+        # 只有独立指令创建的追踪由漫画任务收尾，日报附带的漫画不能结束父任务。
+        manual = trace if trace and trace.trigger_type == "comic_manual" else None
+        outcome = TaskEvent.FAIL
+        error: str | None = None
+        try:
+            if manual and self.active_task_manager:
+                await self.active_task_manager.update_stage(
+                    manual.trace_id,
+                    "COMIC_GENERATION",
+                    asyncio_task=asyncio.current_task(),
+                )
+            generation = (
+                PipelineContext(
+                    manual, None, group_id, datetime.now().date().isoformat()
+                ).step("COMIC_GENERATION")
+                if manual
+                else nullcontext()
+            )
+            async with generation as step, self._comic_semaphore:
+                if self.terminating or (
+                    stop_request is not None and stop_request.refresh()
+                ):
+                    outcome = TaskEvent.ABORT
+                    error = "漫画任务已停止"
+                    return
                 if cur_trace and self.active_task_manager:
                     await self.active_task_manager.update_stage(
-                        cur_trace.trace_id, "COMIC_STORYBOARD"
+                        cur_trace.trace_id, AnalysisStage.COMIC_STORYBOARD
                     )
-
                 session: GroupSession | None = None
                 try:
                     actual_id = self.bot_manager.resolve_platform_id(platform_id)
@@ -464,65 +492,123 @@ class ComicCommandHandler:
                 )
                 if stop_request is not None and stop_request.refresh():
                     return
-                if not comic_bytes:
-                    if fallback_url:
-                        adapter = self.bot_manager.get_adapter(platform_id)
-                        if adapter:
-                            await adapter.send_image(group_id, fallback_url)
-                    else:
-                        logger.warning(f"群 {group_id} 漫画生成未产生有效输出。")
-                    return
-
-                logger.info(f"群 {group_id} 漫画生成成功，准备发送和保存副本...")
-                ext = self.detect_image_ext(comic_bytes)
-                ts_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-                trace_suffix = (
-                    f"_{strip_control_characters(cur_trace.trace_id)}"
-                    if cur_trace
-                    else ""
-                )
-                filename = f"comic_{group_id}_{ts_str}{trace_suffix}{ext}"
-
-                reports_dir = (
-                    self.plugin_data_dir / "reports"
-                    if self.plugin_data_dir
-                    else Path.cwd() / "data" / "plugin_data" / PLUGIN_NAME / "reports"
-                )
-                reports_dir.mkdir(parents=True, exist_ok=True)
-                comic_file_path = reports_dir / filename
-                comic_file_path.write_bytes(comic_bytes)
-
-                if cur_trace:
-                    rfiles = cur_trace.metadata.setdefault("report_files", [])
-                    if is_object_list(rfiles):
-                        rfiles.append(
-                            {
-                                "filename": filename,
-                                "format": "image",
-                                "size_bytes": len(comic_bytes),
-                                "stage": "COMIC_GENERATION",
-                            }
+                if not comic_bytes and not fallback_url:
+                    logger.warning(f"群 {group_id} 漫画生成未产生有效输出。")
+                    error = "漫画生成未产生有效输出"
+                else:
+                    dispatch = (
+                        manual.span_async(AnalysisStage.DISPATCH_REPORT)
+                        if manual
+                        else nullcontext()
+                    )
+                    async with dispatch as record:
+                        error = await self._send_comic(
+                            comic_bytes, fallback_url, group_id, platform_id, cur_trace
                         )
+                        if error and record is not None:
+                            record["status"] = "failed"
+                            record["payload"]["error"] = error
+                if error is None:
+                    outcome = TaskEvent.SUCCEED
+                elif step is not None:
+                    step.mark_failed(error)
+        except asyncio.CancelledError:
+            outcome = TaskEvent.ABORT
+            error = "漫画任务已取消"
+            raise
+        except Exception as e:
+            error = str(e)
+            logger.error(f"群 {group_id} 后台漫画生成执行异常: {e}", exc_info=True)
+        finally:
+            if manual:
+                try:
+                    if manual.status == "running":
+                        await asyncio.to_thread(
+                            manual.finish,
+                            event=outcome,
+                            error_stage=manual.current_stage if error else None,
+                            error_message=error,
+                        )
+                except RuntimeError:
+                    if manual.status == "running":
+                        raise
+                finally:
+                    if self.active_task_manager:
+                        await self.active_task_manager.finish_task(manual.trace_id)
 
-                adapter = (
-                    self.bot_manager.get_adapter(platform_id)
-                    if self.bot_manager
-                    else None
+    async def _send_comic(
+        self,
+        comic_bytes: bytes | None,
+        fallback_url: str | None,
+        group_id: str,
+        platform_id: str | None,
+        cur_trace: TraceContext | None,
+    ) -> str | None:
+        """保存并发送漫画，将交付结果交给任务所有者处理。
+
+        Args:
+            comic_bytes: 漫画图片内容。
+            fallback_url: 无本地图片时使用的链接。
+            group_id: 目标群组。
+            platform_id: 平台实例标识。
+            cur_trace: 用于关联报告文件的追踪上下文。
+
+        Returns:
+            交付成功返回 None，否则返回失败原因。
+        """
+        if not comic_bytes:
+            adapter = self.bot_manager.get_adapter(platform_id)
+            if (
+                adapter
+                and fallback_url
+                and await adapter.send_image(group_id, fallback_url)
+            ):
+                return None
+            return "漫画链接发送失败"
+
+        logger.info(f"群 {group_id} 漫画生成成功，准备发送和保存副本...")
+        ext = self.detect_image_ext(comic_bytes)
+        ts_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+        trace_suffix = (
+            f"_{strip_control_characters(cur_trace.trace_id)}" if cur_trace else ""
+        )
+        filename = f"comic_{group_id}_{ts_str}{trace_suffix}{ext}"
+
+        reports_dir = (
+            self.plugin_data_dir / "reports"
+            if self.plugin_data_dir
+            else Path.cwd() / "data" / "plugin_data" / PLUGIN_NAME / "reports"
+        )
+        reports_dir.mkdir(parents=True, exist_ok=True)
+        comic_file_path = reports_dir / filename
+        comic_file_path.write_bytes(comic_bytes)
+
+        if cur_trace:
+            rfiles = cur_trace.metadata.setdefault("report_files", [])
+            if is_object_list(rfiles):
+                rfiles.append(
+                    {
+                        "filename": filename,
+                        "format": "image",
+                        "size_bytes": len(comic_bytes),
+                        "stage": "COMIC_GENERATION",
+                    }
                 )
-                if not adapter:
-                    return
-                show_caption = self.config_manager.get_show_report_caption()
-                caption = TraceContext.make_report_caption() if show_caption else ""
-                sent = await adapter.send_image(
-                    group_id, str(comic_file_path), caption=caption
-                )
-                if not sent:
-                    return
-                await self.try_upload_image(
-                    group_id, str(comic_file_path), platform_id, is_comic=True
-                )
-            except Exception as e:
-                logger.error(f"群 {group_id} 后台漫画生成执行异常: {e}", exc_info=True)
+
+        adapter = (
+            self.bot_manager.get_adapter(platform_id) if self.bot_manager else None
+        )
+        if not adapter:
+            return "未找到漫画发送适配器"
+        show_caption = self.config_manager.get_show_report_caption()
+        caption = TraceContext.make_report_caption() if show_caption else ""
+        sent = await adapter.send_image(group_id, str(comic_file_path), caption=caption)
+        if not sent:
+            return "漫画发送失败"
+        await self.try_upload_image(
+            group_id, str(comic_file_path), platform_id, is_comic=True
+        )
+        return None
 
     async def try_upload_image(
         self,

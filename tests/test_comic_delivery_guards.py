@@ -1,12 +1,19 @@
 """漫画交付的 URL 兜底及相册上传门槛应保持一致。"""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from src.application.handlers.comic_command_handler import ComicCommandHandler
+from src.application.services import pipeline_context
+from src.application.services.analysis_application_service import AnalysisApplicationService
+from src.domain.value_objects import TokenUsage
 from src.domain.value_objects.group_session import GroupSession
+from src.domain.value_objects.unified_message import MessageContent, MessageContentType, UnifiedMessage
+from src.infrastructure.webui.active_task_manager import ActiveTaskManager
+from src.shared import trace_context
 from src.shared.trace_context import TraceContext
 
 
@@ -39,3 +46,115 @@ async def test_comic_delivery_preserves_fallback_and_album_gate(tmp_path, monkey
     else:
         assert len(list((tmp_path / "reports").iterdir())) == 1
     assert handler.try_upload_image.await_count == (1 if mode == "success" else 0)
+
+
+@pytest.fixture
+def task_manager(monkeypatch):
+    manager = ActiveTaskManager()
+    monkeypatch.setattr(trace_context, "_global_active_task_manager", manager)
+    monkeypatch.setattr(trace_context, "_global_trace_store", None)
+    monkeypatch.setattr(trace_context, "_global_task_lifecycle_service", None)
+    monkeypatch.setattr(trace_context, "_active_traces", {})
+    return manager
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("error", "expected"), [
+    ("504 <html>nginx</html>", "HTTP 504"),
+    ("provider unavailable", "模型调用失败"),
+    (None, "未提取到"),
+])
+async def test_manual_comic_topic_trace(monkeypatch, task_manager, error, expected):
+    config = Mock()
+    config.get_llm_max_concurrent.return_value = 1
+    config.get_bot_self_ids.return_value = []
+    config.get_filter_bot_messages.return_value = False
+    config.get_max_messages.return_value = 100
+    bots = Mock()
+    bots.resolve_platform_id.return_value = "default"
+    adapter = bots.get_adapter.return_value
+    adapter.bot_self_ids = []
+    adapter.get_group_info = AsyncMock(return_value=None)
+    adapter.is_group_muted = AsyncMock(return_value=False)
+    content = MessageContent(MessageContentType.TEXT, text="今天去公园")
+    adapter.fetch_messages = AsyncMock(
+        return_value=[UnifiedMessage("m", "user", "name", "123", content.text, (content,))]
+    )
+    tick = asyncio.Event()
+    refreshed = asyncio.Event()
+
+    async def sleep(delay):
+        await tick.wait()
+        tick.clear()
+        refreshed.set()
+
+    monkeypatch.setattr(pipeline_context, "asyncio", SimpleNamespace(
+        sleep=sleep, get_running_loop=asyncio.get_running_loop,
+        CancelledError=asyncio.CancelledError, gather=asyncio.gather,
+    ))
+
+    async def analyze_topics(messages, origin):
+        trace = TraceContext.current()
+        info = task_manager._tasks[trace.trace_id]
+        assert info.current_stage == "LLM_ANALYSIS"
+        info.last_heartbeat = 0
+        tick.set()
+        await asyncio.wait_for(refreshed.wait(), timeout=2)
+        assert info.last_heartbeat > 0
+        if error:
+            trace.spans[-1]["payload"]["llm_attempts"] = [{"status": "failed", "error": error}]
+        return [], TokenUsage()
+
+    analyzer = SimpleNamespace(analyze_topics=analyze_topics)
+    service = AnalysisApplicationService(config, bots, Mock(), Mock(), analyzer, Mock(), Mock())
+    handler = ComicCommandHandler(config, bots, Mock(), service, task_manager)
+    event = Mock(unified_msg_origin="default:GroupMessage:123")
+    event.get_group_id.return_value = "123"
+    event.get_platform_id.return_value = "default"
+    event.plain_result.side_effect = str
+    replies = [msg async for msg in handler.handle_group_comic(event, days=1)]
+    trace = TraceContext.current()
+    assert [s["stage_name"] for s in trace.spans] == ["FETCH_MESSAGES", "CLEAN_MESSAGES", "LLM_ANALYSIS"]
+    assert trace.status == "failed"
+    assert trace.error_stage == "LLM_ANALYSIS"
+    assert trace.spans[-1]["status"] == "failed"
+    assert expected in trace.error_message
+    assert expected in replies[-1]
+    assert not error or error not in replies[-1]
+    assert not task_manager.get_active_tasks()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("mode", "status"), [
+    ("success", "succeeded"), ("failed", "failed"), ("cancel", "aborted"), ("scheduled", "running"),
+])
+async def test_background_comic_trace_ownership(task_manager, mode, status):
+    trigger = "scheduled" if mode == "scheduled" else "comic_manual"
+    trace = await TraceContext.set_async("comic-test", trigger_type=trigger)
+    await task_manager.register_task(trace.trace_id, "123", trigger_type=trigger)
+    started = asyncio.Event()
+
+    async def generate(*args):
+        started.set()
+        if mode == "cancel":
+            await asyncio.Event().wait()
+        return None, "https://example.com/comic.png"
+
+    bots = Mock()
+    bots.resolve_platform_id.return_value = "default"
+    bots.get_adapter.return_value.send_image = AsyncMock(return_value=mode != "failed")
+    handler = ComicCommandHandler(Mock(), bots, SimpleNamespace(generate_comic=generate), None, task_manager)
+    worker = asyncio.create_task(handler.trigger_comic_generation([], "123", "default", "umo", trace=trace))
+    if mode == "cancel":
+        await asyncio.wait_for(started.wait(), timeout=2)
+        assert task_manager._tasks[trace.trace_id].asyncio_task is worker
+        assert await task_manager.cancel_task(trace.trace_id)
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+    else:
+        await worker
+    assert trace.status == status
+    if mode == "failed":
+        assert trace.error_stage == "DISPATCH_REPORT"
+        assert trace.spans[-1]["status"] == "failed"
+    assert bool(task_manager.get_active_tasks()) == (mode == "scheduled")
