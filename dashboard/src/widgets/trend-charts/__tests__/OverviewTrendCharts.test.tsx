@@ -7,8 +7,8 @@ import { createOverviewTrendOptions } from "@/widgets/trend-charts/overviewTrend
 
 const chartRender = vi.hoisted(() => vi.fn());
 vi.mock("echarts-for-react", () => ({
-  default: ({ option }: { option: unknown }) => {
-    chartRender(option);
+  default: ({ option, onEvents }: { option: unknown; onEvents?: unknown }) => {
+    chartRender(option, onEvents);
     return <div data-testid="chart" />;
   },
 }));
@@ -173,6 +173,10 @@ describe("趋势图与明细", () => {
     const options = createOverviewTrendOptions(data.points, data.provider_breakdown, colors);
     for (const option of options) {
       expect(option.animation).toBe(false);
+      if (option === options[2]) {
+        expect(option.tooltip).toMatchObject({ show: false });
+        continue;
+      }
       expect(option.tooltip).toMatchObject({
         renderMode: "html",
         enterable: false,
@@ -224,34 +228,39 @@ describe("趋势图与明细", () => {
       },
     ]);
     const name = '<img src=x onerror="alert(1)">渠道 & 测试';
-    const [, , providerOption] = createOverviewTrendOptions(
-      data.points,
-      [{ name, total_tokens: 1200, request_count: 3 }],
-      colors,
+    render(
+      <OverviewTrendCharts
+        initialTrends={{
+          ...data,
+          provider_breakdown: [
+            { name, total_tokens: 1200, request_count: 3 },
+            { name: "另一个渠道", total_tokens: 800, request_count: 1 },
+          ],
+        }}
+      />,
     );
-    const tooltip = providerOption.tooltip;
-    if (!tooltip || Array.isArray(tooltip) || typeof tooltip.formatter !== "function")
-      throw new Error("服务商提示格式化函数缺失");
-    const content = tooltip.formatter(
-      {
-        componentType: "series",
-        componentSubType: "pie",
-        componentIndex: 0,
-        $vars: ["seriesName", "name", "value", "percent"],
-        seriesType: "pie",
-        seriesIndex: 0,
-        name,
-        dataIndex: 0,
-        data: 1200,
-        value: 1200,
-      },
-      "test",
-      () => {},
-    );
-    expect(content).toBeInstanceOf(HTMLElement);
-    if (!(content instanceof HTMLElement)) throw new Error("提示内容不是文本容器");
-    expect(content.textContent).toBe(`${name}\n1,200 Tokens · 100.0%\n分析 3 次`);
-    expect(content.childElementCount).toBe(0);
+    const summary = screen.getByRole("group", { name: "服务商消耗摘要" });
+    const row = within(screen.getByRole("list", { name: "服务商占比图例" })).getAllByRole(
+      "listitem",
+    )[0];
+    expect(summary).toHaveTextContent("2,000");
+    fireEvent.mouseEnter(row);
+    expect(summary).toHaveTextContent("1,200");
+    expect(row).toHaveTextContent(name);
+    expect(row.querySelector("img, script")).toBeNull();
+    expect(summary).toHaveTextContent("Tokens");
+    expect(summary).toHaveTextContent("分析 3 次");
+    fireEvent.mouseLeave(row);
+    expect(summary).toHaveTextContent("2,000");
+    fireEvent.focus(row);
+    expect(summary).toHaveTextContent("1,200");
+    fireEvent.blur(row);
+    const events = chartRender.mock.calls.find(([option]) => option.series[0].type === "pie")?.[1];
+    act(() => events.mouseover({ dataIndex: 0 }));
+    expect(summary).toHaveTextContent("1,200");
+    expect(row).toHaveAttribute("data-active", "true");
+    act(() => events.globalout());
+    expect(summary).toHaveTextContent("2,000");
   });
 
   it("父页更新任务耗时不会重设图表，真正的趋势变更仍刷新", () => {
@@ -292,14 +301,38 @@ it("多渠道显示前六名与聚合占比，全部长名称和数值仍可在�
     });
   expect(within(legend).getByText("其他服务商（6个）")).toBeVisible();
   expect(within(legend).getByText("26.9%")).toBeVisible();
-  expect(within(legend).getByText(providers[0].name)).toHaveAttribute(
-    "title",
-    expect.stringContaining("1,200 Tokens"),
+  expect(within(legend).getByText(providers[0].name).parentElement).toHaveTextContent(
+    "1,200 Tokens",
   );
   fireEvent.click(screen.getByText("查看服务商明细"));
   const table = screen.getByRole("region", { name: "服务商明细" });
   expect(within(table).getAllByRole("row")).toHaveLength(13);
   expect(within(table).getByText(providers[11].name)).toBeVisible();
+});
+
+it("图例和明细复用服务商图标，自定义渠道保留通用标识", () => {
+  const provider_breakdown = ["示例 DeepSeek", "示例 OpenAI", "Gemini", "Claude", "内部渠道"].map(
+    (name) => ({
+      name,
+      total_tokens: 250,
+      request_count: 2,
+    }),
+  );
+  render(
+    <OverviewTrendCharts initialTrends={{ ...createMockAnalyticsTrends(), provider_breakdown }} />,
+  );
+  fireEvent.click(screen.getByText("查看服务商明细"));
+  for (const region of [
+    screen.getByRole("list", { name: "服务商占比图例" }),
+    screen.getByRole("region", { name: "服务商明细" }),
+  ]) {
+    const images = region.querySelectorAll("img");
+    expect(images).toHaveLength(4);
+    ["deepseek-color", "openai", "gemini-color", "claude-color"].forEach((brand, index) => {
+      expect(images[index].src).toContain(brand + ".svg");
+    });
+    expect(region.querySelector("svg")).toBeTruthy();
+  }
 });
 
 it("组件读取宿主主辅色变量传入输入输出系列，图例沿用系列颜色", () => {

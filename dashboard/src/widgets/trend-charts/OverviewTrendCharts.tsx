@@ -1,6 +1,8 @@
 import { InlineSkeleton, LoadingSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { resolveChartColor } from "@/shared/lib/chartColors";
 import { memo } from "react";
+import { ProviderBreakdown } from "./ProviderBreakdown";
+import "./OverviewTrendCharts.css";
 import ReactECharts from "echarts-for-react";
 import type { AnalyticsTrendsResponse } from "@/entities/metric/model/types";
 import { formatSmartTokens } from "@/shared/lib/formatters";
@@ -36,7 +38,6 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
     "--chart-series-6",
     "--chart-series-7",
   ].map(color);
-  const providerTotal = vm.providers.reduce((sum, item) => sum + item.total_tokens, 0);
   const options = createOverviewTrendOptions(vm.points, vm.providerChart, {
     text: color("--foreground"),
     muted: color("--muted-foreground"),
@@ -71,9 +72,10 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
           分析趋势
         </h2>
         <div className="flex items-center gap-2">
-          <div className="w-36">
+          <div className="w-28">
             <NativeSelect
               aria-label="趋势时间范围"
+              className="h-9 cursor-pointer rounded-lg border-border bg-card py-1"
               value={vm.range}
               onChange={(event) => vm.selectRange(event.target.value)}
             >
@@ -84,7 +86,13 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
               ))}
             </NativeSelect>
           </div>
-          <Button variant="outline" size="sm" disabled={vm.loading} onClick={vm.refresh}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 rounded-lg border-border"
+            disabled={vm.loading}
+            onClick={vm.refresh}
+          >
             刷新趋势
           </Button>
         </div>
@@ -97,15 +105,11 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
       {displayedLabel && (vm.error || vm.range !== vm.displayedRange) && (
         <p className="text-sm text-muted-foreground">当前保留的是{displayedLabel}的数据。</p>
       )}
-      <div className="relative grid min-w-0 gap-6 lg:grid-cols-3">
+      <div className="relative grid min-w-0 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {vm.loading && <LoadingState overlay>正在读取{selectedLabel}…</LoadingState>}
         {charts.map((chart, index) => (
-          <section
-            key={chart.label}
-            aria-label={chart.label}
-            className="min-w-0 rounded-xl bg-muted/40 p-4"
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <section key={chart.label} aria-label={chart.label} className="trend-panel">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h3 className="m-0 text-base font-medium">{chart.label}</h3>
               <span className="text-sm tabular-nums text-muted-foreground">
                 {vm.displayedRange ? chart.value : vm.loading ? <InlineSkeleton /> : "—"}
@@ -114,48 +118,14 @@ export const OverviewTrendCharts = memo(function OverviewTrendCharts({
             {vm.loading && !vm.displayedRange ? (
               <LoadingSkeleton variant="chart" />
             ) : chart.hasData && index === 2 ? (
-              <div className="grid min-h-[230px] grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] items-center gap-3">
-                {providerTotal > 0 ? (
-                  <ReactECharts
-                    option={options[index]}
-                    notMerge
-                    style={{ height: 200, width: "100%" }}
-                    opts={{ renderer: "svg" }}
-                  />
-                ) : (
-                  <p className="text-center text-sm text-muted-foreground">暂无消耗记录</p>
-                )}
-                <ul
-                  aria-label="服务商占比图例"
-                  className="m-0 grid max-h-[230px] list-none gap-2 overflow-y-auto p-0"
-                >
-                  {vm.providerChart.map((provider, providerIndex) => (
-                    <li
-                      key={`${provider.name}-${providerIndex}`}
-                      className="flex min-w-0 items-center gap-2 text-xs"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="flex size-5 shrink-0 items-center justify-center rounded-md border-2 border-solid bg-card text-[11px] font-medium tabular-nums text-foreground"
-                        style={{ borderColor: providerColors[providerIndex] }}
-                      >
-                        {providerIndex + 1}
-                      </span>
-                      <span
-                        className="min-w-0 flex-1 truncate"
-                        title={`${provider.name} · ${provider.total_tokens.toLocaleString()} Tokens · 分析 ${provider.request_count} 次`}
-                      >
-                        {provider.name}
-                      </span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">
-                        {providerTotal > 0
-                          ? `${((provider.total_tokens / providerTotal) * 100).toFixed(1)}%`
-                          : "—"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ProviderBreakdown
+                key={vm.displayedRange}
+                providers={vm.providerChart}
+                channelCount={vm.providers.length}
+                requestCount={vm.totalRequests}
+                colors={providerColors}
+                option={options[index]}
+              />
             ) : chart.hasData ? (
               <ReactECharts
                 option={options[index]}

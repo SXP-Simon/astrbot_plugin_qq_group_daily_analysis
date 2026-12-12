@@ -16,40 +16,24 @@ interface Palette {
 
 function tooltipText(
   content: string,
-  rows: { label: string; value: string; color: string }[] = [],
+  rows: { label: string; value: string; color: string }[],
+  accent: string,
 ): HTMLDivElement {
   const element = document.createElement("div");
-  // 服务商名称可能来自用户配置，仅写入文本，避免被当成 HTML 执行。
-  if (!rows.length) {
-    element.textContent = content;
-    return element;
-  }
-  element.style.display = "grid";
-  element.style.gap = "6px";
-  element.style.minWidth = "160px";
-  const title = document.createElement("div");
+  element.className = "trend-tip";
+  element.style.setProperty("--tip-accent", accent);
+  const title = document.createElement("strong");
   title.textContent = content;
   element.append(title);
   for (const row of rows) {
     const line = document.createElement("div");
-    line.style.display = "grid";
-    line.style.gridTemplateColumns = "8px minmax(0, 1fr) auto";
-    line.style.columnGap = "8px";
-    const marker = document.createElement("span");
-    marker.setAttribute("aria-hidden", "true");
-    Object.assign(marker.style, {
-      width: "8px",
-      height: "8px",
-      borderRadius: "50%",
-      alignSelf: "center",
-      backgroundColor: row.color,
-    });
     const label = document.createElement("span");
     label.textContent = row.label;
-    const value = document.createElement("span");
+    const marker = document.createElement("span");
+    marker.setAttribute("aria-hidden", "true");
+    marker.style.backgroundColor = row.color;
+    const value = document.createElement("b");
     value.textContent = row.value;
-    value.style.fontWeight = "500";
-    value.style.fontVariantNumeric = "tabular-nums";
     line.append(marker, label, value);
     element.append(line);
   }
@@ -62,7 +46,6 @@ export function createOverviewTrendOptions(
   colors: Palette,
 ): EChartsOption[] {
   const tooltip = {
-    // SVG 内的富文本提示会挡住扇区命中；独立浮层不接收鼠标事件。
     renderMode: "html" as const,
     className: "overview-trend-tooltip",
     enterable: false,
@@ -72,7 +55,9 @@ export function createOverviewTrendOptions(
     confine: true,
     backgroundColor: colors.background,
     borderColor: colors.border,
-    textStyle: { color: colors.text, fontSize: 12 },
+    padding: 0,
+    borderRadius: 12,
+    textStyle: { fontFamily: '"LXGW WenKai Screen", sans-serif', color: colors.text, fontSize: 13 },
   };
   const common: EChartsOption = {
     animation: false,
@@ -88,7 +73,7 @@ export function createOverviewTrendOptions(
     },
     yAxis: {
       type: "value",
-      splitLine: { lineStyle: { color: colors.border } },
+      splitLine: { lineStyle: { color: colors.border, type: "dashed" } },
       axisLabel: { color: colors.muted, fontSize: 12 },
     },
   };
@@ -116,19 +101,23 @@ export function createOverviewTrendOptions(
             return "";
           const point = points[item.dataIndex];
           return point
-            ? tooltipText(point.date_full, [
-                { label: "分析", value: `${point.request_count} 次`, color: colors.accent },
-                {
-                  label: "成功",
-                  value: `${point.succeeded_count} 次`,
-                  color: colors.success ?? colors.accent,
-                },
-                {
-                  label: "失败",
-                  value: `${point.failed_count} 次`,
-                  color: colors.danger ?? colors.accent,
-                },
-              ])
+            ? tooltipText(
+                point.date_full,
+                [
+                  { label: "分析次数", value: `${point.request_count} 次`, color: colors.accent },
+                  {
+                    label: "成功",
+                    value: `${point.succeeded_count} 次`,
+                    color: colors.success ?? colors.accent,
+                  },
+                  {
+                    label: "失败",
+                    value: `${point.failed_count} 次`,
+                    color: colors.danger ?? colors.accent,
+                  },
+                ],
+                colors.accent,
+              )
             : "";
         },
       },
@@ -138,8 +127,22 @@ export function createOverviewTrendOptions(
           type: "line",
           data: points.map((point) => point.request_count),
           showSymbol: points.length <= 14,
-          symbolSize: 5,
-          lineStyle: { width: 2, color: colors.accent },
+          symbolSize: 6,
+          lineStyle: { width: 2.5, color: colors.accent },
+          areaStyle: {
+            opacity: 0.18,
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: colors.accent },
+                { offset: 1, color: colors.background },
+              ],
+            },
+          },
           itemStyle: { color: colors.accent },
         },
       ],
@@ -173,23 +176,27 @@ export function createOverviewTrendOptions(
             return "";
           const point = points[item.dataIndex];
           return point
-            ? tooltipText(point.date_full, [
-                {
-                  label: "总消耗",
-                  value: `${point.total_tokens.toLocaleString()} Tokens`,
-                  color: colors.accent,
-                },
-                {
-                  label: "输入",
-                  value: point.prompt_tokens.toLocaleString(),
-                  color: colors.input ?? colors.accent,
-                },
-                {
-                  label: "输出",
-                  value: point.completion_tokens.toLocaleString(),
-                  color: colors.output ?? colors.providerColors[1] ?? colors.accent,
-                },
-              ])
+            ? tooltipText(
+                point.date_full,
+                [
+                  {
+                    label: "总消耗",
+                    value: `${point.total_tokens.toLocaleString()} Tokens`,
+                    color: colors.accent,
+                  },
+                  {
+                    label: "输入",
+                    value: point.prompt_tokens.toLocaleString(),
+                    color: colors.input ?? colors.accent,
+                  },
+                  {
+                    label: "输出",
+                    value: point.completion_tokens.toLocaleString(),
+                    color: colors.output ?? colors.providerColors[1] ?? colors.accent,
+                  },
+                ],
+                colors.input ?? colors.accent,
+              )
             : "";
         },
       },
@@ -230,30 +237,12 @@ export function createOverviewTrendOptions(
       },
       xAxis: { show: false },
       yAxis: { show: false },
-      tooltip: {
-        ...tooltip,
-        trigger: "item",
-        formatter: (item: unknown) => {
-          if (
-            !item ||
-            typeof item !== "object" ||
-            !("dataIndex" in item) ||
-            typeof item.dataIndex !== "number"
-          )
-            return "";
-          const provider = providers[item.dataIndex];
-          return tooltipText(
-            provider
-              ? `${provider.name}\n${provider.total_tokens.toLocaleString()} Tokens${providerTotal > 0 ? ` · ${((provider.total_tokens / providerTotal) * 100).toFixed(1)}%` : ""}\n分析 ${provider.request_count} 次`
-              : "",
-          );
-        },
-      },
+      tooltip: { show: false },
       series: [
         {
           name: "服务商消耗",
           type: "pie",
-          radius: ["50%", "70%"],
+          radius: ["57%", "75%"],
           center: ["50%", "50%"],
           stillShowZeroSum: false,
           // 编号与右侧图例对应，即使不能区分颜色也能定位服务商。
@@ -261,17 +250,17 @@ export function createOverviewTrendOptions(
             show: true,
             position: "outside",
             alignTo: "edge",
-            edgeDistance: 4,
+            edgeDistance: 2,
             distanceToLabelLine: 2,
-            color: colors.text,
+            color: colors.muted,
             fontSize: 11,
             formatter: (params) => `${params.dataIndex + 1}`,
           },
           labelLayout: { hideOverlap: false },
           labelLine: {
             show: true,
-            length: 6,
-            length2: 4,
+            length: 3,
+            length2: 2,
             lineStyle: { color: colors.muted, width: 1 },
           },
           emphasis: { scale: false },
