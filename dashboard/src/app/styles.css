@@ -463,6 +463,89 @@
 .metric-tile-consumption {
   background: var(--surface-secondary);
 }
+
+.overview-count {
+  color: var(--primary-ink);
+  background: var(--surface-primary);
+}
+.overview-week {
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.overview-week li {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  grid-template-rows: 54px auto;
+  gap: 6px;
+}
+.overview-bar {
+  width: min(60%, 22px);
+  border-radius: 4px 4px 1px 1px;
+  background: color-mix(in srgb, var(--primary-ink) 24%, transparent);
+}
+.overview-week li:last-child {
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+.overview-week li:last-child .overview-bar {
+  background: color-mix(in srgb, var(--primary-ink) 78%, transparent);
+}
+.overview-count [data-slot="inline-skeleton"] {
+  background: currentColor;
+  opacity: 0.3;
+}
+.metric-tile dd {
+  overflow-wrap: anywhere;
+}
+.metric-tile dd span {
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.overview-stat dt svg {
+  width: 29px;
+  height: 29px;
+  padding: 6px;
+  border-radius: 9px;
+  color: var(--primary-ink);
+  background: var(--primary-soft);
+}
+.overview-stat:nth-child(2) dt svg {
+  background: var(--secondary-soft);
+  color: var(--secondary-ink);
+}
+.overview-stat:nth-child(4) dt svg {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--card));
+}
+.metric-tile-consumption > div + div {
+  border-left: 1px solid var(--border);
+  padding-left: 22px;
+}
+.trend-panel h3 + span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .metric-tile {
+    padding: 13px;
+  }
+  .metric-tile dt {
+    font-size: 13px;
+  }
+  .metric-tile-consumption {
+    gap: 8px;
+  }
+  .metric-tile-consumption > div + div {
+    padding-left: 12px;
+  }
+  .metric-tile-consumption dd {
+    font-size: 20px;
+  }
+}
 .content-icon {
   display: inline-flex;
   flex-shrink: 0;

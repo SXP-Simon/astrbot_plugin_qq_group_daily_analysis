@@ -43,15 +43,30 @@ export function OverviewPage({
   } = viewModel;
   const initialRecentLoading = useInitialLoading(recentLoading, attentionTraces.length > 0);
   const initialMetricsLoading = !metrics && metricsLoading;
+  const trends = metrics?.trends;
+  const week =
+    trends?.granularity === "day" && Array.isArray(trends.points) ? trends.points.slice(-7) : [];
+  const daily =
+    week.at(-1)?.request_count === metrics?.today_traces &&
+    week.every(
+      (point) =>
+        typeof point?.date_full === "string" &&
+        Number.isFinite(point.request_count) &&
+        point.request_count >= 0,
+    )
+      ? week
+      : [];
+  const yesterday = daily.at(-2)?.request_count;
+  const difference = metrics && yesterday !== undefined ? metrics.today_traces - yesterday : null;
+  const peak = Math.max(1, ...daily.map((point) => point.request_count));
   const summaries = [
-    ["今日分析", metrics?.today_traces, "次"],
     ["今日群聊", metrics?.today_active_groups, "个"],
     ["历史运行", metrics?.total_traces, "次"],
     ["成功率", metrics?.success_rate, "%"],
   ];
-  const summaryIcons = [IconActivity, IconUsers, IconHistory, IconCircleCheck];
+  const summaryIcons = [IconUsers, IconHistory, IconCircleCheck];
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {feedback && (
         <p role="status" className="m-0 text-sm">
           {feedback}
@@ -63,7 +78,7 @@ export function OverviewPage({
         aria-busy={metricsLoading}
       >
         {initialMetricsLoading && <LoadingState overlay>正在读取统计…</LoadingState>}
-        <h2 id="overview-metrics" className="m-0 mb-4 text-lg font-medium">
+        <h2 id="overview-metrics" className="sr-only">
           分析统计
         </h2>
         {errors.metrics && (
@@ -72,20 +87,65 @@ export function OverviewPage({
           </p>
         )}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <div className="metric-tile overview-count flex flex-col justify-between lg:row-span-2">
+            <div className="flex flex-wrap items-end justify-between gap-x-2">
+              <dl className="m-0 min-w-0">
+                <dt className="text-sm">
+                  <IconActivity aria-hidden="true" className="size-4 shrink-0" />
+                  今日分析
+                </dt>
+                <dd className="m-0 mt-2 text-4xl font-semibold leading-tight tabular-nums lg:text-6xl">
+                  {initialMetricsLoading ? <InlineSkeleton /> : (metrics?.today_traces ?? "—")}
+                  {metrics && <span className="ml-1 text-xs">次</span>}
+                </dd>
+              </dl>
+              {difference !== null && (
+                <span className="mb-1 text-xs tabular-nums text-muted-foreground lg:mb-2 lg:text-sm">
+                  {difference === 0
+                    ? "与昨日持平"
+                    : `比昨日${difference > 0 ? "多" : "少"} ${Math.abs(difference)} 次`}
+                </span>
+              )}
+            </div>
+            {daily.length === 7 && (
+              <ol
+                aria-label="近七日分析次数"
+                className="overview-week m-0 hidden list-none p-0 lg:flex"
+              >
+                {daily.map((point, index) => (
+                  <li
+                    key={point.date_full}
+                    title={`${point.date_full} · ${point.request_count} 次`}
+                  >
+                    <span className="sr-only">
+                      {point.date_full}，分析 {point.request_count} 次
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="overview-bar"
+                      style={{ height: `${(point.request_count / peak) * 100}%` }}
+                    />
+                    <span aria-hidden="true">
+                      {index === 6
+                        ? "今天"
+                        : index === 5
+                          ? "昨天"
+                          : `${Number(point.date_full.slice(-2))}日`}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
           {summaries.map(([label, value, unit], index) => {
             const Icon = summaryIcons[index];
             return (
-              <dl
-                key={label}
-                className={`metric-tile m-0 ${index === 0 ? "metric-tile-highlight flex flex-col justify-between lg:row-span-2" : ""}`}
-              >
+              <dl key={label} className="metric-tile overview-stat m-0">
                 <dt className="text-sm text-muted-foreground">
                   <Icon aria-hidden="true" className="size-4 shrink-0 text-primary-ink" />
                   {label}
                 </dt>
-                <dd
-                  className={`m-0 mt-3 font-semibold leading-tight tabular-nums ${index === 0 ? "text-4xl lg:mb-1 lg:mt-6 lg:text-6xl" : "text-3xl"}`}
-                >
+                <dd className="m-0 mt-2 text-3xl font-semibold leading-tight tabular-nums">
                   {initialMetricsLoading ? <InlineSkeleton /> : (value ?? "—")}
                   {value !== undefined && (
                     <span className="ml-1 text-xs text-muted-foreground">{unit}</span>
@@ -103,7 +163,7 @@ export function OverviewPage({
               ["今日模型消耗", metrics?.today_tokens_spent],
               ["近30天模型消耗", metrics?.total_tokens_spent],
             ].map(([label, value]) => (
-              <div key={label} className="min-w-0 first:border-r first:border-border first:pr-4">
+              <div key={label} className="min-w-0">
                 <dt className="text-sm text-muted-foreground">{label}</dt>
                 <dd className="m-0 mt-2 flex min-h-[1.25em] flex-wrap items-baseline gap-x-1 text-2xl font-semibold leading-tight tabular-nums">
                   {initialMetricsLoading ? (
