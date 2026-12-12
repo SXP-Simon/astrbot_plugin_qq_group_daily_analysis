@@ -10,6 +10,15 @@ import pytest
 from src.infrastructure.drawing.external_drawing_adapter import ExternalDrawingAdapter
 
 
+CALLER = {
+    "unified_msg_origin": "bot:GroupMessage:42%123",
+    "group_id": "123",
+    "sender_id": "42",
+    "is_admin": True,
+    "caller_type": "user",
+}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("mode", "reference_count"),
@@ -39,21 +48,32 @@ async def test_general_drawing_plugin_returns_bytes_or_none(
     elif mode == "missing_file":
         paths = [str(tmp_path / "missing.png")]
     call = AsyncMock(
-        return_value=SimpleNamespace(ok=mode != "rejected", code="timeout", paths=paths)
+        return_value=SimpleNamespace(ok=mode != "rejected", task_id="legacy")
+    )
+    api = SimpleNamespace(
+        submit_generation_task=call,
+        wait_generation_result=AsyncMock(
+            return_value=SimpleNamespace(ok=True, paths=paths)
+        ),
+        cancel_generation_task=Mock(),
     )
     if mode == "exception":
         call.side_effect = RuntimeError("network")
-    plugin = SimpleNamespace(public_api=SimpleNamespace(generate_image_files=call))
+    plugin = SimpleNamespace(public_api=api)
     if mode == "missing_api":
         plugin = SimpleNamespace()
     meta = SimpleNamespace(activated=mode != "inactive", star_cls=plugin)
     context = SimpleNamespace(get_registered_star=lambda name: meta)
     adapter = ExternalDrawingAdapter(context)
     scene = "The protagonist wears a blue flower."
-    references = [(f"reference-{i}".encode(), "image/png") for i in range(reference_count)]
-    result = await adapter.generate_general(scene, references or None)
+    references = [
+        (f"reference-{i}".encode(), "image/png") for i in range(reference_count)
+    ]
+    result = await adapter.generate_general(scene, references or None, CALLER)
     assert result == (b"rendered-image" if mode == "success" else None)
+    api.cancel_generation_task.assert_not_called()
     if mode == "success":
+        assert call.await_args.kwargs.items() >= CALLER.items()
         assert call.await_args.kwargs["reference_image_data"] == (references or None)
         prompt = call.await_args.kwargs["prompt"]
         if not references:
@@ -69,18 +89,92 @@ async def test_general_drawing_plugin_returns_bytes_or_none(
 
 
 @pytest.mark.asyncio
-async def test_cancelled_external_render_propagates_cancellation():
-    call = AsyncMock(side_effect=asyncio.CancelledError)
-    context = SimpleNamespace(
-        get_registered_star=lambda name: SimpleNamespace(
-            activated=True,
-            star_cls=SimpleNamespace(
-                public_api=SimpleNamespace(generate_image_files=call)
-            ),
-        )
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "stop",
+        "timeout",
+        "deadline",
+        "wait_error",
+        "cancel_error",
+        "late_accept",
+        "late_result",
+    ],
+)
+async def test_interrupt_cancels_only_the_submitted_job(legacy, mode):
+    started = asyncio.Event()
+
+    async def submit_task(**kwargs):
+        if mode == "late_accept":
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                pass
+        return SimpleNamespace(**submit) if legacy else submit
+
+    async def wait(task_id, *, timeout_seconds):
+        assert mode != "late_accept"
+        assert task_id == "owned" and timeout_seconds == 600
+        started.set()
+        if mode == "timeout":
+            return (
+                SimpleNamespace(ok=False, code="timeout")
+                if legacy
+                else {"ok": False, "code": "timeout"}
+            )
+        if mode == "deadline":
+            raise TimeoutError
+        if mode == "wait_error":
+            raise RuntimeError("service unloaded")
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            if mode == "late_result":
+                return {"ok": True, "paths": []}
+            raise
+
+    submit = {"ok": True, "task_id": "owned"}
+    cancel = (
+        Mock(return_value=SimpleNamespace(ok=True))
+        if legacy
+        else AsyncMock(return_value={"ok": True})
     )
-    with pytest.raises(asyncio.CancelledError):
-        await ExternalDrawingAdapter(context).generate_general("scene", None)
+    if mode == "cancel_error":
+        cancel.side_effect = RuntimeError("unloaded")
+    api = SimpleNamespace(
+        submit_generation_task=AsyncMock(side_effect=submit_task),
+        wait_generation_result=wait,
+        cancel_generation_task=cancel,
+    )
+    if legacy:
+        context = SimpleNamespace(
+            get_registered_star=lambda _: SimpleNamespace(
+                activated=True, star_cls=SimpleNamespace(public_api=api)
+            )
+        )
+    else:
+        context = SimpleNamespace(
+            service=SimpleNamespace(require=AsyncMock(return_value=api))
+        )
+    task = asyncio.create_task(
+        ExternalDrawingAdapter(context).generate_general("scene", None, CALLER)
+    )
+    await asyncio.wait_for(started.wait(), 1)
+    if mode in ("stop", "cancel_error", "late_accept", "late_result"):
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        with pytest.raises(RuntimeError, match="owned"):
+            await task
+    api.submit_generation_task.assert_awaited_once()
+    cancel.assert_called_once_with(
+        "owned", unified_msg_origin=CALLER["unified_msg_origin"]
+    )
+    if not legacy:
+        cancel.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -88,17 +182,29 @@ async def test_general_service_uses_serializable_references_and_fresh_handles(tm
     path = tmp_path / "comic.png"
     path.write_bytes(b"new-service-image")
     result = {"ok": True, "paths": [str(path)]}
-    first = AsyncMock(return_value=result)
-    second = AsyncMock(return_value=result)
-    require = AsyncMock(side_effect=[
-        SimpleNamespace(generate_image_files=first),
-        SimpleNamespace(generate_image_files=second),
-    ])
+    first, second = (
+        AsyncMock(return_value={"ok": True, "task_id": key}) for key in ("a", "b")
+    )
+    wait = AsyncMock(return_value=result)
+    cancel = AsyncMock()
+    require = AsyncMock(
+        side_effect=[
+            SimpleNamespace(
+                submit_generation_task=submit,
+                wait_generation_result=wait,
+                cancel_generation_task=cancel,
+            )
+            for submit in (first, second)
+        ]
+    )
     context = SimpleNamespace(service=SimpleNamespace(require=require))
     adapter = ExternalDrawingAdapter(context)
     references = [(b"\xff\x00", "image/png"), (b"second", "image/jpeg")]
-    assert await adapter.generate_general("scene", references) == b"new-service-image"
-    assert await adapter.generate_general("scene", None) == b"new-service-image"
+    assert (
+        await adapter.generate_general("scene", references, CALLER)
+        == b"new-service-image"
+    )
+    assert await adapter.generate_general("scene", None, CALLER) == b"new-service-image"
     assert require.await_count == 2
     require.assert_awaited_with(
         "railgun19457/astrbot_plugin_image_generation", "image-generation", timeout=0
@@ -111,38 +217,78 @@ async def test_general_service_uses_serializable_references_and_fresh_handles(tm
     assert kwargs["prompt"].startswith("The attached images show")
     assert "scene" in kwargs["prompt"]
     second.assert_awaited_once_with(
-        prompt="scene", source="群分析插件", aspect_ratio="16:9",
-        reference_image_data=None, timeout_seconds=600,
+        prompt="scene",
+        source="群分析插件",
+        aspect_ratio="16:9",
+        reference_image_data=None,
+        **CALLER,
     )
+    assert [call.args for call in wait.await_args_list] == [("a",), ("b",)]
+    cancel.assert_not_called()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["unavailable", "timeout", "invalid", "exception", "cancel"])
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "unavailable",
+        "rate_limited",
+        "rejected",
+        "prompt_blocked",
+        "invalid",
+        "exception",
+        "cancel",
+        "cancelled",
+    ],
+)
 async def test_general_service_only_uses_legacy_api_before_submission(tmp_path, mode):
     path = tmp_path / "comic.png"
     path.write_bytes(b"legacy")
-    legacy = AsyncMock(return_value=SimpleNamespace(ok=True, paths=[path]))
-    lookup = Mock(return_value=SimpleNamespace(
-        activated=True, star_cls=SimpleNamespace(public_api=SimpleNamespace(generate_image_files=legacy))
-    ))
-    call = AsyncMock(return_value={"ok": False, "code": "timeout", "paths": [str(path)]})
-    require = AsyncMock(return_value=SimpleNamespace(generate_image_files=call))
+    legacy = AsyncMock(return_value=SimpleNamespace(ok=True, task_id="legacy"))
+    legacy_api = SimpleNamespace(
+        submit_generation_task=legacy,
+        wait_generation_result=AsyncMock(
+            return_value=SimpleNamespace(ok=True, paths=[path])
+        ),
+        cancel_generation_task=Mock(),
+    )
+    lookup = Mock(
+        return_value=SimpleNamespace(
+            activated=True, star_cls=SimpleNamespace(public_api=legacy_api)
+        )
+    )
+    call = AsyncMock(return_value={"ok": False, "code": mode})
+    api = SimpleNamespace(
+        submit_generation_task=call,
+        wait_generation_result=AsyncMock(
+            return_value={"ok": False, "code": "cancelled"}
+        ),
+        cancel_generation_task=AsyncMock(),
+    )
+    require = AsyncMock(return_value=api)
     if mode == "unavailable":
         require.side_effect = RuntimeError("service unavailable")
-    elif mode == "invalid":
-        call.return_value = {"ok": True, "paths": "bad"}
+    elif mode in ("invalid", "cancelled"):
+        call.return_value = {"ok": True, "task_id": "mine"}
+        if mode == "invalid":
+            api.wait_generation_result.return_value = {"ok": True, "paths": "bad"}
     elif mode == "exception":
         call.side_effect = RuntimeError("service unloaded")
     elif mode == "cancel":
         call.side_effect = asyncio.CancelledError
-    adapter = ExternalDrawingAdapter(SimpleNamespace(
-        service=SimpleNamespace(require=require), get_registered_star=lookup
-    ))
+    adapter = ExternalDrawingAdapter(
+        SimpleNamespace(
+            service=SimpleNamespace(require=require), get_registered_star=lookup
+        )
+    )
     if mode == "cancel":
         with pytest.raises(asyncio.CancelledError):
-            await adapter.generate_general("scene", None)
+            await adapter.generate_general("scene", None, CALLER)
+    elif mode in ("rate_limited", "rejected", "prompt_blocked", "cancelled"):
+        with pytest.raises(RuntimeError, match=mode):
+            await adapter.generate_general("scene", None, CALLER)
     else:
-        result = await adapter.generate_general("scene", None)
+        result = await adapter.generate_general("scene", None, CALLER)
         assert result == (b"legacy" if mode == "unavailable" else None)
     if mode == "unavailable":
         legacy.assert_awaited_once()
@@ -150,3 +296,4 @@ async def test_general_service_only_uses_legacy_api_before_submission(tmp_path, 
     else:
         lookup.assert_not_called()
         call.assert_awaited_once()
+    api.cancel_generation_task.assert_not_called()
