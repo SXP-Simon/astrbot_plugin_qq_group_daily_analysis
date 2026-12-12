@@ -9,6 +9,7 @@ import pytest
 from src.application.handlers.comic_command_handler import ComicCommandHandler
 from src.application.services import pipeline_context
 from src.application.services.analysis_application_service import AnalysisApplicationService
+from src.application.services.stop_request import StopRequest
 from src.domain.value_objects import TokenUsage
 from src.domain.value_objects.group_session import GroupSession
 from src.domain.value_objects.unified_message import MessageContent, MessageContentType, UnifiedMessage
@@ -61,7 +62,15 @@ def task_manager(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("error", "expected"), [
     ("504 <html>nginx</html>", "HTTP 504"),
+    ("Server error '504 Gateway Time-out'", "HTTP 504"),
+    ("HTTP 504", "HTTP 504"),
+    ("Server error '504' for url", "HTTP 504"),
+    ("Error code: 504", "HTTP 504"),
     ("provider unavailable", "模型调用失败"),
+    ("request 1504 failed after 504 seconds", "模型调用失败"),
+    ("skipped", "模型调用失败"),
+    ("unavailable", "模型调用失败"),
+    ("empty", "未提取到"),
     (None, "未提取到"),
 ])
 async def test_manual_comic_topic_trace(monkeypatch, task_manager, error, expected):
@@ -75,7 +84,6 @@ async def test_manual_comic_topic_trace(monkeypatch, task_manager, error, expect
     adapter = bots.get_adapter.return_value
     adapter.bot_self_ids = []
     adapter.get_group_info = AsyncMock(return_value=None)
-    adapter.is_group_muted = AsyncMock(return_value=False)
     content = MessageContent(MessageContentType.TEXT, text="今天去公园")
     adapter.fetch_messages = AsyncMock(
         return_value=[UnifiedMessage("m", "user", "name", "123", content.text, (content,))]
@@ -93,16 +101,29 @@ async def test_manual_comic_topic_trace(monkeypatch, task_manager, error, expect
         CancelledError=asyncio.CancelledError, gather=asyncio.gather,
     ))
 
-    async def analyze_topics(messages, origin):
-        trace = TraceContext.current()
-        info = task_manager._tasks[trace.trace_id]
-        assert info.current_stage == "LLM_ANALYSIS"
+    async def check_heartbeat(stage):
+        info = task_manager._tasks[TraceContext.current().trace_id]
+        assert info.current_stage == stage
+        refreshed.clear()
         info.last_heartbeat = 0
         tick.set()
         await asyncio.wait_for(refreshed.wait(), timeout=2)
         assert info.last_heartbeat > 0
-        if error:
-            trace.spans[-1]["payload"]["llm_attempts"] = [{"status": "failed", "error": error}]
+
+    async def is_muted(group_id):
+        await check_heartbeat("FETCH_MESSAGES")
+        return False
+
+    adapter.is_group_muted = is_muted
+
+    async def analyze_topics(messages, origin):
+        await check_heartbeat("LLM_ANALYSIS")
+        trace = TraceContext.current()
+        if error == "unavailable":
+            trace.metadata["llm_prompts"] = {"话题": {"prompt": "topic"}}
+        elif error:
+            status = {"skipped": "skipped", "empty": "success"}.get(error, "failed")
+            trace.spans[-1]["payload"]["llm_attempts"] = [{"status": status, "error": error}]
         return [], TokenUsage()
 
     analyzer = SimpleNamespace(analyze_topics=analyze_topics)
@@ -115,12 +136,16 @@ async def test_manual_comic_topic_trace(monkeypatch, task_manager, error, expect
     replies = [msg async for msg in handler.handle_group_comic(event, days=1)]
     trace = TraceContext.current()
     assert [s["stage_name"] for s in trace.spans] == ["FETCH_MESSAGES", "CLEAN_MESSAGES", "LLM_ANALYSIS"]
-    assert trace.status == "failed"
-    assert trace.error_stage == "LLM_ANALYSIS"
-    assert trace.spans[-1]["status"] == "failed"
+    empty = error in (None, "empty")
+    assert trace.status == ("warning" if empty else "failed")
+    if empty:
+        assert not trace.error_stage
+    else:
+        assert trace.error_stage == "LLM_ANALYSIS"
+    assert trace.spans[-1]["status"] == trace.status
     assert expected in trace.error_message
     assert expected in replies[-1]
-    assert not error or error not in replies[-1]
+    assert error in (None, "HTTP 504") or error not in replies[-1]
     assert not task_manager.get_active_tasks()
 
 
@@ -158,3 +183,55 @@ async def test_background_comic_trace_ownership(task_manager, mode, status):
         assert trace.error_stage == "DISPATCH_REPORT"
         assert trace.spans[-1]["status"] == "failed"
     assert bool(task_manager.get_active_tasks()) == (mode == "scheduled")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["before_handoff", "ignores_cancel", "shutdown", "stop", "no_output"])
+async def test_manual_comic_stops_before_delivery(task_manager, mode):
+    trace = await TraceContext.set_async("comic-stop", trigger_type="comic_manual")
+    await task_manager.register_task(trace.trace_id, "123", trigger_type="comic_manual")
+    stop = StopRequest()
+    started = asyncio.Event()
+
+    async def generate(*args):
+        started.set()
+        if mode == "ignores_cancel":
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                pass
+        elif mode == "stop":
+            stop.request()
+        elif mode == "no_output":
+            async with trace.span_async("COMIC_STORYBOARD"):
+                pass
+            return None, None
+        return None, "https://example.com/late.png"
+
+    service = SimpleNamespace(generate_comic=AsyncMock(side_effect=generate))
+    bots = Mock()
+    bots.resolve_platform_id.return_value = "default"
+    bots.get_adapter.return_value.send_image = AsyncMock(return_value=True)
+    handler = ComicCommandHandler(Mock(), bots, service, None, task_manager)
+    handler.terminating = mode == "shutdown"
+    worker = asyncio.create_task(handler.trigger_comic_generation(
+        [], "123", "default", "umo", trace=trace, stop_request=stop
+    ))
+    if mode == "ignores_cancel":
+        await asyncio.wait_for(started.wait(), timeout=2)
+    if mode in ("before_handoff", "ignores_cancel"):
+        assert await task_manager.cancel_task(trace.trace_id)
+    if mode == "no_output":
+        await worker
+        assert trace.status == "failed"
+        assert trace.error_stage == "COMIC_GENERATION"
+    else:
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+        assert trace.status == "aborted"
+        if trace.spans:
+            assert trace.spans[0]["status"] == "aborted"
+    if mode in ("before_handoff", "shutdown"):
+        service.generate_comic.assert_not_awaited()
+    bots.get_adapter.return_value.send_image.assert_not_awaited()
+    assert not task_manager.get_active_tasks()
