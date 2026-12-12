@@ -91,8 +91,20 @@ class ActiveTaskManager:
             self._tasks[task_id] = info
         await self._broadcast_event({"event": "task_started", "data": info.to_dict()})
 
-    async def update_stage(self, task_id: str, stage_name: str | AnalysisStage) -> None:
-        """更新当前活跃任务的阶段名称并更新心跳"""
+    async def update_stage(
+        self,
+        task_id: str,
+        stage_name: str | AnalysisStage,
+        *,
+        asyncio_task: asyncio.Task[object] | None = None,
+    ) -> None:
+        """更新阶段和心跳，必要时将取消操作移交给接手任务的协程。
+
+        Args:
+            task_id: 活跃任务标识。
+            stage_name: 新阶段。
+            asyncio_task: 接手的后台协程，省略时沿用当前协程。
+        """
         stage_str = (
             stage_name.value
             if isinstance(stage_name, AnalysisStage)
@@ -103,6 +115,8 @@ class ActiveTaskManager:
                 self._tasks[task_id].current_stage = stage_str
                 self._tasks[task_id].last_heartbeat = time.time()
                 info = self._tasks[task_id]
+                if asyncio_task is not None:
+                    info.asyncio_task = asyncio_task
             else:
                 info = None
 
