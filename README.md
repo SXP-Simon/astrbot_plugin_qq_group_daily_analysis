@@ -143,61 +143,61 @@ _✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器
   <tr>
     <td align="center" width="50%" valign="top">
       <p><b>总览</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/overview.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/overview.jpg" alt="总览" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/overview.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/overview.jpg" alt="总览" width="100%"></a>
     </td>
     <td align="center" width="50%" valign="top">
       <p><b>配置与校验</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/config.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/config.jpg" alt="配置与校验" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/config.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/config.jpg" alt="配置与校验" width="100%"></a>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
       <p><b>分析记录</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/traces.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/traces.jpg" alt="分析记录" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/traces.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/traces.jpg" alt="分析记录" width="100%"></a>
     </td>
     <td align="center" width="50%" valign="top">
       <p><b>报告与重绘</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/reports.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/reports.jpg" alt="报告与重绘" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/reports.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/reports.jpg" alt="报告与重绘" width="100%"></a>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
       <p><b>统计与消耗</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/statistics.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/statistics.jpg" alt="统计与消耗" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/statistics.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/statistics.jpg" alt="统计与消耗" width="100%"></a>
     </td>
     <td align="center" width="50%" valign="top">
       <p><b>日志</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/logs.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/logs.jpg" alt="日志" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/logs.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/logs.jpg" alt="日志" width="100%"></a>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
       <p><b>任务阶段与渲染回退</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/task-diagnosis.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/task-diagnosis.jpg" alt="任务阶段与渲染回退" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/task-diagnosis.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/task-diagnosis.jpg" alt="任务阶段与渲染回退" width="100%"></a>
     </td>
     <td align="center" width="50%" valign="top">
       <p><b>继续分析</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/resume.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/resume.jpg" alt="继续分析" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/resume.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/resume.jpg" alt="继续分析" width="100%"></a>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
       <p><b>数据与阶段快照</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/data-checkpoints.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/data-checkpoints.jpg" alt="数据与阶段快照" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/data-checkpoints.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/data-checkpoints.jpg" alt="数据与阶段快照" width="100%"></a>
     </td>
     <td align="center" width="50%" valign="top">
       <p><b>Typst 字体管理</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/typst-fonts.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/typst-fonts.jpg" alt="Typst 字体管理" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/typst-fonts.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/typst-fonts.jpg" alt="Typst 字体管理" width="100%"></a>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%" valign="top">
       <p><b>报告模板重绘</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/template-gallery.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/template-gallery.jpg" alt="报告模板重绘" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/template-gallery.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/template-gallery.jpg" alt="报告模板重绘" width="100%"></a>
     </td>
     <td align="center" width="50%" valign="top">
       <p><b>报告文件管理</b></p>
-      <a href="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/report-file-management.jpg"><img src="https://raw.githubusercontent.com/SXP-Simon/profile_assets/3a58c52e443874470dd5ca75de64050fa95b42f1/plugin/webui/20261211/report-file-management.jpg" alt="报告文件管理" width="100%"></a>
+      <a href="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/report-file-management.jpg"><img src="https://cdn.jsdmirror.com/gh/SXP-Simon/profile_assets@main/plugin/webui/20261211/report-file-management.jpg" alt="报告文件管理" width="100%"></a>
     </td>
   </tr>
 </table>
