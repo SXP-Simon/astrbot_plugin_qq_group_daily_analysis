@@ -98,7 +98,7 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
   return (
     <div className="grid min-w-0 items-start gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
       <p className="m-0 leading-6 text-muted-foreground sm:col-span-2">
-        把常一起操作的群存为一个范围，例如「日常群」或「测试群」。保存后可在「分析计划」批量绑定，也可直接去「预览与调试」试跑。
+        把常一起操作的群存为一个范围，例如「日常群」或「测试群」。保存后可在「配置组」按范围设置模型和功能，在「分析计划」批量绑定，也可直接去「预览与调试」试跑。
       </p>
       <div className="grid gap-2">
         {Object.entries(book.scopes).map(([key, scope]) => (
@@ -237,7 +237,7 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground">
-            已选 {members.size} 个群 · 修改或停用范围不影响已绑定的计划
+            已选 {members.size} 个群 · 配置组随范围更新，已批量绑定的计划保持不变
           </span>
           <Button disabled={!item.name.trim() || !members.size} onClick={save}>
             <IconDeviceFloppy />

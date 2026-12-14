@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   IconCalendarClock,
+  IconLayersLinked,
   IconChevronRight,
   IconRefresh,
   IconPlayerPlay,
@@ -24,6 +25,8 @@ import {
   type Rule,
 } from "@/widgets/group-plans/model/useGroupPlans";
 import { PlanEditor, ScopeEditor, RangeSelect, GroupLabel, type VM } from "./PlanEditors";
+import { ProfileEditor, type ProfileProps } from "./ProfileEditor";
+import { describeOptions, categories, type Category } from "@/widgets/group-plans/model/profiles";
 import { RuleFields } from "./RuleFields";
 
 function Preview({ vm }: { vm: VM }) {
@@ -224,7 +227,12 @@ function Preview({ vm }: { vm: VM }) {
           <div className="divide-y divide-border">
             {rows
               .filter((r) => !trial || r.selected)
-              .sort((a, b) => Number(b.selected) - Number(a.selected))
+              .sort(
+                (a, b) =>
+                  Number(b.selected) - Number(a.selected) ||
+                  Number(b.effective.due) - Number(a.effective.due) ||
+                  (b.effective.profiles?.length ?? 0) - (a.effective.profiles?.length ?? 0),
+              )
               .map((r) => {
                 const d = r.effective;
                 return (
@@ -254,8 +262,19 @@ function Preview({ vm }: { vm: VM }) {
                       ) : (
                         <>
                           {d.auto
-                            ? (d.times.join("、") || "不定时") + " · " + d.sources?.times
+                            ? (d.times.join("、") || "不定时") +
+                              (d.profiles?.length && d.due ? "" : " · " + d.sources?.times)
                             : "来源 · " + d.sources?.auto}
+                          {!!d.profiles?.length && (
+                            <span className="block break-words text-secondary-ink">
+                              {d.due ? "本轮" : "匹配"} · {d.profiles.join("、")}
+                            </span>
+                          )}
+                          {describeOptions(d.options, d.sources).map((line) => (
+                            <span key={line} className="block break-all">
+                              {line}
+                            </span>
+                          ))}
                           {d.volume ? (
                             <span className="block text-secondary-ink">
                               每 {d.batch} 条{d.immediate ? " · 立即发群" : " · 只存批次"}
@@ -295,16 +314,21 @@ const tabs = [
   ["分析计划", IconCalendarCheck],
   ["单群设置", IconAdjustments],
   ["预览与调试", IconEye],
+  ["配置组", IconLayersLinked],
 ] as const;
 export function GroupPlansPanel({
   lists,
   dirty,
-}: {
+  ...profileProps
+}: ProfileProps & {
   lists: Record<string, unknown>;
   dirty: boolean;
 }) {
   const vm = useGroupPlans();
   const [tab, setTab] = useState(0);
+  const [confirmClose, askClose] = useState(false);
+  const category = profileProps.category ?? "auto_analysis";
+  const profiles = vm.book.profiles ?? [];
   const banner = vm.left > 0 && (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-soft px-3 py-2 text-sm text-primary-ink">
       <span>
@@ -324,24 +348,48 @@ export function GroupPlansPanel({
             <IconCalendarClock className="size-5 text-primary-ink" />
             群聊范围与分析计划
           </h3>
-          <p className="m-0 text-sm text-muted-foreground">
-            给不同群安排不同的报告时间，或选几个群临时试跑。未单独设置的群仍沿用下方名单。
+          <p className="m-0 max-w-prose text-sm leading-6 text-muted-foreground">
+            {category === "auto_analysis"
+              ? "给不同群安排报告时间，或临时试跑。同群同一时刻的配置组合并为一份日报。"
+              : categories[category as Category]?.[1]}
           </p>
+          {profiles.length > 0 && (
+            <p className="m-0 text-sm text-secondary-ink">
+              已启用 {profiles.filter((p) => p.enabled).length} / {profiles.length} 个配置组
+            </p>
+          )}
         </div>
-        <Button
-          onClick={() => {
-            vm.setOpen(true);
-            vm.submit({ action: "load" });
-          }}
-        >
-          管理计划
-          <IconChevronRight />
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setTab(0);
+              vm.setOpen(true);
+              vm.submit({ action: "load" });
+            }}
+          >
+            {category === "auto_analysis" ? "管理计划" : "群聊范围"}
+          </Button>
+          <Button
+            onClick={() => {
+              setTab(4);
+              vm.setOpen(true);
+              vm.submit({ action: "load" });
+            }}
+          >
+            管理配置组
+            <IconChevronRight />
+          </Button>
+        </div>
       </div>
       {!vm.open && vm.error && <p role="alert">{vm.error}</p>}
       <Dialog
         open={vm.open}
         onOpenChange={(v) => {
+          if (!v && vm.draftProfiles) {
+            askClose(true);
+            return;
+          }
           if (!vm.busy) {
             vm.setOpen(v);
             vm.setPreview(undefined);
@@ -357,26 +405,59 @@ export function GroupPlansPanel({
                 size="icon"
                 variant="ghost"
                 aria-label="重新载入计划"
-                disabled={vm.busy}
+                disabled={vm.busy || !!vm.draftProfiles}
                 onClick={() => vm.submit({ action: "load" })}
               >
                 <IconRefresh />
               </Button>
             </DialogTitle>
             <DialogDescription>
-              {dirty
-                ? "预览采用服务器已保存的配置，当前表单仍有未保存的修改。"
-                : "计划单独保存。所有时间以服务器为准。"}
+              {vm.draftProfiles
+                ? "配置组未保存。预览只使用已保存的设置。"
+                : dirty
+                  ? "预览采用服务器已保存的配置，当前表单仍有未保存的修改。"
+                  : "计划单独保存。所有时间以服务器为准。"}
             </DialogDescription>
             {banner}
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-4">
+            {confirmClose && vm.draftProfiles && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span>放弃配置组的修改？</span>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    askClose(false);
+                    setTab(4);
+                  }}
+                >
+                  继续编辑
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={vm.busy}
+                  onClick={() => {
+                    askClose(false);
+                    vm.setOpen(false);
+                    vm.setPreview(undefined);
+                  }}
+                >
+                  放弃并关闭
+                </Button>
+              </div>
+            )}
+            <div className="grid grid-cols-6 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
               {tabs.map(([label, Icon], index) => (
                 <Button
                   disabled={vm.busy}
                   key={label}
+                  className={cn(
+                    "px-1 max-sm:text-xs max-sm:[&>svg]:hidden",
+                    index < 3 ? "max-sm:col-span-2" : "max-sm:col-span-3",
+                  )}
                   aria-pressed={index === tab}
                   variant={tab === index ? "default" : "ghost"}
                   onClick={() => {
+                    askClose(false);
                     setTab(index);
                     vm.setPreview(undefined);
                     vm.setNotice("");
@@ -393,7 +474,7 @@ export function GroupPlansPanel({
             key={tab}
             className={cn(
               "relative min-h-0 overflow-y-auto px-4 pt-4 text-sm sm:px-6 sm:pt-6",
-              tab === 1 || tab === 2 ? "scroll-pb-24" : "pb-4 sm:pb-6",
+              tab === 1 || tab === 2 || tab === 4 ? "scroll-pb-24" : "pb-4 sm:pb-6",
             )}
             aria-busy={vm.busy}
           >
@@ -402,6 +483,8 @@ export function GroupPlansPanel({
               <fieldset key={vm.generation} className="m-0 min-w-0 border-0 p-0" disabled={vm.busy}>
                 {tab === 0 ? (
                   <ScopeEditor vm={vm} lists={lists} />
+                ) : tab === 4 ? (
+                  <ProfileEditor vm={vm} {...profileProps} openScopes={() => setTab(0)} />
                 ) : tab === 3 ? (
                   <Preview vm={vm} />
                 ) : (

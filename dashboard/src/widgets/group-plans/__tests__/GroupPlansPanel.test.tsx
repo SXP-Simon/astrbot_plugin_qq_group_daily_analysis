@@ -68,3 +68,54 @@ it("区分共享和单群的继承来源，说明清空时间与仅手动的区�
   fireEvent.change(screen.getByRole("combobox", { name: "共享计划" }), { target: { value: "" } });
   expect(screen.getByRole("combobox", { name: "分析方式" })).toHaveDisplayValue("跟随插件默认");
 });
+
+function loadBook() {
+  const reply = groupPlansMock({ action: "load" });
+  if (!("data" in reply)) throw new Error(reply.message);
+  return reply.data.state.book;
+}
+it("从 LLM 设置进入，编辑多个组并保存顺序及独立开关", async () => {
+  const original = loadBook();
+  try {
+    render(
+      <GroupPlansPanel
+        category="llm"
+        lists={{}}
+        dirty={false}
+        providers={[{ id: "openai", name: "模型甲" }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+    const model = await screen.findByRole("combobox", { name: "金句模型" });
+    expect(model).toHaveValue("id:deepseek-chat");
+    fireEvent.change(model, { target: { value: "id:openai" } });
+    fireEvent.click(screen.getByRole("button", { name: "降低优先级" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "启用测试群晚报" }));
+    fireEvent.click(screen.getByRole("button", { name: "预览与调试" }));
+    expect(screen.getByText(/预览只使用已保存/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "配置组" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存配置组" }));
+    await screen.findByText(/已独立保存/);
+    const profiles = loadBook()?.profiles;
+    expect(profiles?.map((p) => p.id)).toEqual(["topics", "quotes", "evening"]);
+    expect(profiles?.[1].options?.golden_quote_provider_id).toBe("openai");
+    expect(profiles?.every((p) => p.enabled)).toBe(true);
+  } finally {
+    groupPlansMock({ action: "save", book: original });
+  }
+});
+
+it("同群同刻预览仅列出一次，分别显示两个模块的模型和来源", () => {
+  const reply = groupPlansMock({ action: "preview", at: "2030-10-12T21:30", kind: "regular" });
+  if (!("data" in reply)) throw new Error(reply.message);
+  const rows = reply.data.rows.filter((r) => r.effective.due && r.effective.profiles?.length);
+  expect(rows).toHaveLength(1);
+  expect(rows?.[0].effective.options).toMatchObject({
+    golden_quote_provider_id: "deepseek-chat",
+    topic_provider_id: "openai",
+  });
+  expect(rows?.[0].effective.sources).toMatchObject({
+    golden_quote_provider_id: "金句日报",
+    topic_provider_id: "话题日报",
+  });
+});

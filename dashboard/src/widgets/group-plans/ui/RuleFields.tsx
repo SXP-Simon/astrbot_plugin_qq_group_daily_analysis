@@ -7,16 +7,24 @@ export function RuleFields({
   onChange,
   current,
   temporary = false,
+  profile = false,
   hasPlan = false,
 }: {
   value: Rule;
   onChange: (rule: Rule) => void;
   current?: Row["effective"];
   temporary?: boolean;
+  profile?: boolean;
   hasPlan?: boolean;
 }) {
   const set = (patch: Partial<Rule>) => onChange({ ...value, ...patch });
-  const follow = temporary ? "沿用各群常规设置" : hasPlan ? "跟随共享计划" : "跟随插件默认";
+  const follow = profile
+    ? "继承"
+    : temporary
+      ? "沿用各群常规设置"
+      : hasPlan
+        ? "跟随共享计划"
+        : "跟随插件默认";
   const source = (key: keyof Rule) => {
     if (!current) return null;
     const val = current[key];
@@ -62,7 +70,9 @@ export function RuleFields({
           </NativeSelect>
           <div id="group-auto-help" className="text-[13px] leading-5 text-muted-foreground">
             {source("auto")}
-            选「仅手动」会停用定时报告和消息量触发。
+            {profile
+              ? "选「自动参与」可独立触发。仅手动的组不单独排期。"
+              : "选「仅手动」会停用定时报告和消息量触发。"}
           </div>
         </div>
       )}
@@ -119,9 +129,11 @@ export function RuleFields({
         />
         <div id="group-times-help" className="text-[13px] leading-5 text-muted-foreground">
           {source("times")}
-          {value.times === null
-            ? "取消勾选后可自定时间，填写的时间会替换原时间表。"
-            : "多个时间用逗号分隔，例如 09:00,21:30。留空只停定时报告，增量仍可按消息量触发。"}
+          {profile && value.times === null
+            ? "继承其他组或原计划的时间。取消勾选可为这组单独排期。"
+            : value.times === null
+              ? "取消勾选后可自定时间，填写的时间会替换原时间表。"
+              : "多个时间用逗号分隔，例如 09:00,21:30。留空只停定时报告，增量仍可按消息量触发。"}
         </div>
       </div>
       <div className="grid min-w-0 gap-1.5">

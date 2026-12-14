@@ -5,7 +5,9 @@ import type { components } from "@/shared/api/generated/schema";
 type Schema = components["schemas"];
 export type Rule = Schema["GroupRule"];
 export type Row = Schema["GroupPreviewRow"];
-export type Book = Required<Schema["GroupBook"]>;
+export type Profile = Schema["GroupProfile"];
+export type Options = Schema["GroupOptions"];
+export type Book = Required<Omit<Schema["GroupBook"], "profiles">> & { profiles?: Profile[] };
 export type Command = Partial<Schema["GroupPlanRequest"]> &
   Pick<Schema["GroupPlanRequest"], "action">;
 type Response = Schema["GroupPlanResponse"];
@@ -44,6 +46,7 @@ async function request(command: Command) {
 }
 
 export function useGroupPlans() {
+  const [draftProfiles, setDraftProfiles] = useState<Profile[]>();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Response>();
   const [busy, setBusy] = useState(false);
@@ -57,6 +60,7 @@ export function useGroupPlans() {
   useEffect(() => {
     if (open) return;
     setGeneration(0);
+    setDraftProfiles(undefined);
     let live = true;
     request({ action: "status" })
       .then((next) => {
@@ -129,6 +133,7 @@ export function useGroupPlans() {
     }
   }
   const book: Book = {
+    profiles: data?.state.book?.profiles ?? [],
     scopes: data?.state.book?.scopes ?? {},
     plans: data?.state.book?.plans ?? {},
     bindings: data?.state.book?.bindings ?? {},
@@ -140,6 +145,8 @@ export function useGroupPlans() {
       (Date.now() - loadedAt) / 60000,
     );
   return {
+    draftProfiles,
+    setDraftProfiles,
     generation,
     open,
     setOpen,
