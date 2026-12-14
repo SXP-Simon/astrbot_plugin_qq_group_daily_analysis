@@ -14,7 +14,7 @@ from typing import Literal, NotRequired, TypedDict
 # ============================================================================
 
 
-class TaskTriggerRequestDTO(TypedDict, total=False):
+class TaskTriggerRequestDTO(TypedDict):
     """触发分析任务请求数据传输对象。
 
     Attributes:
@@ -28,8 +28,8 @@ class TaskTriggerRequestDTO(TypedDict, total=False):
     group_id: str
     group_name: str
     platform: str
-    provider_id: str | None
-    template_name: str | None
+    provider_id: NotRequired[str | None]
+    template_name: NotRequired[str | None]
 
 
 class TaskResumeRequestDTO(TypedDict, total=False):
