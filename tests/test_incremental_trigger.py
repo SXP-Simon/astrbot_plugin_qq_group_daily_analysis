@@ -452,7 +452,7 @@ def test_incremental_schema_has_no_obsolete_batch_settings():
 
 
 def test_incremental_mode_only_registers_scheduled_report_jobs():
-    scheduler = object.__new__(AutoScheduler)
+    scheduler = AutoScheduler(Mock(), Mock(), Mock())
     scheduler.config_manager = SimpleNamespace(
         is_auto_analysis_enabled=Mock(return_value=True),
         get_incremental_enabled=Mock(return_value=True),
@@ -471,7 +471,7 @@ def test_incremental_mode_only_registers_scheduled_report_jobs():
 
 
 def test_empty_schedule_time_list_removes_existing_report_jobs():
-    scheduler = object.__new__(AutoScheduler)
+    scheduler = AutoScheduler(Mock(), Mock(), Mock())
     scheduler.config_manager = SimpleNamespace(
         is_auto_analysis_enabled=Mock(return_value=True),
         get_auto_analysis_time=Mock(return_value=[]),

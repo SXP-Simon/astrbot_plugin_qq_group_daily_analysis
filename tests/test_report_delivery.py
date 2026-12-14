@@ -252,7 +252,7 @@ def test_immediate_incremental_reports_are_coalesced_per_group():
         return {"success": True}
 
     async def scenario():
-        scheduler = object.__new__(AutoScheduler)
+        scheduler = AutoScheduler(Mock(), Mock(), Mock())
         scheduler._terminating = False
         scheduler.config_manager = SimpleNamespace(
             get_incremental_report_immediately=Mock(return_value=True)

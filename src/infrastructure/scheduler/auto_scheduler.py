@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import time as time_mod
+from datetime import datetime
 from typing import TYPE_CHECKING, Protocol, cast
 
 from apscheduler.triggers.cron import CronTrigger
@@ -22,6 +23,7 @@ from ...shared.type_guards import (
 from ...utils.logger import logger
 from ..messaging.message_sender import MessageSender
 from ..reporting.dispatcher import ReportDispatcher
+from .group_plans import GroupPlans
 from .incremental_trigger import IncrementalTriggerCoordinator
 from .target_resolver import ScheduledTargetResolver
 
@@ -106,7 +108,10 @@ class AutoScheduler:
         self.plugin_instance = plugin_instance
 
         # 初始化目标解析器
+        self._plan_expiry: asyncio.TimerHandle | None = None
+        self.plans = GroupPlans(config_manager, bot_manager, plugin_instance)
         self.target_resolver = ScheduledTargetResolver(config_manager, bot_manager)
+        self.target_resolver.plans = self.plans
 
         # 初始化核心组件
         self.message_sender = MessageSender(bot_manager, config_manager)
@@ -132,6 +137,8 @@ class AutoScheduler:
             if plugin_instance is not None
             else None
         )
+        if self.incremental_trigger:
+            self.incremental_trigger.plans = self.plans
 
     def set_bot_instance(self, bot_instance: object) -> None:
         """设置bot实例（保持向后兼容）"""
@@ -170,11 +177,19 @@ class AutoScheduler:
         # 但 schedule_jobs 意味着插件仍在运行；因此需要重置此标志位
         self._terminating = False
 
-        if not self.config_manager.is_auto_analysis_enabled():
+        if (
+            not self.config_manager.is_auto_analysis_enabled()
+            and not self.plans.configured
+        ):
             logger.info("定时分析名单为空且为白名单模式，不注册定时任务。")
             return
 
         scheduler = context.cron_manager.scheduler
+        temp = self.plans.state.active(datetime.now())
+        if temp:
+            self._plan_expiry = asyncio.get_running_loop().call_later(
+                max(0, temp.until - time_mod.time()), self.schedule_jobs, context
+            )
 
         # 1. 注册核心报告生成任务（涵盖全量分析与增量总结报告）
         # 每个配置的时间点都会触发一次解析
@@ -192,7 +207,11 @@ class AutoScheduler:
 
         这些任务根据运行时解析出的生效模式，决定执行传统的全量分析还是增量汇报。
         """
-        time_config = self.config_manager.get_auto_analysis_time()
+        time_config = (
+            self.plans.schedule_times()
+            if self.plans.configured
+            else self.config_manager.get_auto_analysis_time()
+        )
         if isinstance(time_config, str):
             time_config = [time_config]
         if not time_config:
@@ -223,6 +242,9 @@ class AutoScheduler:
     def unschedule_jobs(self, context: Context) -> None:
         """取消定时任务"""
         self._terminating = True
+        if self._plan_expiry:
+            self._plan_expiry.cancel()
+            self._plan_expiry = None
         if (
             not context
             or not hasattr(context, "cron_manager")
@@ -264,7 +286,9 @@ class AutoScheduler:
 
     async def start_incremental_trigger(self) -> None:
         """恢复达到消息阈值但尚未完成的增量任务。"""
-        if self.incremental_trigger and self.config_manager.get_incremental_enabled():
+        if self.incremental_trigger and (
+            self.config_manager.get_incremental_enabled() or self.plans.configured
+        ):
             recovered = await self.incremental_trigger.start()
             if recovered:
                 logger.info(f"已恢复 {recovered} 个达到消息阈值的增量分析任务")
@@ -677,13 +701,15 @@ class AutoScheduler:
         self, group_id: str, platform_id: str
     ) -> None:
         """合并同群即时报告请求，并在后台发送报告。"""
-        if (
-            self._terminating
-            or not self.config_manager.get_incremental_report_immediately()
-        ):
+        if self._terminating:
             return
-
         state_key = f"{platform_id}:GroupMessage:{group_id}"
+        if self.plans.configured:
+            decision = self.plans.resolve(state_key, datetime.now())
+            if not decision.volume or not decision.immediate:
+                return
+        elif not self.config_manager.get_incremental_report_immediately():
+            return
         version = self._immediate_report_versions.get(state_key, 0) + 1
         self._immediate_report_versions[state_key] = version
         task = self._immediate_report_tasks.get(state_key)
@@ -827,10 +853,22 @@ class AutoScheduler:
 
             # 委派给应用层服务执行增量分析用例
             # AnalysisApplicationService 内部已处理群锁 (group_lock)
-            result = await self.analysis_service.execute_incremental_analysis(
-                group_id=group_id,
-                platform_id=target_platform_id,
-            )
+            if self.plans.configured:
+                decision = self.plans.resolve(
+                    f"{target_platform_id}:GroupMessage:{group_id}", datetime.now()
+                )
+                if not decision.volume:
+                    return {"success": False, "reason": "target_removed"}
+                result = await self.analysis_service.execute_incremental_analysis(
+                    group_id=group_id,
+                    platform_id=target_platform_id,
+                    batch_size=decision.batch,
+                )
+            else:
+                result = await self.analysis_service.execute_incremental_analysis(
+                    group_id=group_id,
+                    platform_id=target_platform_id,
+                )
 
             if not (result or {}).get("success"):
                 reason = str(result.get("reason", "unknown"))
@@ -1011,7 +1049,7 @@ class AutoScheduler:
                 incremental_trigger
                 and target_platform_id
                 and not incremental_trigger.is_target_group(
-                    f"{target_platform_id}:GroupMessage:{group_id}"
+                    f"{target_platform_id}:GroupMessage:{group_id}", report=True
                 )
             ):
                 logger.info(f"群 {group_id} 已移出增量名单，跳过最终报告")
@@ -1099,7 +1137,7 @@ class AutoScheduler:
                 incremental_trigger
                 and dispatch_platform_id
                 and not incremental_trigger.is_target_group(
-                    f"{dispatch_platform_id}:GroupMessage:{group_id}"
+                    f"{dispatch_platform_id}:GroupMessage:{group_id}", report=True
                 )
             ):
                 result["success"] = False

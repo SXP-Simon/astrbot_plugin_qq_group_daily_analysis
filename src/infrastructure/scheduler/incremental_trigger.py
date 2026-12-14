@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
+from datetime import datetime
 from typing import TYPE_CHECKING, TypedDict
 
 from ...shared.type_guards import is_object_collection, is_string_mapping
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 
     from ...entrypoints.plugin_host import PluginHostProtocol
     from ..config.config_manager import ConfigManager
+    from .group_plans import GroupPlans
 
 
 class PendingGroupCount(TypedDict):
@@ -81,6 +83,7 @@ class IncrementalTriggerCoordinator:
         self._state_lock = asyncio.Lock()
         self._seen_event_ids: OrderedDict[str, None] = OrderedDict()
         self._analysis_tasks: dict[str, asyncio.Task[None]] = {}
+        self.plans: GroupPlans | None = None
         self._running_state_keys: set[str] = set()
         self._state_versions: dict[str, int] = {}
         self._target_config_signature: tuple[object, ...] | None = None
@@ -88,8 +91,28 @@ class IncrementalTriggerCoordinator:
         self._closed = False
         self._semaphore: asyncio.Semaphore | None = None
 
-    def is_target_group(self, unified_msg_origin: str) -> bool:
+    def threshold(self, sid: str) -> int:
+        """计数和实际取消息使用同一批量。"""
+        if self.plans and self.plans.configured:
+            return self.plans.resolve(sid, datetime.now()).batch
+        return self.config_manager.get_incremental_min_messages()
+
+    def is_target_group(
+        self, unified_msg_origin: str, *, regular: bool = False, report: bool = False
+    ) -> bool:
         """判断消息所属群是否启用了增量分析。"""
+        if self.plans and self.plans.configured:
+            decision = self.plans.resolve(
+                unified_msg_origin, datetime.now(), regular=regular
+            )
+            # 仅暂停消息量时仍可定时汇总，单轮纳入也无需启动增量计数。
+            if report:
+                return (
+                    decision.allowed
+                    and decision.auto
+                    and decision.mode == "incremental"
+                )
+            return decision.volume
         if not self.config_manager.get_incremental_enabled():
             return False
         return self.config_manager.is_incremental_group_allowed(unified_msg_origin)
@@ -105,6 +128,7 @@ class IncrementalTriggerCoordinator:
             )
 
         return (
+            self.plans.state.revision if self.plans else 0,
             bool(self.config_manager.get_incremental_enabled()),
             str(self.config_manager.get_group_list_mode()).strip().lower(),
             normalize_list(self.config_manager.get_group_list()),
@@ -128,7 +152,9 @@ class IncrementalTriggerCoordinator:
         is_initial_snapshot = self._target_config_signature is None
         async with self._state_lock:
             for state_key in list(self._states):
-                if self.is_target_group(state_key):
+                if self.is_target_group(
+                    state_key, regular=True
+                ) or self.is_target_group(state_key):
                     continue
                 self._states.pop(state_key, None)
                 self._state_versions[state_key] = (
@@ -280,6 +306,8 @@ class IncrementalTriggerCoordinator:
             return False
 
         await self.refresh_target_states()
+        if self.plans and self.plans.configured:
+            unified_msg_origin = f"{platform_id}:GroupMessage:{group_id}"
         if not self.is_target_group(unified_msg_origin):
             return False
 
@@ -320,7 +348,7 @@ class IncrementalTriggerCoordinator:
                 state = new_state
             state["count"] = state["count"] + 1
             pending_count = state["count"]
-            threshold = self.config_manager.get_incremental_min_messages()
+            threshold = self.threshold(state_key)
             should_trigger = pending_count >= threshold
 
         self._schedule_flush()
@@ -358,7 +386,7 @@ class IncrementalTriggerCoordinator:
             state["platform_id"] if state else "",
             state["group_id"] if state else "",
             state["count"] if state else 0,
-            self.config_manager.get_incremental_min_messages(),
+            self.threshold(state_key),
             len(self._analysis_tasks),
         )
 
@@ -458,7 +486,10 @@ class IncrementalTriggerCoordinator:
                 if (
                     not state
                     or state["version"] != task_version
-                    or not self.is_target_group(state_key)
+                    or not (
+                        self.is_target_group(state_key, regular=True)
+                        or self.is_target_group(state_key)
+                    )
                 ):
                     discarded = True
                     remaining_count = 0
@@ -526,7 +557,7 @@ class IncrementalTriggerCoordinator:
             should_continue = bool(
                 state
                 and self.is_target_group(state_key)
-                and current_count >= self.config_manager.get_incremental_min_messages()
+                and current_count >= self.threshold(state_key)
                 and (
                     allow_continuation
                     or (discarded and state["version"] != task_version)
@@ -537,7 +568,7 @@ class IncrementalTriggerCoordinator:
                 "增量分析继续处理待办批次: state=%s, pending=%s, threshold=%s",
                 state_key,
                 current_count,
-                self.config_manager.get_incremental_min_messages(),
+                self.threshold(state_key),
             )
             self._schedule_analysis(state_key)
 
@@ -553,7 +584,7 @@ class IncrementalTriggerCoordinator:
                 state_key
                 for state_key, state in self._states.items()
                 if self.is_target_group(state_key)
-                and state["count"] >= self.config_manager.get_incremental_min_messages()
+                and state["count"] >= self.threshold(state_key)
             ]
         for state_key in ready_keys:
             self._schedule_analysis(state_key)

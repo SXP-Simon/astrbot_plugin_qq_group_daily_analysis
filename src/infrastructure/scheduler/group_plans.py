@@ -1,0 +1,160 @@
+"""按机器人会话解析定时计划。临时范围独立于常规配置和消息计数。"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from ...domain.value_objects.group_plan import Decision, Rule, State
+from ...shared.constants import PLUGIN_NAME
+
+if TYPE_CHECKING:
+    from ...entrypoints.plugin_host import PluginHostProtocol
+    from ..config.config_manager import ConfigManager
+    from ..platform.bot_manager import BotManager
+
+
+class GroupPlans:
+    """计划、预览和自动触发共享的规则入口。"""
+
+    KEY = "group_plans_v1"
+
+    def __init__(
+        self, config: ConfigManager, bots: BotManager, host: PluginHostProtocol | None
+    ):
+        self.config = config
+        self.bots = bots
+        self.host = host
+        self.lock = asyncio.Lock()
+        self.state = State()
+
+    async def load(self) -> None:
+        """从插件 KV 恢复，不重新计算截止时间。"""
+        if self.host:
+            raw = await self.host.get_kv_data(self.KEY, None)
+            if isinstance(raw, str):
+                self.state = State.model_validate_json(raw)
+
+    async def save(self, state: State) -> None:
+        """持锁写入，持久化成功后再替换运行时快照。"""
+        if not self.host:
+            raise RuntimeError("无法访问插件存储")
+        state.revision = self.state.revision + 1
+        await self.host.put_kv_data(self.KEY, state.model_dump_json(exclude_none=True))
+        self.state = state
+
+    @property
+    def configured(self) -> bool:
+        """过期后仍需过滤尚未注销的额外定时点。"""
+        return bool(self.state.book.bindings or self.state.temporary)
+
+    def allowed(self, sid: str) -> bool:
+        """基础权限和宿主开关不能通过计划覆盖。"""
+        platform, separator, group = sid.partition(":GroupMessage:")
+        if not separator or not platform or not group:
+            return False
+        return self.config.is_group_allowed(sid) and self.bots.is_plugin_enabled(
+            platform, PLUGIN_NAME, group_id=group
+        )
+
+    def default_times(self) -> list[str]:
+        """与旧版 Cron 注册一样接受单数字小时和全角冒号。"""
+        result: set[str] = set()
+        for item in self.config.get_auto_analysis_time():
+            try:
+                result.add(
+                    datetime.strptime(
+                        item.strip().replace("：", ":"), "%H:%M"
+                    ).strftime("%H:%M")
+                )
+            except ValueError:
+                continue
+        return sorted(result)
+
+    def schedule_times(self) -> list[str]:
+        """常规时刻与临时时刻取并集，同一分钟只注册一次。"""
+        times = set(
+            self.default_times() if self.config.is_auto_analysis_enabled() else []
+        )
+        now = datetime.now()
+        for sid in self.state.book.bindings:
+            regular = self.resolve(sid, now, regular=True)
+            if regular.auto:
+                times.update(regular.times)
+        temp = self.state.active(now)
+        if temp:
+            if temp.slot:
+                times.add(temp.slot[-5:])
+            else:
+                for sid in temp.members:
+                    times.update(self.resolve(sid, now).times)
+        return sorted(times)
+
+    def resolve(
+        self,
+        sid: str,
+        at: datetime,
+        *,
+        regular: bool = False,
+        state: State | None = None,
+    ) -> Decision:
+        """逐项计算会话的生效值，独立判定定时和消息量入口。
+
+        Args:
+            sid: 包含实例名的完整群会话。
+            at: 服务器本地时间。
+            regular: 清理计数时忽略临时暂停。
+            state: 预览使用的候选快照。
+
+        Returns:
+            合并后的字段、来源和触发判定。
+        """
+        state = state or self.state
+        config = self.config
+        result = Decision(
+            allowed=self.allowed(sid),
+            auto=config.is_scheduled_group_allowed(sid),
+            times=self.default_times(),
+            mode="incremental"
+            if config.is_incremental_group_allowed(sid)
+            else "traditional",
+            batch=config.get_incremental_min_messages(),
+            immediate=config.get_incremental_report_immediately(),
+            sources=dict.fromkeys(Rule.model_fields, "插件默认"),
+        )
+        layers: list[tuple[str, Rule]] = []
+        binding = state.book.bindings.get(sid)
+        if binding:
+            if binding.plan:
+                plan = state.book.plans[binding.plan]
+                layers.append((plan.name, plan.rule))
+            layers.append(("本群", binding.rule))
+        temp = None if regular else state.active(at)
+        selected = bool(temp and sid in temp.members)
+        if temp and not temp.slot and selected:
+            layers.append(("临时", temp.rule))
+        for label, rule in layers:
+            values = rule.model_dump(exclude_none=True)
+            result = result.model_copy(update=values)
+            result.sources.update(dict.fromkeys(values, label))
+        result.volume = result.allowed and result.auto and result.mode == "incremental"
+        if temp and not selected and temp.pause:
+            result.volume = False
+        if temp and temp.slot:
+            if temp.slot == at.isoformat(timespec="minutes"):
+                if selected:
+                    result.auto = True
+                    result.times = [temp.slot[-5:]]
+                    result.sources.update(auto="仅下一轮", times="仅下一轮")
+                else:
+                    result.paused = True
+        elif temp and temp.exclusive and not selected:
+            result.paused = True
+        result.due = (
+            result.allowed
+            and result.auto
+            and not result.paused
+            and at.strftime("%H:%M") in result.times
+        )
+        return result
