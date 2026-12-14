@@ -335,6 +335,22 @@ export const mockTraces: TraceRecord[] = [
       provider: "deepseek-chat",
       model: "deepseek-chat",
       template_name: "HatsuneMiku",
+      group_profile: {
+        profiles: [],
+        options: {
+          analysis_days: 1,
+          report_template: "HatsuneMiku",
+          llm_provider_id: "deepseek-chat",
+          max_topics: 5,
+        },
+        sources: {
+          analysis_days: "技术日报",
+          report_template: "本群",
+          llm_provider_id: "技术日报",
+          max_topics: "插件默认",
+        },
+      },
+      llm_attempts: [{ status: "success", provider_id: "deepseek-chat", model: "deepseek-chat" }],
     },
   },
 
@@ -721,6 +737,32 @@ openai.APIConnectionError: Connection timeout to api.openai.com:443 after 20000m
       provider: "deepseek-chat",
       model: "deepseek-chat",
       platform: "telegram",
+      group_profile: {
+        profiles: ["金句日报", "话题日报"],
+        options: {
+          golden_quote_analysis_enabled: true,
+          topic_analysis_enabled: true,
+          report_template: "HatsuneMiku",
+          report_language: "zh-Hans",
+          topic_provider_id: "openai",
+          golden_quote_provider_id: "deepseek-chat",
+          output_format: ["image"],
+        },
+        sources: {
+          golden_quote_analysis_enabled: "金句日报",
+          topic_analysis_enabled: "话题日报",
+          report_template: "金句日报",
+          report_language: "金句日报",
+          topic_provider_id: "话题日报",
+          golden_quote_provider_id: "金句日报",
+          output_format: "金句日报",
+        },
+      },
+      llm_attempts: [
+        { status: "success", provider_id: "deepseek-chat" },
+        { status: "success", provider_id: "openai" },
+      ],
+      selected_report_template: "HatsuneMiku",
     },
   },
 

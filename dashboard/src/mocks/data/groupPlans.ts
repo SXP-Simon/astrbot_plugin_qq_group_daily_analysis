@@ -32,6 +32,9 @@ const state: Schema["GroupState"] = {
           golden_quote_analysis_enabled: true,
           golden_quote_provider_id: "deepseek-chat",
           max_golden_quotes: 5,
+          report_language: "zh-Hans",
+          report_template: "HatsuneMiku",
+          output_format: ["image"],
         },
       },
       {
@@ -45,6 +48,9 @@ const state: Schema["GroupState"] = {
           topic_analysis_enabled: true,
           topic_provider_id: "openai",
           max_topics: 6,
+          report_language: "en",
+          report_template: "ATRI",
+          topic_prompt_scheme: "简明会议纪要",
         },
       },
       {
@@ -60,6 +66,12 @@ const state: Schema["GroupState"] = {
       tech: {
         name: "技术日报",
         rule: { ...base, auto: true, mode: "incremental", times: ["21:30"], batch: 300 },
+        options: {
+          ...defaults,
+          report_template: "scrapbook",
+          output_format: ["image"],
+          show_report_caption: true,
+        },
       },
       manual: { name: "仅手动", rule: { ...base, auto: false } },
     },
@@ -106,6 +118,7 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       pause: !!cmd.pause,
       exclusive: slot || !!cmd.exclusive,
       rule: { ...base, ...cmd.rule, auto: true },
+      options: cmd.options,
       until: until / 1000 + (slot ? 60 : 0),
     };
     if (cmd.action === "activate") {
@@ -114,23 +127,29 @@ export function groupPlansMock(body?: Record<string, unknown>) {
     }
   }
   const active = temp && Date.parse(at) < temp.until * 1000 ? temp : null;
+  const candidate = cmd.action === "preview" && cmd.book ? cmd.book : state.book;
   const rows = [
     ...new Set([
       ...sessions,
+      ...Object.keys(candidate?.bindings ?? {}),
+      ...Object.values(candidate?.scopes ?? {}).flatMap((s) => s.members),
       ...Object.keys(state.book?.bindings ?? {}),
       ...Object.values(state.book?.scopes ?? {}).flatMap((s) => s.members),
     ]),
   ].map((sid) => {
-    const binding = state.book?.bindings?.[sid];
-    const plan = state.book?.plans?.[binding?.plan ?? ""];
     function resolve(live: boolean) {
+      const book = live ? candidate : state.book;
+      const binding = book?.bindings?.[sid];
+      const plan = book?.plans?.[binding?.plan ?? ""];
+
+      const conflicts: Record<string, string[]> = {};
       const sources: Record<string, string> = {};
       const member = active?.members.includes(sid);
-      const groups = (state.book?.profiles ?? []).filter(
+      const groups = (book?.profiles ?? []).filter(
         (p) =>
           p.enabled &&
           p.scopes.some((id) => {
-            const range = state.book?.scopes?.[id];
+            const range = book?.scopes?.[id];
             return range?.enabled && range.members.includes(sid);
           }),
       );
@@ -154,6 +173,8 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       };
       for (const p of selected) {
         const values = { ...p.options };
+        if (values.report_template && values.report_template_pool == null)
+          values.report_template_pool = [];
         for (const [key, provider] of Object.entries(providers)) {
           if (
             values[key as keyof typeof defaults] === true &&
@@ -166,11 +187,47 @@ export function groupPlansMock(body?: Record<string, unknown>) {
           const value = values[key];
           if (
             value != null &&
+            options[key] != null &&
+            JSON.stringify(options[key]) !== JSON.stringify(value)
+          ) {
+            (conflicts[key] ??= []).push(providers[key] && value === true ? sources[key] : p.name);
+          }
+          if (
+            value != null &&
             (options[key] == null || (providers[key] && value === true && options[key] === false))
           ) {
             Object.assign(options, { [key]: value });
             sources[key] = p.name;
           }
+        }
+      }
+      const layers: [string, Partial<typeof defaults> | undefined][] = [
+        [plan?.name ?? "", plan?.options],
+        ["", { ...options }],
+        ["本群", binding?.options],
+        [
+          "临时",
+          live && member && (!active?.slot || active.slot === at) ? active?.options : undefined,
+        ],
+        [
+          "试跑",
+          live && cmd.kind === "trial" && scope?.members.includes(sid) ? cmd.options : undefined,
+        ],
+      ];
+      const groupSources = { ...sources };
+      Object.assign(options, defaults);
+      for (const [name, layer] of layers) {
+        if (!layer) continue;
+        const values = { ...layer };
+        if (values.report_template && values.report_template_pool == null)
+          values.report_template_pool = [];
+        for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+          const value = values[key];
+          if (value == null) continue;
+          if (options[key] != null && JSON.stringify(options[key]) !== JSON.stringify(value))
+            (conflicts[key] ??= []).push(sources[key]);
+          Object.assign(options, { [key]: value });
+          sources[key] = name || groupSources[key] || groupSources.report_template;
         }
       }
       function field<K extends keyof typeof base>(
@@ -208,6 +265,7 @@ export function groupPlansMock(body?: Record<string, unknown>) {
         allowed: true,
         profiles: selected.map((p) => p.name),
         options,
+        conflicts,
         auto: slot && member ? true : auto,
         times: slot && member ? [at.slice(-5)] : times,
         mode,
@@ -236,6 +294,16 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       rows,
       now,
       until: temp ? local(new Date(temp.until * 1000)).slice(0, 16) : "",
+      defaults: {
+        ...defaults,
+        report_language: "auto",
+        output_format: ["image"],
+        llm_retries: 2,
+        analysis_days: 1,
+        max_messages: 1000,
+        report_template: "HatsuneMiku",
+        enable_group_album_upload: false,
+      },
       queued: [],
     } satisfies Schema["GroupPlanResponse"]),
   };
