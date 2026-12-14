@@ -403,6 +403,7 @@ class GroupDailyAnalysis(Star):
                     return
 
                 if self.auto_scheduler:
+                    await self.auto_scheduler.plans.load()
                     self.auto_scheduler.schedule_jobs(self.context)
                     await self.auto_scheduler.start_incremental_trigger()
 
