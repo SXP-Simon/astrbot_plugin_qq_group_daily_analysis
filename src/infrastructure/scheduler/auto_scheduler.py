@@ -16,6 +16,7 @@ from ...application.services.analysis_application_service import DuplicateGroupT
 from ...domain.repositories.platform_adapter_repository import PlatformAdapterProtocol
 from ...domain.value_objects.task_event import TaskEvent
 from ...shared.constants import PLUGIN_NAME
+from ...shared.profile_context import profile_run
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import (
     is_string_mapping,
@@ -317,12 +318,25 @@ class AutoScheduler:
         if self._terminating:
             return
         try:
+            triggered = datetime.now()
             logger.info("定时报告触发 — 开始解析调度目标")
 
             if self.incremental_trigger:
                 await self.incremental_trigger.refresh_target_states()
 
-            all_targets = await self._get_scheduled_targets()
+            all_targets = (
+                await self.target_resolver.get_scheduled_targets(at=triggered)
+                if self.plans.profiles
+                else await self._get_scheduled_targets()
+            )
+            # 排队和错峰可能跨分钟，创建任务前冻结本轮模块及模型。
+            snapshots = {
+                (gid, pid): self.plans.resolve(
+                    f"{pid}:GroupMessage:{gid}", triggered
+                ).options
+                for gid, pid, _ in all_targets
+                if self.plans.profiles
+            }
 
             if not all_targets:
                 logger.info("没有配置的群聊需要定时分析")
@@ -416,10 +430,13 @@ class AutoScheduler:
                 if idx > 0 and stagger > 0:
                     await asyncio.sleep(stagger)
 
-                task = asyncio.create_task(
-                    dispatch_group(gid, pid, mode),
-                    name=f"report_{mode}_{gid}",
-                )
+                with profile_run(
+                    f"{pid}:GroupMessage:{gid}", snapshots.get((gid, pid))
+                ):
+                    task = asyncio.create_task(
+                        dispatch_group(gid, pid, mode),
+                        name=f"report_{mode}_{gid}",
+                    )
                 tasks.append(task)
 
             results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -704,8 +721,10 @@ class AutoScheduler:
         if self._terminating:
             return
         state_key = f"{platform_id}:GroupMessage:{group_id}"
+        options = None
         if self.plans.configured:
-            decision = self.plans.resolve(state_key, datetime.now())
+            decision = self.plans.resolve(state_key, datetime.now(), for_volume=True)
+            options = decision.options
             if not decision.volume or not decision.immediate:
                 return
         elif not self.config_manager.get_incremental_report_immediately():
@@ -722,10 +741,13 @@ class AutoScheduler:
             )
             return
 
-        task = asyncio.create_task(
-            self._run_immediate_incremental_report(state_key, group_id, platform_id),
-            name=f"incremental_immediate_report_{state_key}",
-        )
+        with profile_run(state_key, options):
+            task = asyncio.create_task(
+                self._run_immediate_incremental_report(
+                    state_key, group_id, platform_id
+                ),
+                name=f"incremental_immediate_report_{state_key}",
+            )
         self._immediate_report_tasks[state_key] = task
         logger.debug(
             "即时增量报告已安排：platform=%s，group=%s，版本=%s，当前即时报告任务=%s",
@@ -854,16 +876,16 @@ class AutoScheduler:
             # 委派给应用层服务执行增量分析用例
             # AnalysisApplicationService 内部已处理群锁 (group_lock)
             if self.plans.configured:
-                decision = self.plans.resolve(
-                    f"{target_platform_id}:GroupMessage:{group_id}", datetime.now()
-                )
+                sid = f"{target_platform_id}:GroupMessage:{group_id}"
+                decision = self.plans.resolve(sid, datetime.now(), for_volume=True)
                 if not decision.volume:
                     return {"success": False, "reason": "target_removed"}
-                result = await self.analysis_service.execute_incremental_analysis(
-                    group_id=group_id,
-                    platform_id=target_platform_id,
-                    batch_size=decision.batch,
-                )
+                with profile_run(sid, decision.options):
+                    result = await self.analysis_service.execute_incremental_analysis(
+                        group_id=group_id,
+                        platform_id=target_platform_id,
+                        batch_size=decision.batch,
+                    )
             else:
                 result = await self.analysis_service.execute_incremental_analysis(
                     group_id=group_id,

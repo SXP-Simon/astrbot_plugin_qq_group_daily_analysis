@@ -132,7 +132,7 @@ class ScheduledTargetResolver:
         return group_id
 
     async def get_scheduled_targets(
-        self, mode_filter: str | None = None
+        self, mode_filter: str | None = None, *, at: datetime | None = None
     ) -> list[tuple[str, str, str]]:
         """根据分层过滤逻辑判定所有应参与计划分析的目标群组及其分析策略。
 
@@ -142,12 +142,13 @@ class ScheduledTargetResolver:
         3. 模式层：如果群组在增量名单内，则使用增量模式，否则使用传统模式。
 
         Args:
+            at: 本轮调度的触发时间。
             mode_filter: 可选的模式过滤器 ('traditional' 或 'incremental')。
 
         Returns:
             list[tuple[str, str, str]]: [(group_id, platform_id, effective_mode), ...]
         """
-        at = datetime.now()
+        at = at or datetime.now()
         all_groups = await self.get_all_groups()
         result: list[tuple[str, str, str]] = []
         seen_targets: set[tuple[str, str, str]] = set()

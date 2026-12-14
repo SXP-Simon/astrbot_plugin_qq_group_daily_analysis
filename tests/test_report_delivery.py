@@ -181,6 +181,7 @@ def test_scheduled_traditional_reports_observe_and_release_dispatch_slot():
             get_max_concurrent_tasks=Mock(return_value=1),
             get_stagger_seconds=Mock(return_value=0),
         )
+        scheduler.plans = SimpleNamespace(profiles={})
         scheduler._get_scheduled_targets = AsyncMock(
             return_value=[
                 ("group-a", "onebot-main", "traditional"),

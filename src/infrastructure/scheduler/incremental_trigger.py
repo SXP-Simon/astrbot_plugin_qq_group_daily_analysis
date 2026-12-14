@@ -94,7 +94,7 @@ class IncrementalTriggerCoordinator:
     def threshold(self, sid: str) -> int:
         """计数和实际取消息使用同一批量。"""
         if self.plans and self.plans.configured:
-            return self.plans.resolve(sid, datetime.now()).batch
+            return self.plans.resolve(sid, datetime.now(), for_volume=True).batch
         return self.config_manager.get_incremental_min_messages()
 
     def is_target_group(
@@ -103,7 +103,7 @@ class IncrementalTriggerCoordinator:
         """判断消息所属群是否启用了增量分析。"""
         if self.plans and self.plans.configured:
             decision = self.plans.resolve(
-                unified_msg_origin, datetime.now(), regular=regular
+                unified_msg_origin, datetime.now(), regular=regular, for_volume=True
             )
             # 仅暂停消息量时仍可定时汇总，单轮纳入也无需启动增量计数。
             if report:

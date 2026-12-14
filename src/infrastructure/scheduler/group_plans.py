@@ -6,7 +6,13 @@ import asyncio
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from ...domain.value_objects.group_plan import Decision, Rule, State
+from ...domain.value_objects.group_plan import (
+    Decision,
+    Profile,
+    Rule,
+    State,
+    merge_options,
+)
 from ...shared.constants import PLUGIN_NAME
 
 if TYPE_CHECKING:
@@ -28,13 +34,20 @@ class GroupPlans:
         self.host = host
         self.lock = asyncio.Lock()
         self.state = State()
+        self.profiles: dict[str, list[Profile]] = {}
+
+    def _install(self, state: State) -> None:
+        """在同一个事件循环步内切换调度、名单和执行配置。"""
+        self.state = state
+        self.profiles = state.book.active_profiles()
+        self.config.group_profiles = self.profiles
 
     async def load(self) -> None:
         """从插件 KV 恢复，不重新计算截止时间。"""
         if self.host:
             raw = await self.host.get_kv_data(self.KEY, None)
             if isinstance(raw, str):
-                self.state = State.model_validate_json(raw)
+                self._install(State.model_validate_json(raw))
 
     async def save(self, state: State) -> None:
         """持锁写入，持久化成功后再替换运行时快照。"""
@@ -42,12 +55,12 @@ class GroupPlans:
             raise RuntimeError("无法访问插件存储")
         state.revision = self.state.revision + 1
         await self.host.put_kv_data(self.KEY, state.model_dump_json(exclude_none=True))
-        self.state = state
+        self._install(state)
 
     @property
     def configured(self) -> bool:
         """过期后仍需过滤尚未注销的额外定时点。"""
-        return bool(self.state.book.bindings or self.state.temporary)
+        return bool(self.state.book.bindings or self.state.temporary or self.profiles)
 
     def allowed(self, sid: str) -> bool:
         """基础权限和宿主开关不能通过计划覆盖。"""
@@ -78,7 +91,7 @@ class GroupPlans:
             self.default_times() if self.config.is_auto_analysis_enabled() else []
         )
         now = datetime.now()
-        for sid in self.state.book.bindings:
+        for sid in self.state.book.bindings.keys() | self.profiles.keys():
             regular = self.resolve(sid, now, regular=True)
             if regular.auto:
                 times.update(regular.times)
@@ -97,6 +110,7 @@ class GroupPlans:
         at: datetime,
         *,
         regular: bool = False,
+        for_volume: bool = False,
         state: State | None = None,
     ) -> Decision:
         """逐项计算会话的生效值，独立判定定时和消息量入口。
@@ -105,6 +119,7 @@ class GroupPlans:
             sid: 包含实例名的完整群会话。
             at: 服务器本地时间。
             regular: 清理计数时忽略临时暂停。
+            for_volume: 消息量入口按群共用计数，不随当前分钟切换批次参数。
             state: 预览使用的候选快照。
 
         Returns:
@@ -125,10 +140,50 @@ class GroupPlans:
         )
         layers: list[tuple[str, Rule]] = []
         binding = state.book.bindings.get(sid)
+        if binding and binding.plan:
+            plan = state.book.plans[binding.plan]
+            layers.append((plan.name, plan.rule))
+        profiles = self.profiles.get(sid, [])
+        if profiles:
+            inherited_auto = result.auto
+            if layers and layers[0][1].auto is not None:
+                inherited_auto = layers[0][1].auto
+            if not result.auto and config.matches_incremental_list(sid) is True:
+                result.mode = "incremental"
+            explicit = [p for p in profiles if p.rule.auto is True]
+            automatic = bool(explicit) or (
+                inherited_auto and profiles[0].rule.auto is not False
+            )
+            participating = [
+                p for p in profiles if automatic and p.rule.auto is not False
+            ]
+            timed = [p for p in participating if p.rule.times is not None]
+            clocks = sorted(
+                {clock for p in participating for clock in p.rule.times or []}
+            )
+            minute = at.strftime("%H:%M")
+            active = participating or profiles
+            if for_volume:
+                incremental = [p for p in participating if p.rule.mode == "incremental"]
+                if incremental:
+                    active = [p for p in participating if p.rule.mode != "traditional"]
+            elif minute in clocks:
+                active = [
+                    p
+                    for p in participating
+                    if p.rule.times is None or minute in p.rule.times
+                ]
+            result.profiles = [p.name for p in active]
+            result.options = merge_options(active, result.sources)
+            for profile in reversed(active):
+                layers.append(
+                    (profile.name, profile.rule.model_copy(update={"times": None}))
+                )
+            if timed:
+                layers.append(("、".join(p.name for p in timed), Rule(times=clocks)))
+            if explicit:
+                layers.append(("、".join(p.name for p in explicit), Rule(auto=True)))
         if binding:
-            if binding.plan:
-                plan = state.book.plans[binding.plan]
-                layers.append((plan.name, plan.rule))
             layers.append(("本群", binding.rule))
         temp = None if regular else state.active(at)
         selected = bool(temp and sid in temp.members)

@@ -12,10 +12,15 @@ from src.domain.value_objects.group_plan import (
     Book,
     Plan,
     PlanRequest,
+    Profile,
+    Options,
+    State,
     Rule,
     Scope,
     Temporary,
 )
+from src.infrastructure.config.config_manager import ConfigManager
+from src.shared.profile_context import profile_run, current_profile
 from src.infrastructure.reporting.dispatcher import ReportDispatcher
 from src.infrastructure.scheduler.auto_scheduler import AutoScheduler
 from src.infrastructure.webui.routes.group_plan_routes import GroupPlanRoutes
@@ -274,3 +279,113 @@ def test_standalone_schema_matches_models():
             generated["Group" + key] = value
         generated["Group" + model.__name__] = schema
     assert without_titles(generated) == GROUP_SCHEMAS
+
+
+def profile_book():
+    """两个同刻模块和一份独立晚报共用会话。"""
+    return Book(
+        scopes={"a": Scope(name="技术",members=[A]),"b":Scope(name="开发",members=[A,C])},
+        profiles=[
+            Profile(id="q",name="金句",scopes=["a","b"],rule=Rule(times=["21:00"],auto=True,mode="traditional"),
+                options=Options(golden_quote_analysis_enabled=True,topic_analysis_enabled=False,llm_provider_id="q",llm_retries=0)),
+            Profile(id="t",name="话题",scopes=["a"],rule=Rule(times=["21:00"],auto=True),
+                options=Options(golden_quote_analysis_enabled=False,topic_analysis_enabled=True,llm_provider_id="t",llm_retries=3,max_topics=5)),
+            Profile(id="late",name="晚报",scopes=["a"],rule=Rule(times=["23:15"],mode="incremental",auto=True,batch=457),
+                options=Options(llm_provider_id="late",topic_analysis_enabled=False)),
+        ],
+    )
+
+
+def test_profile_preview_dispatch_and_kv():
+    """同刻合并，异刻隔离，重复范围不会重复投递。"""
+    async def scenario():
+        scheduler,routes=setup_scheduler()
+        plans=scheduler.plans
+        await plans.save(State(book=profile_book()))
+        await plans.load()
+        assert plans.schedule_times()==["21:00","23:00","23:15"]
+        at=datetime.now().replace(hour=21,minute=0)
+        response=await routes.execute(PlanRequest(action="preview", revision=plans.state.revision,at=at.isoformat(timespec="minutes")))
+        decision=next(row.effective for row in response.rows if row.sid==A)
+        assert decision.profiles==["金句","话题"]
+        assert decision.due and decision.times==["21:00","23:15"]
+        assert decision.options.topic_analysis_enabled and decision.options.golden_quote_analysis_enabled
+        assert decision.options.topic_provider_id=="t" and decision.options.golden_quote_provider_id=="q"
+        assert decision.options.llm_retries==0 and decision.options.max_topics==5
+        assert decision.sources["topic_analysis_enabled"]=="话题"
+        assert plans.resolve(A,at,for_volume=True).batch==457
+        assert plans.resolve(A,at,for_volume=True).volume
+        targets=scheduler.target_resolver
+        assert await targets.get_scheduled_targets(at=at)==[("123","one","traditional"),("456","one","traditional")]
+        late=at.replace(hour=23,minute=15)
+        assert await targets.get_scheduled_targets(at=late)==[("123","one","incremental")]
+        assert plans.resolve(A,late).options.llm_provider_id=="late"
+        assert plans.resolve(A,late).options.golden_quote_analysis_enabled is None
+        book=profile_book()
+        book.profiles[2].enabled=False
+        book.scopes["b"].enabled=False
+        await plans.save(State(book=book))
+        assert await targets.get_scheduled_targets(at=late)==[]
+        assert await targets.get_scheduled_targets(at=at)==[("123","one","traditional")]
+        scheduler.config_manager.is_group_allowed.return_value=False
+        assert await targets.get_scheduled_targets(at=at)==[]
+    asyncio.run(scenario())
+
+
+def test_profile_lists_and_context():
+    """按实例隔离名单和任务，空值、零值与取消覆盖可区分。"""
+    cfg=ConfigManager.__new__(ConfigManager)
+    cfg.config={"basic":{"group_list_mode":"whitelist"},"auto_analysis":{"scheduled_group_list_mode":"inherit"},"incremental":{"incremental_group_list_mode":"whitelist"}}
+    book=profile_book()
+    book.profiles[0].include=["basic","incremental"]
+    cfg.group_profiles=book.active_profiles()
+    assert cfg.is_group_allowed(A) and not cfg.is_group_allowed(B)
+    assert cfg.is_auto_analysis_enabled() and cfg.is_scheduled_group_allowed(A)
+    assert cfg.is_incremental_group_allowed(A) and cfg.get_incremental_enabled()
+    cfg.config["basic"]["group_list_mode"]="blacklist"
+    assert not cfg.is_group_allowed(A) and cfg.is_group_allowed(B)
+    async def run(sid,options):
+        with profile_run(sid,options):
+            await asyncio.sleep(0)
+            return cfg.get_llm_provider_id(),cfg.get_llm_retries(),cfg.get_topic_analysis_enabled()
+    async def scenario():
+        assert await asyncio.gather(run(A,None),run(A, Options(llm_provider_id="late",topic_analysis_enabled=False)),run(B,None))==[("q",0,True),("late",2,False),("",2,True)]
+        assert current_profile.get() is None
+    asyncio.run(scenario())
+
+
+def test_invalid_profiles():
+    """拒绝悬空引用、重名和越界的配置。"""
+    book=profile_book()
+    with pytest.raises(ValidationError):
+        Book(profiles=book.profiles)
+    with pytest.raises(ValidationError):
+        Book(scopes=book.scopes,profiles=book.profiles*2)
+    with pytest.raises(ValidationError):
+        Options(analysis_days=0)
+
+
+def test_profile_dispatch_runs_one_task_with_both_modules():
+    """调度任务真正接收到同一时刻的配置快照，退出后不残留上下文。"""
+    async def scenario():
+        scheduler,_=setup_scheduler()
+        scheduler._terminating=False
+        scheduler.incremental_trigger=None
+        scheduler.config_manager.get_max_concurrent_tasks.return_value=1
+        scheduler.target_resolver.get_all_groups=AsyncMock(return_value=[("one","123"),("one","123")])
+        await scheduler.plans.save(State(book=profile_book()))
+        executed=[]
+
+        async def dispatch(gid,pid):
+            run=current_profile.get()
+            executed.append((gid,pid,run.options.topic_provider_id,run.options.golden_quote_provider_id))
+            return {"success": True}
+
+        scheduler._perform_auto_analysis_for_group_with_timeout=dispatch
+        with patch("src.infrastructure.scheduler.auto_scheduler.datetime") as clock:
+            clock.now.return_value=datetime.now().replace(hour=21,minute=0)
+            await scheduler._run_scheduled_report()
+        assert executed==[("123","one","t","q")]
+        assert current_profile.get() is None
+
+    asyncio.run(scenario())
