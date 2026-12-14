@@ -119,3 +119,22 @@ async def test_analyzer_keeps_result_count_without_prompt_and_parse_noise(llm_se
     debug = "\n".join(r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG)
     assert "已启用人格设定" in debug
     assert "直接解析成功" in debug
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("success", [True, False])
+async def test_zero_retries_still_calls_primary_once(llm_setup, success):
+    """关闭重试不能跳过首个请求，也不能在失败后继续请求备用模型。"""
+    from src.domain.value_objects.group_plan import Options
+    from src.shared.profile_context import profile_run
+
+    config, context = llm_setup
+    if not success:
+        context.llm_generate.side_effect = RuntimeError("请求失败")
+    with profile_run("one:GroupMessage:123", Options(llm_retries=0)):
+        response = await llm_utils.call_provider_with_retry(
+            context, config, "测试", provider_id_key="topic_provider_id"
+        )
+    assert bool(response) is success
+    context.llm_generate.assert_awaited_once()
+    assert context.llm_generate.await_args.kwargs["chat_provider_id"] == "primary"

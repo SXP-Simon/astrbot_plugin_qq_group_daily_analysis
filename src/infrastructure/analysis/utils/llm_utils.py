@@ -588,7 +588,8 @@ async def call_provider_with_retry(
             context, config_manager, provider_id_key, umo
         )
     if specific_provider_id:
-        attempt_queue.extend([(specific_provider_id, False)] * retries)
+        # 正数沿用历史尝试预算。关闭重试时仍允许首次调用，不追加回退请求。
+        attempt_queue.extend([(specific_provider_id, False)] * max(1, retries))
 
     if not attempt_queue:
         logger.error("无可用 Provider，无法调用 llm_generate")
@@ -945,7 +946,7 @@ async def call_provider_with_retry(
     # 记录上一次尝试的 Provider ID，用于判断是否发生切换
     previous_pid = None
     # 首选模型失败后才解析回退队列，临时指定模型不追加宿主回退列表。
-    needs_fallback = True
+    needs_fallback = retries > 0
     provider_attempt_num = 0
 
     queue_index = 0
