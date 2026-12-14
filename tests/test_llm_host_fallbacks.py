@@ -524,3 +524,14 @@ async def test_all_circuits_open_returns_without_backoff(monkeypatch):
     assert await llm_utils.call_provider_with_retry(ctx, Config(), "report", provider_id="primary") is None
     assert ctx.calls == []
     sleep.assert_not_awaited()
+
+
+def test_profile_can_explicitly_inherit_host_fallbacks():
+    """指定主模型时可按群选择继续使用宿主回退链。"""
+    from src.domain.value_objects.group_plan import Options
+    from src.shared.profile_context import profile_run
+    ctx = Context({"provider_settings": {"fallback_chat_models": ["backup-2"]}})
+    with profile_run("qq:GroupMessage:123", Options(llm_fallback_policy="host")):
+        result = asyncio.run(llm_utils.call_provider_with_retry(ctx, Config(primary="custom",retries=1), "report", umo="qq:GroupMessage:123"))
+    assert result.completion_text == "report"
+    assert [c["chat_provider_id"] for c in ctx.calls] == ["custom","backup-2"]
