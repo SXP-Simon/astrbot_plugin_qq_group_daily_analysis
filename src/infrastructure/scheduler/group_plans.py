@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from ...domain.value_objects.group_plan import (
     Decision,
+    Options,
     Profile,
     Rule,
     State,
@@ -32,7 +33,7 @@ class GroupPlans:
         self, config: ConfigManager, bots: BotManager, host: PluginHostProtocol | None
     ):
         self.config = config
-        self.config.resolve_profile = self.resolve
+        self.config.resolve_profile = lambda sid, at: self.resolve(sid, at, manual=True)
         self.bots = bots
         self.host = host
         self.lock = asyncio.Lock()
@@ -41,7 +42,7 @@ class GroupPlans:
         self.load_error = ""
         self.profiles: dict[str, list[Profile]] = {}
 
-    def _install(self, state: State) -> None:
+    def install(self, state: State) -> None:
         """在同一个事件循环步内切换调度、名单和执行配置。"""
         self.state = state
         self.profiles = state.book.active_profiles()
@@ -55,9 +56,9 @@ class GroupPlans:
             try:
                 raw = await self.host.get_kv_data(self.KEY, None)
                 if isinstance(raw, (str, bytes)):
-                    self._install(State.model_validate_json(raw))
+                    self.install(State.model_validate_json(raw))
                 elif is_string_mapping(raw):
-                    self._install(State.model_validate(raw))
+                    self.install(State.model_validate(raw))
                 elif raw is not None:
                     raise ValueError("群计划存储格式不受支持")
             except Exception as exc:
@@ -76,7 +77,7 @@ class GroupPlans:
             raise RuntimeError("无法访问插件存储")
         state.revision = self.state.revision + 1
         await self.host.put_kv_data(self.KEY, state.model_dump_json(exclude_none=True))
-        self._install(state)
+        self.install(state)
         self.loaded = True
 
     @property
@@ -132,8 +133,10 @@ class GroupPlans:
         at: datetime,
         *,
         regular: bool = False,
+        manual: bool = False,
         for_volume: bool = False,
         state: State | None = None,
+        trial: Options | None = None,
     ) -> Decision:
         """逐项计算会话的生效值，独立判定定时和消息量入口。
 
@@ -141,8 +144,10 @@ class GroupPlans:
             sid: 包含实例名的完整群会话。
             at: 服务器本地时间。
             regular: 清理计数时忽略临时暂停。
+            manual: 手动调用合并启用组，不按定时触发点过滤。
             for_volume: 消息量入口按群共用计数，不随当前分钟切换批次参数。
             state: 预览使用的候选快照。
+            trial: 仅本次试跑指定的参数。
 
         Returns:
             合并后的字段、来源和触发判定。
@@ -161,10 +166,14 @@ class GroupPlans:
             sources=dict.fromkeys(Rule.model_fields, "插件默认"),
         )
         layers: list[tuple[str, Rule]] = []
+        options: list[tuple[dict[str, str], Options]] = []
         binding = state.book.bindings.get(sid)
         if binding and binding.plan:
             plan = state.book.plans[binding.plan]
             layers.append((plan.name, plan.rule))
+            options.append(
+                (dict.fromkeys(Options.model_fields, plan.name), plan.options)
+            )
         profiles = self.profiles.get(sid, [])
         if profiles:
             inherited_auto = result.auto
@@ -185,7 +194,9 @@ class GroupPlans:
             )
             minute = at.strftime("%H:%M")
             active = participating or profiles
-            if for_volume:
+            if manual:
+                active = profiles
+            elif for_volume:
                 incremental = [p for p in participating if p.rule.mode == "incremental"]
                 if incremental:
                     active = [p for p in participating if p.rule.mode != "traditional"]
@@ -196,7 +207,8 @@ class GroupPlans:
                     if p.rule.times is None or minute in p.rule.times
                 ]
             result.profiles = [p.name for p in active]
-            result.options = merge_options(active, result.sources)
+            origins: dict[str, str] = {}
+            options.append((origins, merge_options(active, origins, result.conflicts)))
             for profile in reversed(active):
                 layers.append(
                     (profile.name, profile.rule.model_copy(update={"times": None}))
@@ -207,12 +219,45 @@ class GroupPlans:
                 layers.append(("、".join(p.name for p in explicit), Rule(auto=True)))
         if binding:
             layers.append(("本群", binding.rule))
+            options.append(
+                (dict.fromkeys(Options.model_fields, "本群"), binding.options)
+            )
         temp = None if regular else state.active(at)
         selected = bool(temp and sid in temp.members)
         if temp and not temp.slot and selected:
             layers.append(("临时", temp.rule))
+        if (
+            temp
+            and selected
+            and (not temp.slot or temp.slot == at.isoformat(timespec="minutes"))
+        ):
+            options.append((dict.fromkeys(Options.model_fields, "临时"), temp.options))
+            if temp.slot:
+                layers.append(("仅下一轮", temp.rule))
+        if trial:
+            options.append((dict.fromkeys(Options.model_fields, "试跑"), trial))
+        effective: dict[str, str | int | float | bool | list[str]] = {}
+        for labels, option in options:
+            overrides = option.model_dump(exclude_none=True)
+            if (
+                "report_template" in overrides
+                and "report_template_pool" not in overrides
+            ):
+                overrides["report_template_pool"] = []
+                labels["report_template_pool"] = labels["report_template"]
+            for key, value in overrides.items():
+                if key in effective and effective[key] != value:
+                    result.conflicts.setdefault(key, []).append(result.sources[key])
+                effective[key] = value
+                result.sources[key] = labels[key]
+        result.options = Options.model_validate(effective)
         for label, rule in layers:
             values = rule.model_dump(exclude_none=True)
+            current = result.model_dump(include=set(values))
+            for key, value in values.items():
+                source = result.sources[key]
+                if source != "插件默认" and current[key] != value:
+                    result.conflicts.setdefault(key, []).append(source)
             result = result.model_copy(update=values)
             result.sources.update(dict.fromkeys(values, label))
         result.volume = result.allowed and result.auto and result.mode == "incremental"
