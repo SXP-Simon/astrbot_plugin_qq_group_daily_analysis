@@ -6,6 +6,7 @@ GROUP_SCHEMAS: dict[str, object] = {
         "properties": {
             "plan": {"default": "", "type": "string"},
             "rule": {"$ref": "#/components/schemas/GroupRule"},
+            "options": {"$ref": "#/components/schemas/GroupOptions"},
         },
         "type": "object",
     },
@@ -182,6 +183,200 @@ GROUP_SCHEMAS: dict[str, object] = {
                 "anyOf": [{"type": "boolean"}, {"type": "null"}],
                 "default": None,
             },
+            "enable_user_card": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "enable_runtime_metrics": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "enable_analysis_reply": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "show_report_caption": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "qq_official_show_overview": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "telegram_send_image_as_file": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "output_format": {
+                "anyOf": [
+                    {
+                        "items": {"enum": ["image", "text", "html"], "type": "string"},
+                        "maxItems": 3,
+                        "minItems": 1,
+                        "type": "array",
+                    },
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "report_template": {
+                "anyOf": [
+                    {
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "pattern": "^[^/\\\\:\\x00-\\x1f]+$",
+                        "type": "string",
+                    },
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "report_template_pool": {
+                "anyOf": [
+                    {
+                        "items": {
+                            "maxLength": 128,
+                            "minLength": 1,
+                            "pattern": "^[^/\\\\:\\x00-\\x1f]+$",
+                            "type": "string",
+                        },
+                        "maxItems": 128,
+                        "type": "array",
+                    },
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "report_language": {
+                "anyOf": [
+                    {
+                        "enum": ["auto", "zh-Hans", "zh-Hant", "en", "ja"],
+                        "type": "string",
+                    },
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "profile_display_mode": {
+                "anyOf": [
+                    {"enum": ["mbti", "sbti", "acgti"], "type": "string"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "profile_image_size_mode": {
+                "anyOf": [
+                    {"enum": ["contain", "cover"], "type": "string"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "profile_image_opacity": {
+                "anyOf": [
+                    {"maximum": 1, "minimum": 0, "type": "number"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "incremental_fallback_enabled": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "llm_fallback_policy": {
+                "anyOf": [
+                    {"enum": ["default", "primary", "host", "off"], "type": "string"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "topic_prompt_scheme": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "user_title_prompt_scheme": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "golden_quote_v2_prompt_scheme": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "quality_v2_prompt_scheme": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "quality_summary_prompt_scheme": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "comic_character_name": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "random_daily_comic_character": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "comic_style_name": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "comic_style_mode": {
+                "anyOf": [
+                    {
+                        "enum": [
+                            "fixed",
+                            "sequential",
+                            "daily_sequential",
+                            "random",
+                            "daily_random",
+                            "shuffle",
+                        ],
+                        "type": "string",
+                    },
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "comic_style_scope": {
+                "anyOf": [
+                    {"enum": ["global", "group"], "type": "string"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "enable_group_file_upload": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "group_file_folder": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "enable_group_album_upload": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "group_album_name": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "group_album_strict_mode": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "enable_comic_album_upload": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "comic_album_name": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "html_only_url": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
         },
         "type": "object",
     },
@@ -190,6 +385,7 @@ GROUP_SCHEMAS: dict[str, object] = {
         "properties": {
             "name": {"maxLength": 64, "minLength": 1, "type": "string"},
             "rule": {"$ref": "#/components/schemas/GroupRule"},
+            "options": {"$ref": "#/components/schemas/GroupOptions"},
         },
         "required": ["name", "rule"],
         "type": "object",
@@ -303,6 +499,7 @@ GROUP_SCHEMAS: dict[str, object] = {
             "at": {"default": "", "type": "string"},
             "until": {"default": "", "type": "string"},
             "rule": {"$ref": "#/components/schemas/GroupRule"},
+            "options": {"$ref": "#/components/schemas/GroupOptions"},
             "exclusive": {"default": False, "type": "boolean"},
             "pause": {"default": False, "type": "boolean"},
             "send": {"default": False, "type": "boolean"},
@@ -323,6 +520,10 @@ GROUP_SCHEMAS: dict[str, object] = {
             "volume": {"default": False, "type": "boolean"},
             "paused": {"default": False, "type": "boolean"},
             "sources": {"additionalProperties": {"type": "string"}, "type": "object"},
+            "conflicts": {
+                "additionalProperties": {"items": {"type": "string"}, "type": "array"},
+                "type": "object",
+            },
             "profiles": {"items": {"type": "string"}, "type": "array"},
             "options": {"$ref": "#/components/schemas/GroupOptions"},
         },
@@ -388,6 +589,7 @@ GROUP_SCHEMAS: dict[str, object] = {
             "exclusive": {"default": False, "type": "boolean"},
             "pause": {"default": False, "type": "boolean"},
             "rule": {"$ref": "#/components/schemas/GroupRule"},
+            "options": {"$ref": "#/components/schemas/GroupOptions"},
         },
         "required": ["name", "members", "until"],
         "type": "object",
@@ -403,6 +605,7 @@ GROUP_SCHEMAS: dict[str, object] = {
                 "type": "array",
             },
             "queued": {"items": {"type": "string"}, "type": "array"},
+            "defaults": {"$ref": "#/components/schemas/GroupOptions"},
         },
         "required": ["state", "now", "until", "rows", "queued"],
         "type": "object",

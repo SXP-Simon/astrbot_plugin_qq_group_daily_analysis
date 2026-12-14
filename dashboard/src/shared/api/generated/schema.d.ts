@@ -953,6 +953,7 @@ export interface components {
             /** @default  */
             plan: string;
             rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
         };
         GroupBook: {
             scopes?: {
@@ -1021,10 +1022,77 @@ export interface components {
             incremental_quotes_per_batch: number | null;
             /** @default null */
             enable_auto_daily_comic: boolean | null;
+            /** @default null */
+            enable_user_card: boolean | null;
+            /** @default null */
+            enable_runtime_metrics: boolean | null;
+            /** @default null */
+            enable_analysis_reply: boolean | null;
+            /** @default null */
+            show_report_caption: boolean | null;
+            /** @default null */
+            qq_official_show_overview: boolean | null;
+            /** @default null */
+            telegram_send_image_as_file: boolean | null;
+            /** @default null */
+            output_format: ("image" | "text" | "html")[] | null;
+            /** @default null */
+            report_template: string | null;
+            /** @default null */
+            report_template_pool: string[] | null;
+            /** @default null */
+            report_language: ("auto" | "zh-Hans" | "zh-Hant" | "en" | "ja") | null;
+            /** @default null */
+            profile_display_mode: ("mbti" | "sbti" | "acgti") | null;
+            /** @default null */
+            profile_image_size_mode: ("contain" | "cover") | null;
+            /** @default null */
+            profile_image_opacity: number | null;
+            /** @default null */
+            incremental_fallback_enabled: boolean | null;
+            /** @default null */
+            llm_fallback_policy: ("default" | "primary" | "host" | "off") | null;
+            /** @default null */
+            topic_prompt_scheme: string | null;
+            /** @default null */
+            user_title_prompt_scheme: string | null;
+            /** @default null */
+            golden_quote_v2_prompt_scheme: string | null;
+            /** @default null */
+            quality_v2_prompt_scheme: string | null;
+            /** @default null */
+            quality_summary_prompt_scheme: string | null;
+            /** @default null */
+            comic_character_name: string | null;
+            /** @default null */
+            random_daily_comic_character: boolean | null;
+            /** @default null */
+            comic_style_name: string | null;
+            /** @default null */
+            comic_style_mode: ("fixed" | "sequential" | "daily_sequential" | "random" | "daily_random" | "shuffle") | null;
+            /** @default null */
+            comic_style_scope: ("global" | "group") | null;
+            /** @default null */
+            enable_group_file_upload: boolean | null;
+            /** @default null */
+            group_file_folder: string | null;
+            /** @default null */
+            enable_group_album_upload: boolean | null;
+            /** @default null */
+            group_album_name: string | null;
+            /** @default null */
+            group_album_strict_mode: boolean | null;
+            /** @default null */
+            enable_comic_album_upload: boolean | null;
+            /** @default null */
+            comic_album_name: string | null;
+            /** @default null */
+            html_only_url: boolean | null;
         };
         GroupPlan: {
             name: string;
             rule: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
         };
         GroupProfile: {
             id: string;
@@ -1073,6 +1141,7 @@ export interface components {
             /** @default  */
             until: string;
             rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
             /** @default false */
             exclusive: boolean;
             /** @default false */
@@ -1096,6 +1165,9 @@ export interface components {
             paused: boolean;
             sources?: {
                 [key: string]: string;
+            };
+            conflicts?: {
+                [key: string]: string[];
             };
             profiles?: string[];
             options?: components["schemas"]["GroupOptions"];
@@ -1127,6 +1199,7 @@ export interface components {
             /** @default false */
             pause: boolean;
             rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
         };
         GroupPlanResponse: {
             state: components["schemas"]["GroupState"];
@@ -1134,6 +1207,7 @@ export interface components {
             until: string;
             rows: components["schemas"]["GroupPreviewRow"][];
             queued: string[];
+            defaults?: components["schemas"]["GroupOptions"];
         };
         RecordLocator: {
             kind: string;

@@ -526,3 +526,108 @@ async def test_execution_profile_survives_edits_restart_and_rejects_other_instan
         await TraceContext.archived_profile("run-one", B)
     assert await TraceContext.archived_profile("old", A) is None
     assert cfg.get_llm_provider_id() == "new"
+
+
+@pytest.mark.asyncio
+async def test_layered_options_and_preview_keep_running_book_unchanged():
+    """验证计划、同刻配置组、单群和临时覆盖的结果与来源。"""
+    scheduler, routes = setup_scheduler()
+    plans = scheduler.plans
+    book = profile_book()
+    book.plans["base"] = Plan(name="日报",rule=Rule(),options=Options(
+        report_template="ATRI", output_format=["image"], report_language="ja", show_report_caption=False))
+    book.bindings[A] = Binding(plan="base",options=Options(report_language="zh-Hans"))
+    book.profiles[0].options.report_language = "en"
+    book.profiles[1].options.report_language = "ja"
+    book.profiles[1].options.output_format = ["html"]
+    book.profiles[0].options.report_template = "scrapbook"
+    book.profiles[1].options.report_template_pool = ["ATRI"]
+    await plans.save(State(book=book))
+    at = datetime(2026,12,14,21)
+    row = plans.resolve(A,at)
+    assert row.options.output_format == ["html"] and row.sources["output_format"] == "话题"
+    assert row.options.report_language == "zh-Hans"
+    assert row.conflicts["report_language"] == ["话题","日报","金句"]
+    assert row.options.show_report_caption is False
+    assert row.options.report_template == "scrapbook"
+    assert row.options.report_template_pool == []
+    assert row.sources["report_template_pool"] == "金句"
+    assert row.conflicts["report_template_pool"] == ["话题"]
+    before = plans.state.model_copy(deep=True)
+    draft = book.model_copy(deep=True)
+    draft.profiles[1].enabled = False
+    preview = await routes.execute(PlanRequest(action="preview",book=draft,revision=before.revision,at="2026-12-14T21:00"))
+    entry = next(r for r in preview.rows if r.sid == A)
+    assert entry.effective.options.output_format == ["image"]
+    assert entry.regular.options.output_format == ["html"]
+    assert plans.state == before and plans.resolve(A,at) == row
+    slot = Temporary(name="调试", members=[A],slot="2026-12-14T21:00",until=int(at.timestamp())+60,options=Options(report_language="en"))
+    candidate = State(book=book,temporary=slot)
+    assert plans.resolve(A,at,state=candidate).options.report_language == "en"
+    assert plans.resolve(A,at+timedelta(minutes=1),state=candidate).options.report_language == "zh-Hans"
+    assert plans.resolve(A,at,state=candidate,trial=Options(report_language="auto")).options.report_language == "auto"
+
+
+def test_per_group_report_comic_prompts_and_delivery():
+    """检查配置组按名称复用全局方案，未选中的群保留默认值。"""
+    cfg = ConfigManager.__new__(ConfigManager)
+    cfg.config = {
+        "basic":{"output_format":"image","report_template_pool":["ATRI"],"report_language":"auto"},
+        "prompts":{"topic_analysis_prompts":{"topic_prompt":"原文","topic_prompt_schemes":[{"name":"简报","text":"简短总结"}]}},
+        "daily_comic":{"comic_characters":[{"name":"默认","enable":True},{"name":"小明","enable":True}],
+            "comic_styles":[{"preset_id":"custom","name":"黑白","prompt_override":"黑白分镜"}]},
+        "html":{"html_base_url":"https://example.org"},
+    }
+    with profile_run(A,Options(report_template="scrapbook",report_template_pool=[],report_language="en",
+            output_format=["html","text"],html_only_url=True,enable_group_file_upload=True,
+            topic_prompt_scheme="简报", comic_character_name="小明", comic_style_name="黑白",
+            group_album_strict_mode=False,incremental_fallback_enabled=False)):
+        assert cfg.get_report_language() == "en" and cfg.get_output_format() == ["html","text"]
+        assert cfg.select_report_template(["html"]) == "scrapbook"
+        assert cfg.get_html_only_url() and cfg.get_enable_group_file_upload()
+        assert not cfg.get_group_album_strict_mode() and not cfg.get_incremental_fallback_enabled()
+        assert cfg.get_selected_comic_character()["name"] == "小明"
+        assert cfg.get_comic_character_storyboard_prompt(None) == "黑白分镜"
+        assert cfg.get_topic_analysis_prompt() == "简短总结"
+    assert cfg.get_topic_analysis_prompt() == "原文" and cfg.get_output_format() == ["image"]
+    for invalid in ({"report_template":"../secret"},{"report_template_pool":[".."]},{"html_base_url":"other"},{"output_format":["text","text"]}):
+        with pytest.raises(ValidationError):
+            Options.model_validate(invalid)
+
+
+def test_profile_freezes_selected_resources_without_archiving_bodies():
+    """保存方案后，已排队的任务仍使用原始正文，归档只记录引用。"""
+    cfg=ConfigManager.__new__(ConfigManager)
+    cfg.config={"prompts":{"topic_analysis_prompts":{"topic_prompt":"正文","topic_prompt_schemes":[{"name":"短","text":"旧方案"}]}},
+                "daily_comic":{"comic_characters":[{"enable":True,"name":"原始角色"}]}}
+    cfg.group_profiles=profile_book().active_profiles()
+    cfg.group_profiles[A][0].options.topic_prompt_scheme="短"
+    frozen=cfg.capture_profile(A)
+    cfg.config["prompts"]["topic_analysis_prompts"]["topic_prompt_schemes"][0]["text"]="新方案"
+    cfg.config["daily_comic"]["comic_characters"][0]["name"]="新角色"
+    with profile_run(A,snapshot=frozen):
+        assert cfg.get_topic_analysis_prompt()=="旧方案"
+        assert cfg.get_selected_comic_character()["name"]=="原始角色"
+        assert "旧方案" not in frozen.model_dump_json()
+    assert cfg.get_topic_analysis_prompt()=="正文"
+
+
+@pytest.mark.asyncio
+async def test_legacy_partial_options_survive_and_explicit_null_clears():
+    """旧版局部编辑保留新字段，新版显式清空才恢复继承。"""
+    scheduler, routes=setup_scheduler()
+    book=profile_book()
+    book.profiles[0].options.report_language="en"
+    book.plans["p"]=Plan(name="方案",rule=Rule(),options=Options(html_only_url=True))
+    book.bindings[A]=Binding(plan="p",options=Options(max_topics=8))
+    await scheduler.plans.save(State(book=book))
+    old=book.model_dump()
+    old["profiles"][0]["options"].pop("report_language")
+    old["plans"]["p"].pop("options")
+    old["bindings"][A].pop("options")
+    for expected in ("en",None):
+        response=await routes.execute(PlanRequest(action="save",revision=scheduler.plans.state.revision,book=Book.model_validate(old)))
+        saved=response.state.book
+        assert saved.profiles[0].options.report_language == expected
+        assert saved.plans["p"].options.html_only_url and saved.bindings[A].options.max_topics==8
+        old["profiles"][0]["options"]["report_language"]=None

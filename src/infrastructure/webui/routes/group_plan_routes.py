@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import copy
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 from ....domain.value_objects.group_plan import (
     Book,
+    Options,
     PlanRequest,
     PlanResponse,
     PreviewRow,
@@ -17,6 +19,7 @@ from ....domain.value_objects.group_plan import (
 )
 from ....shared.profile_context import ProfileRun
 from ....utils.logger import logger
+from ...scheduler.group_plans import GroupPlans
 from ..web_compat import WebApiResponse, error_response, json_response, request
 
 if TYPE_CHECKING:
@@ -122,7 +125,8 @@ class GroupPlanRoutes:
             at = parse_minute(cmd.at) if cmd.at else now
             selected: set[str] = set()
             queued: list[str] = []
-            if action == "save":
+            preview_plans = plans
+            if action == "save" or (action == "preview" and cmd.book is not None):
                 if cmd.book is None:
                     raise ValueError("缺少计划内容")
                 # 旧版控制台没有配置组字段。保留已存组并重新校验范围引用，
@@ -132,7 +136,35 @@ class GroupPlanRoutes:
                         {**cmd.book.model_dump(), "profiles": state.book.profiles}
                     )
                 else:
-                    candidate.book = cmd.book
+                    candidate.book = cmd.book.model_copy(deep=True)
+                # 老版编辑器没有计划和单群的分析参数，缺少字段时保留已保存的值。
+                for key, plan in candidate.book.plans.items():
+                    if (
+                        key in state.book.plans
+                        and "options" not in cmd.book.plans[key].model_fields_set
+                    ):
+                        plan.options = state.book.plans[key].options
+                for sid, binding in candidate.book.bindings.items():
+                    if (
+                        sid in state.book.bindings
+                        and "options" not in cmd.book.bindings[sid].model_fields_set
+                    ):
+                        binding.options = state.book.bindings[sid].options
+                previous = {p.id: p for p in state.book.profiles}
+                for profile in candidate.book.profiles:
+                    old = previous.get(profile.id)
+                    if old:
+                        # 仅继承旧编辑器未提交的字段，显式空值仍是恢复继承。
+                        profile.options = old.options.model_copy(
+                            update=profile.options.model_dump(exclude_unset=True)
+                        )
+                if action == "preview":
+                    if cmd.kind != "regular":
+                        raise ValueError("请先预览并保存常规配置，再启用临时调试")
+                    preview_plans = GroupPlans(
+                        copy(scheduler.config_manager), scheduler.bot_manager, None
+                    )
+                    preview_plans.install(candidate)
             elif action == "restore":
                 candidate.temporary = None
             elif action in ("preview", "activate", "trial") and cmd.kind != "regular":
@@ -165,6 +197,7 @@ class GroupPlanRoutes:
                         exclusive=slot or cmd.exclusive,
                         pause=not slot and cmd.pause,
                         rule=cmd.rule.model_copy(update={"auto": True}),
+                        options=cmd.options,
                     )
             if action == "activate" and cmd.kind not in ("slot", "duration"):
                 raise ValueError("请指定调试方式")
@@ -178,7 +211,7 @@ class GroupPlanRoutes:
                         sid: ProfileRun.capture(
                             sid,
                             scheduler.config_manager.get_group,
-                            plans.resolve(sid, at, state=candidate),
+                            plans.resolve(sid, at, state=candidate, trial=cmd.options),
                         )
                         for sid in selected
                     },
@@ -196,7 +229,12 @@ class GroupPlanRoutes:
                     (task.get("platform"), task.get("group_id"))
                     for task in self.tasks.active_task_manager.get_active_tasks()
                 }
-                sids = set(names) | set(candidate.book.bindings)
+                sids = (
+                    set(names)
+                    | set(candidate.book.bindings)
+                    | set(state.book.bindings)
+                    | set(plans.profiles)
+                )
                 for item in candidate.book.scopes.values():
                     sids.update(item.members)
                 if active:
@@ -209,10 +247,15 @@ class GroupPlanRoutes:
                             name=names.get(sid, gid),
                             online=sid in names,
                             running=(pid, gid) in running,
-                            regular=plans.resolve(
-                                sid, at, regular=True, state=candidate
+                            regular=plans.resolve(sid, at, regular=True, state=state),
+                            effective=preview_plans.resolve(
+                                sid,
+                                at,
+                                state=candidate,
+                                trial=cmd.options
+                                if cmd.kind == "trial" and sid in selected
+                                else None,
                             ),
-                            effective=plans.resolve(sid, at, state=candidate),
                             selected=sid in selected,
                         )
                     )
@@ -224,4 +267,10 @@ class GroupPlanRoutes:
                 else "",
                 rows=rows,
                 queued=queued,
+                defaults=(
+                    ProfileRun.capture("", scheduler.config_manager.get_group).options
+                    or Options()
+                )
+                if rows
+                else Options(),
             )

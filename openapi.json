@@ -3040,6 +3040,9 @@
           },
           "rule": {
             "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
           }
         },
         "type": "object"
@@ -3415,6 +3418,435 @@
               }
             ],
             "default": null
+          },
+          "enable_user_card": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_runtime_metrics": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_analysis_reply": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "show_report_caption": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "qq_official_show_overview": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "telegram_send_image_as_file": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "output_format": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "image",
+                    "text",
+                    "html"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "report_template": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^/\\\\:\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "report_template_pool": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[^/\\\\:\\x00-\\x1f]+$",
+                  "type": "string"
+                },
+                "maxItems": 128,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "report_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "zh-Hans",
+                  "zh-Hant",
+                  "en",
+                  "ja"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_display_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mbti",
+                  "sbti",
+                  "acgti"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_image_size_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "contain",
+                  "cover"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_image_opacity": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "incremental_fallback_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "llm_fallback_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "default",
+                  "primary",
+                  "host",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "topic_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "user_title_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "golden_quote_v2_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quality_v2_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quality_summary_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_character_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "random_daily_comic_character": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_style_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_style_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fixed",
+                  "sequential",
+                  "daily_sequential",
+                  "random",
+                  "daily_random",
+                  "shuffle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_style_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "global",
+                  "group"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_group_file_upload": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "group_file_folder": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_group_album_upload": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "group_album_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "group_album_strict_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_comic_album_upload": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_album_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "html_only_url": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "type": "object"
@@ -3429,6 +3861,9 @@
           },
           "rule": {
             "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
           }
         },
         "required": [
@@ -3642,6 +4077,9 @@
           "rule": {
             "$ref": "#/components/schemas/GroupRule"
           },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          },
           "exclusive": {
             "default": false,
             "type": "boolean"
@@ -3703,6 +4141,15 @@
           "sources": {
             "additionalProperties": {
               "type": "string"
+            },
+            "type": "object"
+          },
+          "conflicts": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "type": "object"
           },
@@ -3822,6 +4269,9 @@
           },
           "rule": {
             "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
           }
         },
         "required": [
@@ -3854,6 +4304,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/GroupOptions"
           }
         },
         "required": [
