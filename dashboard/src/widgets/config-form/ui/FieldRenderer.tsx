@@ -44,6 +44,7 @@ import { ReportTemplatePool } from "./ReportTemplatePool";
 import { TemplateSelectorRenderer } from "./TemplateSelectorRenderer";
 import { ConfigFileField } from "./ConfigFileField";
 import { AnalysisPromptField } from "./AnalysisPromptField";
+import { GroupListPicker } from "./GroupListPicker";
 import { ComicStoryboardEditor } from "./ComicStoryboardEditor";
 
 const TEXTAREA_CLASS =
@@ -521,6 +522,14 @@ export function FieldRenderer({
             )}
           </div>
         );
+      const groupList =
+        !isSubField &&
+        [
+          "group_list",
+          "scheduled_group_list",
+          "incremental_group_list",
+          "comic_group_list",
+        ].includes(fieldKey);
       const add = () => {
         const next = newTag.trim();
         if (next && !values.includes(next)) onChange([...values, next]);
@@ -528,7 +537,7 @@ export function FieldRenderer({
       };
       return (
         <div className="grid gap-2">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 empty:hidden">
             {values.map((entry, index) => {
               const path = `${validationPath}.${index}`;
               const itemError = subErrors?.[path];
@@ -567,23 +576,28 @@ export function FieldRenderer({
               );
             })}
           </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <Input
-              className="max-w-sm font-mono"
-              aria-label={`添加${title}`}
-              value={newTag}
-              onChange={(event) => setNewTag(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  add();
-                }
-              }}
-            />
-            <Button variant="outline" disabled={!newTag.trim()} onClick={add}>
-              <IconPlus aria-hidden="true" />
-              添加条目
-            </Button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {groupList && <GroupListPicker title={title} values={values} onChange={onChange} />}
+            <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+              <Input
+                {...common}
+                className={groupList ? undefined : "max-w-sm font-mono"}
+                placeholder={groupList ? "手填群号或粘贴 /sid 结果" : undefined}
+                aria-label={`添加${title}`}
+                value={newTag}
+                onChange={(event) => setNewTag(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    add();
+                  }
+                }}
+              />
+              <Button variant="outline" disabled={!newTag.trim()} onClick={add}>
+                <IconPlus aria-hidden="true" />
+                {groupList ? "添加" : "添加条目"}
+              </Button>
+            </div>
           </div>
         </div>
       );
