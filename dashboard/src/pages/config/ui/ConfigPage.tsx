@@ -14,6 +14,7 @@ import {
 import type { useConfigViewModel } from "@/pages/config/model/useConfigViewModel";
 import { ComicRotationDialog } from "@/features/manage-comic-rotation/ui/ComicRotationDialog";
 import { FieldRenderer } from "@/widgets/config-form/ui/FieldRenderer";
+import { GroupPlansPanel } from "@/widgets/group-plans/ui/GroupPlansPanel";
 import { HostLlmConfigPanel } from "@/widgets/host-llm-config/ui/HostLlmConfigPanel";
 import { MarkdownHint } from "@/shared/ui/MarkdownHint";
 import { Button } from "@/shared/ui/button";
@@ -209,6 +210,16 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                 />
               )}
             </div>
+          )}
+          {vm.activeCategory === "auto_analysis" && vm.configLoaded && (
+            <GroupPlansPanel
+              dirty={vm.isDirty}
+              lists={{
+                基础: vm.formData.basic?.group_list,
+                定时: vm.formData.auto_analysis?.scheduled_group_list,
+                增量: vm.formData.incremental?.incremental_group_list,
+              }}
+            />
           )}
           {vm.activeCategory === "llm" && vm.configLoaded && (
             <HostLlmConfigPanel
