@@ -218,9 +218,15 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
             "llm",
             "analysis_features",
             "daily_comic",
+            "prompts",
+            "qq_group_upload",
+            "platform",
+            "html",
           ].includes(vm.activeCategory) &&
             vm.configLoaded && (
               <GroupPlansPanel
+                config={vm.originalConfig}
+                templates={vm.schema?.basic?.items?.report_template?.options?.map(String)}
                 category={vm.activeCategory}
                 providers={vm.providers}
                 personas={vm.personas}
