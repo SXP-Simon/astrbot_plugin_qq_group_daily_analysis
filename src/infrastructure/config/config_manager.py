@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from astrbot.api.star import StarTools
 
+from ...domain.value_objects.group_plan import ListKind, Options, Profile, merge_options
 from ...domain.value_objects.group_session import lark_chat_id
 from ...shared.constants import (
     DEFAULT_ATRI_ASSETS_CDN_URL,
@@ -22,6 +23,7 @@ from ...shared.constants import (
     GITHUB_REPO_OWNER,
     PLUGIN_NAME,
 )
+from ...shared.profile_context import current_profile
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
@@ -72,6 +74,47 @@ class ConfigManager:
     config: AstrBotConfig
     _migrator: ConfigMigrator
     _upgrade_tracking_active: bool = False
+    group_profiles: dict[str, list[Profile]] | None = None
+
+    def _profile_value(self, key: str, fallback: object) -> object:
+        """仅在分析任务中按完整会话读取允许覆盖的字段，不改写插件共享配置。
+
+        Args:
+            key: 配置字段名。
+            fallback: 插件全局值。
+
+        Returns:
+            当前任务的覆盖值或插件全局值。
+        """
+        if key not in Options.model_fields:
+            return fallback
+        run = current_profile.get()
+        if run and run.options is not None:
+            return run.options.model_dump(exclude_none=True).get(key, fallback)
+        if not self.group_profiles:
+            return fallback
+        trace = TraceContext.current()
+        if run:
+            sid = run.sid
+        elif trace and trace.platform and trace.group_id:
+            sid = f"{trace.platform}:GroupMessage:{trace.group_id}"
+        else:
+            return fallback
+        profiles = self.group_profiles.get(sid)
+        if not profiles:
+            return fallback
+        return (
+            merge_options(profiles, {}).model_dump(exclude_none=True).get(key, fallback)
+        )
+
+    def _listed(self, sid: str, kind: ListKind) -> bool:
+        """配置组只补充当前模式的名单成员，不能变更权限模式或宿主开关。"""
+        return bool(
+            self.group_profiles
+            and any(
+                kind in profile.include for profile in self.group_profiles.get(sid, ())
+            )
+        )
 
     def __init__(self, config: AstrBotConfig) -> None:
         self.config = config
@@ -210,7 +253,7 @@ class ConfigManager:
         Returns:
             类型匹配时返回配置值，否则返回默认值。
         """
-        value = self.get_group(group).get(key, default)
+        value = self._profile_value(key, self.get_group(group).get(key, default))
         return value if isinstance(value, type(default)) else default
 
     def _get_number(
@@ -229,7 +272,7 @@ class ConfigManager:
         Raises:
             TypeError: 配置值既不是数字，也不是字符串。
         """
-        value = self.get_group(group).get(key, default)
+        value = self._profile_value(key, self.get_group(group).get(key, default))
         if not isinstance(value, (str, int, float)):
             raise TypeError(f"配置 {group}.{key} 必须是数值")
         return value
@@ -273,7 +316,9 @@ class ConfigManager:
         glist = [str(g).strip() for g in self.get_group_list()]
         target = str(group_id_or_umo).strip()
 
-        is_in_list = any(self._is_group_match(target, item) for item in glist)
+        is_in_list = self._listed(target, "basic") or any(
+            self._is_group_match(target, item) for item in glist
+        )
 
         if mode == "whitelist":
             return is_in_list
@@ -950,11 +995,22 @@ class ConfigManager:
         if mode == "inherit":
             basic_mode = self.get_group_list_mode().lower()
             if basic_mode == "whitelist":
-                return bool(self.get_group_list())
+                return bool(self.get_group_list()) or any(
+                    self._listed(sid, "basic") for sid in self.group_profiles or {}
+                )
             return True
 
         lst = self.get_scheduled_group_list()
-        return (mode == "whitelist" and len(lst) > 0) or (mode == "blacklist")
+        return (
+            mode == "whitelist"
+            and (
+                len(lst) > 0
+                or any(
+                    self._listed(sid, "auto_analysis")
+                    for sid in self.group_profiles or {}
+                )
+            )
+        ) or (mode == "blacklist")
 
     def get_scheduled_group_list_mode(self) -> str:
         """获取定时分析名单模式 (inherit/whitelist/blacklist)。"""
@@ -996,6 +1052,8 @@ class ConfigManager:
         mode = self.get_scheduled_group_list_mode()
         if mode == "inherit":
             return True
+        if self._listed(group_umo_or_id, "auto_analysis"):
+            return mode == "whitelist"
         return self.is_group_in_filtered_list(
             group_umo_or_id, mode, self.get_scheduled_group_list()
         )
@@ -1222,7 +1280,16 @@ class ConfigManager:
 
         lst = self.get_incremental_group_list()
         # 如果是白名单且不为空，或者是黑名单模式，则视为功能“开启”
-        return (mode == "whitelist" and len(lst) > 0) or (mode == "blacklist")
+        return (
+            mode == "whitelist"
+            and (
+                len(lst) > 0
+                or any(
+                    self._listed(sid, "incremental")
+                    for sid in self.group_profiles or {}
+                )
+            )
+        ) or (mode == "blacklist")
 
     def get_incremental_group_list_mode(self) -> str:
         """获取增量分析名单模式 (inherit/whitelist/blacklist)。"""
@@ -1251,9 +1318,15 @@ class ConfigManager:
         if not self.is_scheduled_group_allowed(group_umo_or_id):
             return False
 
+        return self.matches_incremental_list(group_umo_or_id)
+
+    def matches_incremental_list(self, group_umo_or_id: str) -> bool:
+        """在计划已判定自动参与后，按增量名单选择模式。"""
         mode = self.get_incremental_group_list_mode()
         if mode == "inherit":
             return True
+        if self._listed(group_umo_or_id, "incremental"):
+            return mode == "whitelist"
         return self.is_group_in_filtered_list(
             group_umo_or_id, mode, self.get_incremental_group_list()
         )
@@ -1336,6 +1409,8 @@ class ConfigManager:
                 return bool(inherit_allowed)
             return self.is_group_allowed(group_umo_or_id)
 
+        if self._listed(group_umo_or_id, "daily_comic"):
+            return mode == "whitelist"
         return self.is_group_in_filtered_list(
             group_umo_or_id,
             mode,
