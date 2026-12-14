@@ -100,12 +100,14 @@ class IncrementalAnalysisService:
         self,
         group_id: str,
         platform_id: str | None = None,
+        batch_size: int | None = None,
     ) -> dict[str, object]:
         """执行单次增量分析用例（滑动窗口批次架构）。
 
         Args:
             group_id: 群组 ID。
             platform_id: 平台实例标识。
+            batch_size: 群计划指定的批量，未设置时沿用全局值。
 
         Returns:
             包含执行状态、批次摘要及消息计数的字典。
@@ -184,7 +186,9 @@ class IncrementalAnalysisService:
                 else days_lookback_ts
             )
 
-            min_messages = self.config_manager.get_incremental_min_messages()
+            min_messages = (
+                batch_size or self.config_manager.get_incremental_min_messages()
+            )
             max_count = max(self.config_manager.get_max_messages(), min_messages)
 
             date_str = dt.datetime.now().strftime("%Y-%m-%d")

@@ -1117,11 +1117,13 @@ class AnalysisApplicationService:
         self,
         group_id: str,
         platform_id: str | None = None,
+        batch_size: int | None = None,
     ) -> dict[str, object]:
         """执行单次增量分析（委托 IncrementalAnalysisService）。"""
         return await self._incremental_service.execute_incremental_analysis(
             group_id=group_id,
             platform_id=platform_id,
+            batch_size=batch_size,
         )
 
     async def execute_incremental_final_report(
