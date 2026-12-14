@@ -14,6 +14,7 @@ from ...domain.repositories.platform_adapter_repository import PlatformAdapterPr
 from ...domain.value_objects.group_session import GroupSession
 from ...domain.value_objects.task_event import TaskEvent
 from ...shared.constants import AnalysisStage
+from ...shared.profile_context import profile_run
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list
 from ...utils.logger import logger
@@ -160,9 +161,11 @@ class AnalysisTriggerService:
             days_int = 1
 
         # 6. 计算配置交集
-        requested_modules, effective_sections, skipped_notes = (
-            self._resolve_effective_sections(analysis_sections)
-        )
+        with profile_run(target_umo):
+            requested_modules, effective_sections, skipped_notes = (
+                self._resolve_effective_sections(analysis_sections)
+            )
+            default_days = self.config_manager.get_analysis_days()
         if not effective_sections:
             return (
                 f"[无法执行] 您请求的分析模块 ({', '.join(requested_modules)}) "
@@ -170,9 +173,7 @@ class AnalysisTriggerService:
             )
 
         # 7. Checkpoint 隔离：若只执行部分模块，使用 ON_DEMAND_ANALYSIS
-        is_partial = len(effective_sections) < 4 or days_int != int(
-            self.config_manager.get_analysis_days() or 1
-        )
+        is_partial = len(effective_sections) < 4 or days_int != int(default_days or 1)
         target_stage_name = (
             AnalysisStage.ON_DEMAND_ANALYSIS.value
             if is_partial
