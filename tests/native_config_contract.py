@@ -57,6 +57,31 @@ class NativeConfigurationContract(unittest.TestCase):
         )
         return manager
 
+    def test_flat_group_settings_survive_host_cleanup_and_restart(self):
+        """用真实宿主验证平铺键不会在迁移前消失，二次启动尊重后来的修改。"""
+        manager = self.load({})
+        old = {
+            "group_list_mode": "whitelist", "group_list": [123],
+            "auto_analysis_time": ["09:00", "21:30"], "enable_auto_analysis": True,
+            "output_format": "text", "llm_provider_id": "local",
+            "topic_analysis_enabled": False,
+        }
+        self.path.write_text(json.dumps(old), encoding="utf-8")
+        manager.config = AstrBotConfig(config_path=str(self.path), schema=deepcopy(self.schema))
+        manager._migrator.run_all_migrations()
+        self.assertTrue(manager.is_scheduled_group_allowed("one:GroupMessage:123"))
+        self.assertFalse(manager.is_group_allowed("one:GroupMessage:456"))
+        self.assertEqual(manager.get_auto_analysis_time(), ["09:00", "21:30"])
+        self.assertEqual(manager.config["llm"]["llm_provider_id"], "local")
+        self.assertFalse(manager.get_topic_analysis_enabled())
+        self.assertFalse(manager.get_chat_quality_analysis_enabled())
+        self.assertEqual(manager.get_output_format(), ["text"])
+        manager.config["auto_analysis"]["scheduled_group_list_mode"] = "whitelist"
+        manager.save_config()
+        manager.config = AstrBotConfig(config_path=str(self.path), schema=deepcopy(self.schema))
+        manager._migrator.run_all_migrations()
+        self.assertFalse(manager.is_auto_analysis_enabled())
+
     def test_host_cleanup_removes_old_schema_keys_and_migration_reads_protected_snapshot(self):
         group = {"t2i_mainland_cdn_base_url": "https://legacy.example", "t2i_rendering_strategies": [{"__template_key": "strategy", "environment": "Mainland"}]}
         manager = self.load(group, snapshot=group)

@@ -36,6 +36,35 @@ if TYPE_CHECKING:
     from .config_manager import ConfigManager
 
 StarToolsType = type[StarTools]
+# 宿主在插件初始化之前按声明清理字段，必须保留这些入口直到迁移完成。
+LEGACY_GROUP_FIELDS = {
+    "llm": (
+        "llm_provider_id",
+        "topic_provider_id",
+        "user_title_provider_id",
+        "golden_quote_provider_id",
+    ),
+    "analysis_features": (
+        "topic_analysis_enabled",
+        "golden_quote_analysis_enabled",
+        "user_title_analysis_enabled",
+    ),
+    "basic": ("output_format",),
+}
+LEGACY_GROUP_DEFAULTS: dict[str, object] = {
+    **dict.fromkeys(LEGACY_GROUP_FIELDS["llm"], ""),
+    **dict.fromkeys(LEGACY_GROUP_FIELDS["analysis_features"], True),
+    "output_format": "",
+    "enabled_groups": [],
+    "group_list_mode": "",
+    "group_list": [],
+    "enable_auto_analysis": False,
+    "auto_analysis_time": "",
+}
+LEGACY_GROUP_SWITCHES = (
+    ("auto_analysis", "enable_auto_analysis", "scheduled_group_list"),
+    ("incremental", "incremental_enabled", "incremental_group_list"),
+)
 LEGACY_RENDERING_RESOURCE_KEYS = (
     "t2i_cdn_base_url",
     "t2i_mainland_cdn_base_url",
@@ -103,6 +132,115 @@ class ConfigMigrator:
         self._upgrade_ready = self._migration_valid
         self.refresh_upgrade_protection()
 
+    def _migrate_group_settings(self, previous: Mapping[str, object]) -> bool:
+        """迁移分组前的群权限和旧版独立开关，只消费一次旧字段。
+
+        Args:
+            previous: 宿主清理前保存的配置快照。
+
+        Returns:
+            是否需要回写配置。
+        """
+        config = self.cm.config
+        if not is_string_mapping(config):
+            return False
+        modified = False
+        basic = self.cm.get_group("basic")
+        auto = self.cm.get_group("auto_analysis")
+        flat_enabled = False
+        if any(config.get(k, v) != v for k, v in LEGACY_GROUP_DEFAULTS.items()):
+            mode = config.get("group_list_mode")
+            members = config.get("group_list") if mode else config.get("enabled_groups")
+            # 最早的 enabled_groups 为空时允许手动使用，但没有定时目标。
+            if not mode and members:
+                mode = "whitelist"
+            if (
+                mode
+                and "basic" not in previous
+                and basic.get("group_list_mode", "none") == "none"
+                and not basic.get("group_list")
+            ):
+                if mode not in ("whitelist", "blacklist", "none") or not is_object_list(
+                    members
+                ):
+                    mode, members = "whitelist", []
+                    logger.warning("旧群权限格式无效，已暂停群访问，请重新设置基础名单")
+                self.cm.ensure_group("basic").update(
+                    group_list_mode=mode, group_list=members
+                )
+                flat_enabled = config.get("enable_auto_analysis") is True
+            # v4.6.8 开始支持多个时间点，空列表也有明确的停用含义。
+            clock = config.get("auto_analysis_time")
+            if "auto_analysis" not in previous and auto.get(
+                "auto_analysis_time", ["23:00"]
+            ) == ["23:00"]:
+                if isinstance(clock, str) and (clock.strip() or flat_enabled):
+                    self.cm.ensure_group("auto_analysis")["auto_analysis_time"] = (
+                        [clock.strip()] if clock.strip() else []
+                    )
+                elif is_object_list(clock):
+                    self.cm.ensure_group("auto_analysis")["auto_analysis_time"] = clock
+            # 自动任务一并沿用旧模型与模块选择，避免切到宿主默认模型。
+            for section, fields in LEGACY_GROUP_FIELDS.items():
+                if section in previous:
+                    continue
+                for key in fields:
+                    value = config.get(key)
+                    default = LEGACY_GROUP_DEFAULTS[key]
+                    if type(value) is not type(default) or value == default:
+                        continue
+                    target_default = ["image"] if key == "output_format" else default
+                    if (
+                        self.cm.get_group(section).get(key, target_default)
+                        == target_default
+                    ):
+                        self.cm.ensure_group(section)[key] = value
+            if "analysis_features" not in previous and (
+                mode or config.get("output_format")
+            ):
+                # 平铺配置时期没有质量锐评，升级不额外发起该模型请求。
+                self.cm.ensure_group("analysis_features")[
+                    "chat_quality_analysis_enabled"
+                ] = False
+            for key, default in LEGACY_GROUP_DEFAULTS.items():
+                if key in config:
+                    config[key] = [] if is_object_list(default) else default
+            modified = True
+
+        for section, switch, key in LEGACY_GROUP_SWITCHES:
+            group = self.cm.get_group(section)
+            enabled = group.get(switch) is True or (
+                section == "auto_analysis" and flat_enabled
+            )
+            if not enabled:
+                continue
+            old = previous.get(section)
+            mode_key = f"{key}_mode"
+            if (
+                not (is_string_mapping(old) and mode_key in old)
+                and group.get(mode_key, "whitelist") == "whitelist"
+                and not group.get(key)
+            ):
+                self.cm.ensure_group(section)[mode_key] = "inherit"
+            self.cm.ensure_group(section)[switch] = False
+            modified = True
+
+        # 旧配置允许数字群号。转成文本后再交给名单匹配，避免黑名单漏掉数字项。
+        for section, key in (
+            ("basic", "group_list"),
+            ("auto_analysis", "scheduled_group_list"),
+            ("incremental", "incremental_group_list"),
+            ("daily_comic", "comic_group_list"),
+        ):
+            group = self.cm.get_group(section)
+            values = group.get(key)
+            if is_object_list(values) and any(type(item) is int for item in values):
+                group[key] = [
+                    str(item) if type(item) is int else item for item in values
+                ]
+                modified = True
+        return modified
+
     def migrate_legacy_configs(
         self, previous_config: dict[str, object] | None = None
     ) -> bool:
@@ -114,13 +252,20 @@ class ConfigMigrator:
         Returns:
             bool: 是否发生了数据修改。
         """
-        modified = False
+        modified = self._migrate_group_settings(previous_config or {})
         self._migration_valid = True
 
         val = self.cm.get_group("basic").get("output_format")
         if isinstance(val, str):
-            self.cm.ensure_group("basic")["output_format"] = [val]
+            val = [val]
+            self.cm.ensure_group("basic")["output_format"] = val
             logger.info("output_format 已从旧版 string 自动迁移为 list")
+            modified = True
+        if is_object_list(val) and "pdf" in val:
+            self.cm.ensure_group("basic")["output_format"] = [
+                item for item in val if item != "pdf"
+            ] or ["image"]
+            logger.warning("旧版 PDF 输出已停止支持，保留其他格式，仅选 PDF 时改用图片")
             modified = True
 
         # 宿主会先移除旧分组并填入新默认值。只在旧快照尚无对应新键时恢复，
