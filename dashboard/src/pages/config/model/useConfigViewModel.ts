@@ -1,3 +1,4 @@
+import { groupListHint } from "./groupListHint";
 import { renderingRuntimeSchema } from "@/entities/config/model/renderingConfig";
 import { pluginConfigSaveSchema } from "@/entities/config/model/configContract";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
@@ -10,11 +11,20 @@ import {
   AvailableProvider,
   AvailablePersona,
 } from "@/entities/config/api/configApi";
-import { PluginSchema } from "@/entities/config/model/types";
+import type { PluginSchema, SchemaFieldItem } from "@/entities/config/model/types";
 import { validateConfigWithZod, validateFieldIssues } from "@/entities/config/model/validation";
 
 import { isFieldVisible } from "@/entities/config/model/visibility";
 export { isFieldVisible, resolveDependencyValue } from "@/entities/config/model/visibility";
+
+function matchesField(key: string, item: SchemaFieldItem, query: string) {
+  return [key, item.description, item.hint, ...(item.labels ?? []), ...(item.options ?? [])].some(
+    (text) =>
+      String(text ?? "")
+        .toLowerCase()
+        .includes(query),
+  );
+}
 
 export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
   const [loading, setLoading] = useState(false);
@@ -309,9 +319,7 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
           matchCount += visibleItems.length;
         } else {
           for (const [fieldKey, item] of visibleItems) {
-            const desc = (item.description || "").toLowerCase();
-            const hint = (item.hint || "").toLowerCase();
-            if (fieldKey.toLowerCase().includes(q) || desc.includes(q) || hint.includes(q)) {
+            if (matchesField(fieldKey, item, q)) {
               matchCount++;
             }
           }
@@ -356,19 +364,16 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
         )
           return false;
         if (!q || groupMatches) return true;
-        const desc = (item.description || "").toLowerCase();
-        const hint = (item.hint || "").toLowerCase();
-        const key = fieldKey.toLowerCase();
-        return desc.includes(q) || hint.includes(q) || key.includes(q);
+        return matchesField(fieldKey, item, q);
       })
-      .map(([fieldKey, item]) => ({
-        key: fieldKey,
-        schema: item,
-        value:
-          formData[displayedCategory]?.[fieldKey] !== undefined
-            ? formData[displayedCategory][fieldKey]
-            : item.default,
-      }));
+      .map(([fieldKey, item]) => {
+        const draft = formData[displayedCategory];
+        const value = draft?.[fieldKey] === undefined ? item.default : draft[fieldKey];
+        const hint = fieldKey.endsWith("group_list_mode")
+          ? groupListHint(fieldKey, value, draft?.[fieldKey.replace(/_mode$/, "")])
+          : undefined;
+        return { key: fieldKey, schema: hint ? { ...item, hint } : item, value };
+      });
   }, [schema, displayedCategory, formData, searchQuery]);
 
   const renderingConfig = renderingRuntimeSchema.safeParse(formData.t2i_rendering ?? {});

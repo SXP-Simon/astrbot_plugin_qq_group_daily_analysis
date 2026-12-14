@@ -7,6 +7,7 @@ import {
   fetchAvailablePersonas,
   savePluginConfig,
 } from "@/entities/config/api/configApi";
+import { groupListHint } from "@/pages/config/model/groupListHint";
 import { useConfigViewModel } from "@/pages/config/model/useConfigViewModel";
 
 vi.mock("@/entities/config/api/configApi", () => ({
@@ -148,4 +149,50 @@ it("卸载后到达的保存结果不会通知或触发其他页面刷新", asyn
   expect(callback).not.toHaveBeenCalled();
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("群权限按草稿解释空名单和继承，中文标签和原始选项都能搜索", async () => {
+  vi.mocked(fetchPluginConfig).mockResolvedValue({
+    ...initial,
+    config: { basic: { group_list_mode: "none", group_list: [] } },
+    schema: {
+      basic: {
+        description: "基础设置",
+        type: "object",
+        items: {
+          group_list_mode: {
+            type: "string",
+            options: ["none", "whitelist"],
+            labels: ["不限制", "白名单"],
+          },
+          group_list: { type: "list" },
+        },
+      },
+    },
+  });
+  const { result } = renderHook(() => useConfigViewModel());
+  await waitFor(() => expect(result.current.configLoaded).toBe(true));
+  const mode = () =>
+    result.current.currentGroupFields.find((item) => item.key === "group_list_mode");
+  expect(mode()?.schema.hint).toContain("不参与筛选");
+  act(() => result.current.handleFieldChange("basic", "group_list_mode", "whitelist"));
+  expect(mode()?.schema.hint).toContain("白名单为空");
+  act(() => result.current.handleFieldChange("basic", "group_list", ["123"]));
+  expect(mode()?.schema.hint).toContain("只有名单内");
+  for (const term of ["白名单", "whitelist"]) {
+    act(() => result.current.setSearchQuery(term));
+    expect(mode()?.value).toBe("whitelist");
+  }
+  expect(savePluginConfig).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["scheduled_group_list_mode", "inherit", [], "基础权限"],
+  ["scheduled_group_list_mode", "whitelist", [], "默认没有群自动参与"],
+  ["incremental_group_list_mode", "whitelist", [], "默认使用全量分析"],
+  ["incremental_group_list_mode", "blacklist", ["123"], "其余群用增量"],
+  ["comic_group_list_mode", "inherit", [], "手动生成检查基础群权限"],
+  ["comic_group_list_mode", "whitelist", [], "所有群都不能生成漫画"],
+] as const)("%s 在 %s 模式下说明名单的实际作用", (key, mode, entries, expected) => {
+  expect(groupListHint(key, mode, entries)).toContain(expected);
 });
