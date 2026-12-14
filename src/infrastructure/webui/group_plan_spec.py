@@ -31,6 +31,157 @@ GROUP_SCHEMAS: dict[str, object] = {
                 "propertyNames": {"maxLength": 512},
                 "type": "object",
             },
+            "profiles": {
+                "items": {"$ref": "#/components/schemas/GroupProfile"},
+                "type": "array",
+            },
+        },
+        "type": "object",
+    },
+    "GroupOptions": {
+        "additionalProperties": False,
+        "properties": {
+            "analysis_days": {
+                "anyOf": [
+                    {"maximum": 7, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "max_messages": {
+                "anyOf": [
+                    {"maximum": 100000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "min_messages_threshold": {
+                "anyOf": [
+                    {"maximum": 100000, "minimum": 0, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "filter_bot_messages": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "llm_provider_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "topic_provider_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "user_title_provider_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "golden_quote_provider_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "quality_provider_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "drawing_prompt_provider_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "llm_retries": {
+                "anyOf": [
+                    {"maximum": 10, "minimum": 0, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "llm_backoff": {
+                "anyOf": [
+                    {"maximum": 120, "minimum": 0, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "llm_hard_timeout": {
+                "anyOf": [
+                    {"maximum": 3600, "minimum": 0, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "enable_streaming_llm_call": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "topic_analysis_enabled": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "user_title_analysis_enabled": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "golden_quote_analysis_enabled": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "chat_quality_analysis_enabled": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "max_topics": {
+                "anyOf": [
+                    {"maximum": 1000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "max_user_titles": {
+                "anyOf": [
+                    {"maximum": 1000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "max_golden_quotes": {
+                "anyOf": [
+                    {"maximum": 1000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "keep_original_persona": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "use_plugin_specific_persona": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+            "plugin_specific_persona_id": {
+                "anyOf": [{"maxLength": 256, "type": "string"}, {"type": "null"}],
+                "default": None,
+            },
+            "incremental_topics_per_batch": {
+                "anyOf": [
+                    {"maximum": 1000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "incremental_quotes_per_batch": {
+                "anyOf": [
+                    {"maximum": 1000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "enable_auto_daily_comic": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
         },
         "type": "object",
     },
@@ -41,6 +192,30 @@ GROUP_SCHEMAS: dict[str, object] = {
             "rule": {"$ref": "#/components/schemas/GroupRule"},
         },
         "required": ["name", "rule"],
+        "type": "object",
+    },
+    "GroupProfile": {
+        "additionalProperties": False,
+        "properties": {
+            "id": {"pattern": "^[a-zA-Z0-9_-]{1,64}$", "type": "string"},
+            "name": {"maxLength": 64, "minLength": 1, "type": "string"},
+            "enabled": {"default": True, "type": "boolean"},
+            "scopes": {
+                "items": {"maxLength": 64, "minLength": 1, "type": "string"},
+                "minItems": 1,
+                "type": "array",
+            },
+            "include": {
+                "items": {
+                    "enum": ["basic", "auto_analysis", "incremental", "daily_comic"],
+                    "type": "string",
+                },
+                "type": "array",
+            },
+            "rule": {"$ref": "#/components/schemas/GroupRule"},
+            "options": {"$ref": "#/components/schemas/GroupOptions"},
+        },
+        "required": ["id", "name", "scopes"],
         "type": "object",
     },
     "GroupRule": {
@@ -148,6 +323,8 @@ GROUP_SCHEMAS: dict[str, object] = {
             "volume": {"default": False, "type": "boolean"},
             "paused": {"default": False, "type": "boolean"},
             "sources": {"additionalProperties": {"type": "string"}, "type": "object"},
+            "profiles": {"items": {"type": "string"}, "type": "array"},
+            "options": {"$ref": "#/components/schemas/GroupOptions"},
         },
         "required": ["allowed", "auto", "times", "mode", "batch", "immediate"],
         "type": "object",

@@ -48,6 +48,10 @@ class GroupPlanRoutes:
             return json_response({"status": "ok", "data": result.model_dump()})
         except ValidationError as exc:
             error = exc.errors()[0]
+            if error["type"] == "value_error":
+                return error_response(
+                    str(error["msg"]).removeprefix("Value error, "), status_code=400
+                )
             return error_response(
                 f"请检查计划字段 {' · '.join(map(str, error['loc']))}，群标识请粘贴完整 /sid，时间格式为 HH:MM",
                 status_code=400,
@@ -159,11 +163,7 @@ class GroupPlanRoutes:
                 )
             if action in ("save", "restore", "activate"):
                 await plans.save(candidate)
-                if (
-                    candidate.book.bindings != state.book.bindings
-                    or candidate.book.plans != state.book.plans
-                    or action != "save"
-                ):
+                if candidate.book != state.book or action != "save":
                     scheduler.schedule_jobs(self.context)
                     if scheduler.incremental_trigger:
                         await scheduler.incremental_trigger.refresh_target_states()

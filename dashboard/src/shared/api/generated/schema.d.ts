@@ -964,10 +964,77 @@ export interface components {
             bindings?: {
                 [key: string]: components["schemas"]["GroupBinding"];
             };
+            profiles?: components["schemas"]["GroupProfile"][];
+        };
+        GroupOptions: {
+            /** @default null */
+            analysis_days: number | null;
+            /** @default null */
+            max_messages: number | null;
+            /** @default null */
+            min_messages_threshold: number | null;
+            /** @default null */
+            filter_bot_messages: boolean | null;
+            /** @default null */
+            llm_provider_id: string | null;
+            /** @default null */
+            topic_provider_id: string | null;
+            /** @default null */
+            user_title_provider_id: string | null;
+            /** @default null */
+            golden_quote_provider_id: string | null;
+            /** @default null */
+            quality_provider_id: string | null;
+            /** @default null */
+            drawing_prompt_provider_id: string | null;
+            /** @default null */
+            llm_retries: number | null;
+            /** @default null */
+            llm_backoff: number | null;
+            /** @default null */
+            llm_hard_timeout: number | null;
+            /** @default null */
+            enable_streaming_llm_call: boolean | null;
+            /** @default null */
+            topic_analysis_enabled: boolean | null;
+            /** @default null */
+            user_title_analysis_enabled: boolean | null;
+            /** @default null */
+            golden_quote_analysis_enabled: boolean | null;
+            /** @default null */
+            chat_quality_analysis_enabled: boolean | null;
+            /** @default null */
+            max_topics: number | null;
+            /** @default null */
+            max_user_titles: number | null;
+            /** @default null */
+            max_golden_quotes: number | null;
+            /** @default null */
+            keep_original_persona: boolean | null;
+            /** @default null */
+            use_plugin_specific_persona: boolean | null;
+            /** @default null */
+            plugin_specific_persona_id: string | null;
+            /** @default null */
+            incremental_topics_per_batch: number | null;
+            /** @default null */
+            incremental_quotes_per_batch: number | null;
+            /** @default null */
+            enable_auto_daily_comic: boolean | null;
         };
         GroupPlan: {
             name: string;
             rule: components["schemas"]["GroupRule"];
+        };
+        GroupProfile: {
+            id: string;
+            name: string;
+            /** @default true */
+            enabled: boolean;
+            scopes: string[];
+            include?: ("basic" | "auto_analysis" | "incremental" | "daily_comic")[];
+            rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
         };
         GroupRule: {
             /** @default null */
@@ -1030,6 +1097,8 @@ export interface components {
             sources?: {
                 [key: string]: string;
             };
+            profiles?: string[];
+            options?: components["schemas"]["GroupOptions"];
         };
         GroupPreviewRow: {
             sid: string;
