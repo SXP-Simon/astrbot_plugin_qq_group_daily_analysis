@@ -1,3 +1,4 @@
+import { emptyOptions as defaults } from "@/shared/api/groupOptions";
 import type { components } from "@/shared/api/generated/schema";
 import { mockGroups } from "./groups";
 
@@ -16,8 +17,45 @@ const state: Schema["GroupState"] = {
   book: {
     scopes: {
       daily: { name: "日常群", enabled: true, members: [sessions[0], sessions[2], sessions[3]] },
+      dev: { name: "开发交流群", enabled: true, members: [sessions[3]] },
       test: { name: "测试群", enabled: true, members: [sessions[1]] },
     },
+    profiles: [
+      {
+        id: "quotes",
+        name: "金句日报",
+        enabled: true,
+        scopes: ["dev"],
+        rule: { ...base, auto: true, times: ["21:30"] },
+        options: {
+          ...defaults,
+          golden_quote_analysis_enabled: true,
+          golden_quote_provider_id: "deepseek-chat",
+          max_golden_quotes: 5,
+        },
+      },
+      {
+        id: "topics",
+        name: "话题日报",
+        enabled: true,
+        scopes: ["dev"],
+        rule: { ...base, auto: true, times: ["21:30"] },
+        options: {
+          ...defaults,
+          topic_analysis_enabled: true,
+          topic_provider_id: "openai",
+          max_topics: 6,
+        },
+      },
+      {
+        id: "evening",
+        name: "测试群晚报",
+        enabled: false,
+        scopes: ["test"],
+        rule: { ...base, auto: true, mode: "traditional", times: ["23:00"] },
+        options: { ...defaults, chat_quality_analysis_enabled: true },
+      },
+    ],
     plans: {
       tech: {
         name: "技术日报",
@@ -88,20 +126,78 @@ export function groupPlansMock(body?: Record<string, unknown>) {
     function resolve(live: boolean) {
       const sources: Record<string, string> = {};
       const member = active?.members.includes(sid);
+      const groups = (state.book?.profiles ?? []).filter(
+        (p) =>
+          p.enabled &&
+          p.scopes.some((id) => {
+            const range = state.book?.scopes?.[id];
+            return range?.enabled && range.members.includes(sid);
+          }),
+      );
+      const enabled =
+        groups.some((p) => p.rule?.auto) ||
+        ((plan?.rule.auto ?? true) && groups[0]?.rule?.auto !== false);
+      const automatic = groups.filter((p) => enabled && p.rule?.auto !== false);
+      const timed = automatic.filter((p) => p.rule?.times != null);
+      const clocks = [...new Set(automatic.flatMap((p) => p.rule?.times ?? []))].sort();
+      const selected = clocks.includes(at.slice(-5))
+        ? automatic.filter((p) => p.rule?.times == null || p.rule.times.includes(at.slice(-5)))
+        : automatic.length
+          ? automatic
+          : groups;
+      const options = { ...defaults };
+      const providers: Record<string, string> = {
+        topic_analysis_enabled: "topic_provider_id",
+        golden_quote_analysis_enabled: "golden_quote_provider_id",
+        chat_quality_analysis_enabled: "quality_provider_id",
+        user_title_analysis_enabled: "user_title_provider_id",
+      };
+      for (const p of selected) {
+        const values = { ...p.options };
+        for (const [key, provider] of Object.entries(providers)) {
+          if (
+            values[key as keyof typeof defaults] === true &&
+            values.llm_provider_id != null &&
+            values[provider as keyof typeof defaults] == null
+          )
+            Object.assign(values, { [provider]: values.llm_provider_id });
+        }
+        for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+          const value = values[key];
+          if (
+            value != null &&
+            (options[key] == null || (providers[key] && value === true && options[key] === false))
+          ) {
+            Object.assign(options, { [key]: value });
+            sources[key] = p.name;
+          }
+        }
+      }
       function field<K extends keyof typeof base>(
         key: K,
         fallback: NonNullable<(typeof base)[K]>,
       ): NonNullable<(typeof base)[K]> {
         const rule = live && member && !active?.slot ? active?.rule : undefined;
-        sources[key] =
-          rule?.[key] != null
-            ? "临时"
-            : binding?.rule?.[key] != null
-              ? "本群"
-              : plan?.rule[key] != null
-                ? plan.name
-                : "插件默认";
-        return rule?.[key] ?? binding?.rule?.[key] ?? plan?.rule[key] ?? fallback;
+        const layers: [string, typeof base | undefined][] = [
+          ["临时", rule],
+          ["本群", binding?.rule],
+        ];
+        if (timed.length)
+          layers.push([timed.map((p) => p.name).join("、"), { ...base, times: clocks }]);
+        const enabled = automatic.filter((p) => p.rule?.auto);
+        if (enabled.length)
+          layers.push([enabled.map((p) => p.name).join("、"), { ...base, auto: true }]);
+        for (const p of selected) layers.push([p.name, p.rule]);
+        if (plan) layers.push([plan.name, plan.rule]);
+        for (const [name, layer] of layers) {
+          const value = layer?.[key];
+          if (value != null) {
+            sources[key] = name;
+            return value;
+          }
+        }
+        sources[key] = "插件默认";
+        return fallback;
       }
       const slot = live && active?.slot === at;
       const auto = field("auto", true),
@@ -110,6 +206,8 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       const paused = !!(live && !member && (slot || (active?.exclusive && !active.slot)));
       return {
         allowed: true,
+        profiles: selected.map((p) => p.name),
+        options,
         auto: slot && member ? true : auto,
         times: slot && member ? [at.slice(-5)] : times,
         mode,
