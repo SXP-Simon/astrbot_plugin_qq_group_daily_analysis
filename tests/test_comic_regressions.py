@@ -228,6 +228,7 @@ def load_config_manager_class(plugin_data_dir: Path):
         "ensure_group",
         "_get_scalar",
         "_profile_value",
+        "_resource_value",
         "_listed",
         "matches_incremental_list",
         "_get_number",

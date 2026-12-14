@@ -141,8 +141,33 @@ class ConfigManager:
         if not run or run.options is None:
             run = self.capture_profile(sid)
         if run.options:
-            return run.options.model_dump(exclude_none=True).get(key, fallback)
+            return run.options.model_dump(include={key}, exclude_none=True).get(
+                key, fallback
+            )
         return fallback
+
+    def _resource_value(self, section: str, key: str) -> object:
+        """从执行快照读取方案内容，管理界面始终使用现有配置。
+
+        Args:
+            section: 方案分组。
+            key: 方案字段。
+
+        Returns:
+            触发时的已安装资源。
+        """
+        run = current_profile.get()
+        trace = TraceContext.current()
+        if not run and trace and trace.platform and trace.group_id:
+            if not trace.profile_snapshot:
+                trace.bind_profile(
+                    self.capture_profile(
+                        f"{trace.platform}:GroupMessage:{trace.group_id}"
+                    )
+                )
+            run = trace.profile_snapshot
+        value = self.get_group(section).get(key)
+        return run.resource(section, key, value) if run else value
 
     def _listed(self, sid: str, kind: ListKind) -> bool:
         """配置组只补充当前模式的名单成员，不能变更权限模式或宿主开关。"""
@@ -474,7 +499,9 @@ class ConfigManager:
 
     def get_output_format(self) -> list[str]:
         """获取输出格式"""
-        val = self.get_group("basic").get("output_format", ["image"])
+        val = self._profile_value(
+            "output_format", self.get_group("basic").get("output_format", ["image"])
+        )
         if is_object_list(val):
             return [item for item in val if isinstance(item, str)]
         return [val] if isinstance(val, str) else ["image"]
@@ -656,6 +683,7 @@ class ConfigManager:
         value = self.get_group("basic").get("report_language")
         if value is None:
             value = self.get_group("t2i_rendering").get("report_language", "auto")
+        value = self._profile_value("report_language", value)
         return value if isinstance(value, str) else "auto"
 
     def get_t2i_resource_config(
@@ -823,51 +851,49 @@ class ConfigManager:
             "群聊分析报告_${group_id}_${date}_${ulid}.html",
         )
 
+    def _analysis_prompt(self, group: str, style: str) -> str:
+        """优先读取选定方案，方案缺失时保留当前已启用的正文。
+
+        Args:
+            group: 提示词分组键。
+            style: 模块提示词键。
+
+        Returns:
+            可用的提示词正文，未配置时返回空串。
+        """
+        config = self._resource_value("prompts", group)
+        if not is_string_mapping(config):
+            return ""
+        selected = self._profile_value(f"{style}_scheme", None)
+        rows = config.get(f"{style}_schemes")
+        if selected and is_object_list(rows):
+            for row in rows:
+                if is_string_mapping(row) and row.get("name") == selected:
+                    if row.get("selected") is True:
+                        break
+                    text = row.get("text")
+                    if isinstance(text, str) and text.strip():
+                        return text
+        current = config.get(style)
+        return current if isinstance(current, str) else ""
+
     def get_topic_analysis_prompt(self, style: str = "topic_prompt") -> str:
         """获取话题分析提示词模板"""
-        prompts_config = self.get_group("prompts").get("topic_analysis_prompts", {})
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("topic_analysis_prompts", style)
 
     def get_user_title_analysis_prompt(self, style: str = "user_title_prompt") -> str:
         """获取用户称号分析提示词模板"""
-        prompts_config = self.get_group("prompts").get(
-            "user_title_analysis_prompts", {}
-        )
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("user_title_analysis_prompts", style)
 
     def get_golden_quote_analysis_prompt(
         self, style: str = "golden_quote_v2_prompt"
     ) -> str:
         """获取金句分析提示词模板"""
-        prompts_config = self.get_group("prompts").get(
-            "golden_quote_analysis_prompts", {}
-        )
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("golden_quote_analysis_prompts", style)
 
     def get_quality_analysis_prompt(self, style: str = "quality_v2_prompt") -> str:
         """获取聊天质量分析提示词模板"""
-        prompts_config = self.get_group("prompts").get("quality_analysis_prompts", {})
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("quality_analysis_prompts", style)
 
     def set_quality_analysis_prompt(self, prompt: str):
         """设置聊天质量分析提示词模板"""
@@ -895,13 +921,7 @@ class ConfigManager:
 
     def get_quality_summary_prompt(self, style: str = "quality_summary_prompt") -> str:
         """获取聊天质量汇总分析提示词模板"""
-        prompts_config = self.get_group("prompts").get("quality_analysis_prompts", {})
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("quality_analysis_prompts", style)
 
     def set_topic_analysis_prompt(self, prompt: str):
         """设置话题分析提示词模板"""
@@ -1177,6 +1197,7 @@ class ConfigManager:
         val = self.get_group("basic").get("report_template")
         if not val:
             val = cast("dict[str, object]", self.config).get("report_template")
+        val = self._profile_value("report_template", val)
         return str(val).strip() if val else "HatsuneMiku"
 
     def select_report_template(self, formats: Sequence[str]) -> str:
@@ -1196,7 +1217,9 @@ class ConfigManager:
                     return name.strip()
 
         fixed = self.get_report_template()
-        raw_pool = self.get_group("basic").get("report_template_pool")
+        raw_pool = self._profile_value(
+            "report_template_pool", self.get_group("basic").get("report_template_pool")
+        )
         if not is_object_list(raw_pool) or not {"image", "html"}.intersection(formats):
             return fixed
         pool = {
@@ -1250,14 +1273,22 @@ class ConfigManager:
 
     def get_profile_display_mode(self) -> str:
         """获取人格标签展示模式。"""
-        mode = str(self.get_group("basic").get("profile_display_mode", "mbti")).lower()
+        mode = str(
+            self._profile_value(
+                "profile_display_mode",
+                self.get_group("basic").get("profile_display_mode", "mbti"),
+            )
+        ).lower()
         if mode not in {"mbti", "sbti", "acgti"}:
             return "mbti"
         return mode
 
     def get_profile_image_opacity(self) -> float:
         """获取人格背景图透明度。"""
-        value = self.get_group("basic").get("profile_image_opacity", 0.12)
+        value = self._profile_value(
+            "profile_image_opacity",
+            self.get_group("basic").get("profile_image_opacity", 0.12),
+        )
         try:
             if not isinstance(value, (str, int, float)):
                 raise TypeError("配置值必须是数值")
@@ -1268,7 +1299,10 @@ class ConfigManager:
     def get_profile_image_size_mode(self) -> str:
         """获取人格背景图尺寸模式。"""
         mode = str(
-            self.get_group("basic").get("profile_image_size_mode", "contain")
+            self._profile_value(
+                "profile_image_size_mode",
+                self.get_group("basic").get("profile_image_size_mode", "contain"),
+            )
         ).lower()
         if mode not in {"contain", "cover"}:
             return "contain"
@@ -1299,7 +1333,10 @@ class ConfigManager:
     def get_group_album_strict_mode(self) -> bool:
         """获取群相册上传严格模式开关。"""
         return bool(
-            self.get_group("qq_group_upload").get("group_album_strict_mode", True)
+            self._profile_value(
+                "group_album_strict_mode",
+                self.get_group("qq_group_upload").get("group_album_strict_mode", True),
+            )
         )
 
     def set_group_album_strict_mode(self, enabled: bool):
@@ -1585,11 +1622,21 @@ class ConfigManager:
 
     def get_enable_comic_album_upload(self) -> bool:
         group = self.get_group("qq_group_upload")
-        return bool(group.get("enable_comic_album_upload", False))
+        return bool(
+            self._profile_value(
+                "enable_comic_album_upload",
+                group.get("enable_comic_album_upload", False),
+            )
+        )
 
     def get_comic_album_name(self) -> str:
         return str(
-            self.get_group("qq_group_upload").get("comic_album_name", "daily_analysis")
+            self._profile_value(
+                "comic_album_name",
+                self.get_group("qq_group_upload").get(
+                    "comic_album_name", "daily_analysis"
+                ),
+            )
         ).strip()
 
     def get_drawing_reference_image(self) -> str:
@@ -1639,7 +1686,7 @@ class ConfigManager:
         Returns:
             角色方案配置；没有可用方案时返回 None。
         """
-        characters = self.get_group("daily_comic").get("comic_characters", [])
+        characters = self._resource_value("daily_comic", "comic_characters")
         enabled_characters: list[ComicCharacterConfig] = []
         for raw_character in characters if is_object_list(characters) else []:
             if not is_string_mapping(raw_character) or not raw_character.get(
@@ -1660,10 +1707,19 @@ class ConfigManager:
                     item for item in references if isinstance(item, str)
                 ]
             enabled_characters.append(character)
+        preferred = self._profile_value("comic_character_name", None)
+        if preferred:
+            for character in enabled_characters:
+                if character.get("name") == preferred:
+                    return character
+            logger.warning("配置组指定的漫画角色不可用，沿用已启用的角色方案")
         if not enabled_characters:
             return None
 
-        if not self.get_group("daily_comic").get("random_daily_comic_character", False):
+        if not self._profile_value(
+            "random_daily_comic_character",
+            self.get_group("daily_comic").get("random_daily_comic_character", False),
+        ):
             return enabled_characters[0]
 
         timezone_name = os.environ.get("TZ", "").strip()
@@ -1730,15 +1786,16 @@ class ConfigManager:
         )
         from .comic_style_rotation import ComicStyle, reserve_comic_style
 
-        if character is not None:
+        preferred = self._profile_value("comic_style_name", None)
+        if character is not None and not preferred:
             prompt = str(character.get("storyboard_prompt", "")).strip()
             if prompt:
                 return prompt
         config = self.get_group("daily_comic")
-        if "comic_styles" not in config:
+        raw = self._resource_value("daily_comic", "comic_styles")
+        if raw is None:
             return self.get_comic_storyboard_prompt() or DEFAULT_COMIC_STORYBOARD_PROMPT
 
-        raw = config.get("comic_styles")
         styles: list[ComicStyle] = []
         for row in raw if is_object_list(raw) else []:
             if not is_string_mapping(row) or row.get("enable", True) is not True:
@@ -1757,18 +1814,31 @@ class ConfigManager:
                 prompt = prompt or preset.prompt
             elif preset_id != "custom" or not (name and prompt):
                 continue
+            if preferred and preferred in (preset_id, name):
+                return prompt
             styles.append(ComicStyle(preset_id, name, prompt))
         if not styles:
             return DEFAULT_COMIC_STORYBOARD_PROMPT
 
-        mode = config.get("comic_style_mode", "fixed")
-        scope = config.get("comic_style_scope", "global")
-        if len(styles) == 1 or mode not in (
-            "sequential",
-            "daily_sequential",
-            "random",
-            "daily_random",
-            "shuffle",
+        if preferred:
+            logger.warning("配置组指定的画风不可用，沿用当前漫画画风方案")
+        mode = self._profile_value(
+            "comic_style_mode", config.get("comic_style_mode", "fixed")
+        )
+        scope = self._profile_value(
+            "comic_style_scope", config.get("comic_style_scope", "global")
+        )
+        if (
+            len(styles) == 1
+            or not isinstance(mode, str)
+            or mode
+            not in (
+                "sequential",
+                "daily_sequential",
+                "random",
+                "daily_random",
+                "shuffle",
+            )
         ):
             return styles[0].prompt
         if scope == "group" and session is None:
@@ -1836,7 +1906,7 @@ class ConfigManager:
         self, style: str = "comic_storyboard_prompt"
     ) -> str:
         """获取分镜生成提示词模板"""
-        prompts_config = self.get_group("prompts").get("comic_analysis_prompts", {})
+        prompts_config = self._resource_value("prompts", "comic_analysis_prompts")
         prompt = (
             prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
         )
