@@ -397,7 +397,9 @@ class SettingsCommandHandler:
             debug_report = self.config_manager.get_incremental_report_immediately()
             if self.auto_scheduler:
                 decision = self.auto_scheduler.plans.resolve(
-                    f"{platform_id}:GroupMessage:{group_id}", datetime.now()
+                    f"{platform_id}:GroupMessage:{group_id}",
+                    datetime.now(),
+                    for_volume=True,
                 )
                 status = "已启用" if decision.allowed else "未启用"
                 auto_status = (
