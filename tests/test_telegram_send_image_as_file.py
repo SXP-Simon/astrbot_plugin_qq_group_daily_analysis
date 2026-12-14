@@ -86,13 +86,25 @@ def test_send_image_as_document_keeps_jpeg_suffix():
 
 def test_send_image_as_document_falls_back_to_photo():
     adapter, client = _make_adapter(send_as_file=True)
-    client.send_document.side_effect = RuntimeError("document send failed")
+    received = []
+
+    def reject_document(*, document: BytesIO, **kwargs):
+        # Telegram 在发出请求之前就会读取整个文件，网络失败时指针已在末尾。
+        document.read()
+        raise RuntimeError("document send failed")
+
+    def capture_photo(*, photo: BytesIO, **kwargs):
+        received.append(photo.read())
+
+    client.send_document.side_effect = reject_document
+    client.send_photo.side_effect = capture_photo
 
     sent = asyncio.run(adapter.send_image("-100", _encode_payload(PNG_BYTES)))
 
     assert sent is True
     client.send_document.assert_awaited_once()
     client.send_photo.assert_awaited_once()
+    assert received == [PNG_BYTES]
 
 
 def test_send_image_without_plugin_instance_uses_photo():

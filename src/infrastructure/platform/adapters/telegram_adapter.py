@@ -603,6 +603,9 @@ class TelegramAdapter(PlatformAdapter[object]):
                         )
                         return True
                     except Exception as document_error:
+                        # SDK 可能已读完文件，回退发送图片前需要从头读取。
+                        if isinstance(file_obj, BytesIO):
+                            file_obj.seek(0)
                         logger.warning(
                             "[Telegram] 以文件形式发送图片失败，"
                             f"回退为图片消息: {document_error}"
