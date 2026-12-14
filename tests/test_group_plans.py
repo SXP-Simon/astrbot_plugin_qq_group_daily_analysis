@@ -232,7 +232,10 @@ def test_trial_requires_both_permissions_and_explicit_delivery():
             guard.return_value = True
         routes.tasks.enqueue_trial.assert_not_awaited()
         await routes.execute(cmd)
-        routes.tasks.enqueue_trial.assert_awaited_once_with({C: "456"}, send=False)
+        routes.tasks.enqueue_trial.assert_awaited_once()
+        args = routes.tasks.enqueue_trial.await_args
+        assert args.args == ({C: "456"},) and not args.kwargs["send"]
+        assert args.kwargs["snapshots"][C].sid == C
         assert scheduler.plans.state.revision == 0
 
     asyncio.run(scenario())
@@ -466,3 +469,60 @@ def test_legacy_daily_times_register_once():
     cron = Mock()
     scheduler._schedule_report_time_jobs(cron)
     assert cron.add_job.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_trial_freezes_requested_minute_without_other_reports():
+    """试跑在异步排队前固定指定分钟的模块。"""
+    scheduler, routes = setup_scheduler()
+    book = profile_book()
+    book.profiles[1].rule.times = ["22:00"]
+    await scheduler.plans.save(State(book=book))
+    await routes.execute(PlanRequest(action="trial", kind="trial", scope="a",
+        at="2026-12-14T21:00", revision=scheduler.plans.state.revision))
+    snapshot = routes.tasks.enqueue_trial.await_args.kwargs["snapshots"][A]
+    assert snapshot.profiles == ["金句"]
+    assert snapshot.options.llm_retries == 0
+    assert snapshot.options.topic_analysis_enabled is False
+
+
+@pytest.mark.asyncio
+async def test_execution_profile_survives_edits_restart_and_rejects_other_instance(tmp_path, monkeypatch):
+    """同号不同平台并发隔离，历史任务沿用触发时配置且不保存认证信息。"""
+    from src.infrastructure.persistence.trace_sqlite_store import TraceSQLiteStore
+    from src.shared import trace_context
+    from src.shared.trace_context import TraceContext
+    path = tmp_path / "traces.db"
+    store = TraceSQLiteStore(path)
+    monkeypatch.setattr(trace_context, "_global_trace_store", store)
+    cfg = ConfigManager.__new__(ConfigManager)
+    cfg.config = {"llm":{"llm_provider_id":"base","llm_retries":1,"api_key":"secret"}}
+    cfg.group_profiles = profile_book().active_profiles()
+    snapshots = [cfg.capture_profile(sid) for sid in [A, B]]
+    cfg.config["llm"]["llm_provider_id"] = "new"
+    cfg.group_profiles.clear()
+
+    async def execute(snapshot):
+        platform = snapshot.sid.split(":")[0]
+        with profile_run(snapshot.sid, snapshot=snapshot):
+            trace = await TraceContext.set_async("run-"+platform, group_id="123", platform=platform)
+            trace.metadata.update(override_provider_id="once", selected_report_template="ATRI")
+            await trace.persist_snapshot_async()
+            await asyncio.sleep(0)
+            return cfg.get_llm_provider_id(), cfg.get_llm_retries()
+    assert await asyncio.gather(*(execute(item) for item in snapshots)) == [("q",0),("base",1)]
+    assert "secret" not in str(store.get_trace("run-one"))
+    monkeypatch.setattr(trace_context, "_global_trace_store", TraceSQLiteStore(path))
+    restored = await TraceContext.archived_profile("run-one", A)
+    assert restored.profiles == ["金句","话题","晚报"]
+    with TraceContext.isolated():
+        trace = TraceContext.get_or_create("resume","123",platform="one", auto_bind=True)
+        trace.metadata["override_provider_id"] = "explicit"
+        trace.bind_profile(restored)
+        assert cfg.get_llm_provider_id() == "q"
+        assert trace.metadata["override_template_name"] == "ATRI"
+        assert trace.metadata["override_provider_id"] == "explicit"
+    with pytest.raises(ValueError, match="不匹配"):
+        await TraceContext.archived_profile("run-one", B)
+    assert await TraceContext.archived_profile("old", A) is None
+    assert cfg.get_llm_provider_id() == "new"

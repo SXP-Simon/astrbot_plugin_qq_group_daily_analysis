@@ -74,6 +74,8 @@ async def test_webui_trigger_can_be_cancelled_during_analysis_or_typst(
                         await asyncio.Event().wait()
 
     service = MagicMock()
+    from src.shared.profile_context import ProfileRun
+    service.config_manager.capture_profile.side_effect = lambda sid: ProfileRun.capture(sid, lambda _: {})
     service.is_group_running.return_value = False
     service.bot_manager.resolve_platform_id.side_effect = lambda value: value
     service.execute_daily_analysis = AsyncMock(side_effect=execute)

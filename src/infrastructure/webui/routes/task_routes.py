@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, cast
 from ....domain.value_objects.task_event import TaskEvent
 from ....domain.value_objects.task_status import TaskStatus
 from ....shared.constants import AnalysisStage
+from ....shared.profile_context import ProfileRun, profile_run
 from ....shared.trace_context import TraceContext
 from ....shared.type_guards import is_string_mapping
 from ....utils.logger import logger
@@ -126,6 +127,10 @@ class TaskRoutes:
                     )
                 platform = next(iter(adapters))
             platform = self.analysis_service.bot_manager.resolve_platform_id(platform)
+            if not self.analysis_service.is_target_allowed(group_id, platform):
+                return error_response(
+                    "目标群未通过基础名单或宿主未启用插件", status_code=403
+                )
             if self.analysis_service.is_group_running(
                 group_id, "daily", platform
             ) or self.active_task_manager.is_analysis_running(group_id, platform):
@@ -197,7 +202,13 @@ class TaskRoutes:
             logger.error(f"触发分析任务异常: {e}", exc_info=True)
             return error_response(str(e), status_code=500)
 
-    async def enqueue_trial(self, members: dict[str, str], *, send: bool) -> list[str]:
+    async def enqueue_trial(
+        self,
+        members: dict[str, str],
+        *,
+        send: bool,
+        snapshots: dict[str, ProfileRun] | None = None,
+    ) -> list[str]:
         """在同一提交锁内先校验全部会话，复用手动任务面板。"""
         if not self.analysis_service or not self.report_dispatcher:
             raise ValueError("报告服务尚未就绪")
@@ -227,6 +238,7 @@ class TaskRoutes:
                         "template_name": None,
                     },
                     web_only=not send,
+                    snapshot=snapshots[sid] if snapshots else None,
                 )
                 queued.append(trace_id)
             return queued
@@ -237,19 +249,24 @@ class TaskRoutes:
         trigger_dto: TaskTriggerRequestDTO,
         *,
         web_only: bool = False,
+        snapshot: ProfileRun | None = None,
     ) -> None:
         """登记已校验的手动任务。"""
-        asyncio_task = asyncio.create_task(
-            self._run_triggered_task(
-                trace_id=trace_id,
-                group_id=trigger_dto["group_id"],
-                group_name=trigger_dto["group_name"],
-                platform=trigger_dto["platform"],
-                provider_id=trigger_dto.get("provider_id"),
-                template_name=trigger_dto.get("template_name"),
-                web_only=web_only,
+        sid = f"{trigger_dto['platform']}:GroupMessage:{trigger_dto['group_id']}"
+        if snapshot is None and self.analysis_service:
+            snapshot = self.analysis_service.config_manager.capture_profile(sid)
+        with profile_run(sid, snapshot=snapshot):
+            asyncio_task = asyncio.create_task(
+                self._run_triggered_task(
+                    trace_id=trace_id,
+                    group_id=trigger_dto["group_id"],
+                    group_name=trigger_dto["group_name"],
+                    platform=trigger_dto["platform"],
+                    provider_id=trigger_dto.get("provider_id"),
+                    template_name=trigger_dto.get("template_name"),
+                    web_only=web_only,
+                )
             )
-        )
 
         await self.active_task_manager.register_task(
             task_id=trace_id,
@@ -389,6 +406,8 @@ class TaskRoutes:
                     status_code=400,
                 )
             platform = self.analysis_service.bot_manager.resolve_platform_id(platform)
+            if not self.analysis_service.is_target_allowed(group_id, platform):
+                return error_response("原任务所属群当前无分析权限", status_code=403)
             if self.analysis_service.is_group_running(
                 group_id, "daily", platform
             ) or self.active_task_manager.is_analysis_running(group_id, platform):

@@ -15,6 +15,7 @@ from ....domain.value_objects.group_plan import (
     PreviewRow,
     Temporary,
 )
+from ....shared.profile_context import ProfileRun
 from ....utils.logger import logger
 from ..web_compat import WebApiResponse, error_response, json_response, request
 
@@ -171,7 +172,16 @@ class GroupPlanRoutes:
                 if cmd.kind != "trial" or not selected:
                     raise ValueError("请明确选择试跑范围")
                 queued = await self.tasks.enqueue_trial(
-                    {sid: names[sid] for sid in sorted(selected)}, send=cmd.send
+                    {sid: names[sid] for sid in sorted(selected)},
+                    send=cmd.send,
+                    snapshots={
+                        sid: ProfileRun.capture(
+                            sid,
+                            scheduler.config_manager.get_group,
+                            plans.resolve(sid, at, state=candidate),
+                        )
+                        for sid in selected
+                    },
                 )
             if action in ("save", "restore", "activate"):
                 await plans.save(candidate)

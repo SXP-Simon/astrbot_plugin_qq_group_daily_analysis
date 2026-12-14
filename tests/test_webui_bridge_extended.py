@@ -207,6 +207,8 @@ async def test_api_trigger_task_duplicate_rejection(bridge_setup):
         assert "正在执行中" in err_msg
 
     # 2. 模拟该群空闲，允许触发
+    from src.shared.profile_context import ProfileRun
+    analysis_svc.config_manager.capture_profile.side_effect = lambda sid: ProfileRun.capture(sid, lambda _: {})
     analysis_svc.is_group_running = Mock(return_value=False)
     analysis_svc.execute_daily_analysis = AsyncMock(return_value={"success": True})
 
