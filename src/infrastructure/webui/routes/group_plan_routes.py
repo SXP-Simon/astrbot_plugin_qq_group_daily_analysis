@@ -84,7 +84,9 @@ class GroupPlanRoutes:
             async def identify(pid: str, gid: str) -> None:
                 sid = f"{pid}:GroupMessage:{gid}"
                 names[sid] = gid
-                if action == "load" and plans.allowed(sid):
+                # 群发现已按宿主开关过滤。管理员编辑空白名单时也需要先看到群名。
+                # 分析权限仍由计划解析、激活和试跑分别校验。
+                if action == "load":
                     async with limit:
                         try:
                             names[sid] = await asyncio.wait_for(

@@ -100,6 +100,27 @@ def test_preview_matches_target_selection(hour, minute, expected):
     asyncio.run(scenario())
 
 
+def test_empty_allowlist_can_find_group_names_without_authorizing_analysis():
+    """管理员可按名称选群，但读取名称不会授予执行权限。"""
+
+    async def scenario():
+        scheduler, routes = setup_scheduler()
+        scheduler.config_manager.is_group_allowed.return_value = False
+        result = await routes.execute(PlanRequest(action="load"))
+        assert {row.sid for row in result.rows if row.name == "群聊"} == {A, B, C}
+        assert not any(
+            row.effective.allowed or row.effective.volume for row in result.rows
+        )
+        with pytest.raises(ValueError, match="无权限"):
+            await routes.execute(
+                PlanRequest(action="trial", kind="trial", scope="test")
+            )
+        routes.tasks.enqueue_trial.assert_not_awaited()
+        scheduler.plugin_instance.put_kv_data.assert_not_awaited()
+
+    asyncio.run(scenario())
+
+
 def test_inherit_and_clear_have_distinct_meanings():
     scheduler, _ = setup_scheduler()
     plans = scheduler.plans
