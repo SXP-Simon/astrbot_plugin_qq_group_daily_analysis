@@ -10,12 +10,18 @@ from runpy import run_path
 from typing import cast
 
 if __package__:
+    from .group_plan_spec import GROUP_SCHEMAS as _group_schemas
     from .managed_data_spec import FILE_PATHS as _file_paths
     from .managed_data_spec import FILE_SCHEMAS as _file_schemas
     from .managed_data_spec import RECORD_PATHS as _record_paths
     from .managed_data_spec import RECORD_SCHEMAS as _record_schemas
 else:
     # 独立导出脚本不初始化插件包，避免依赖已启动的 AstrBot 宿主。
+
+    _group_schemas = cast(
+        "dict[str, object]",
+        run_path(str(Path(__file__).with_name("group_plan_spec.py")))["GROUP_SCHEMAS"],
+    )
     _managed_specs = run_path(str(Path(__file__).with_name("managed_data_spec.py")))
     _file_paths = cast("dict[str, object]", _managed_specs["FILE_PATHS"])
     _file_schemas = cast("dict[str, object]", _managed_specs["FILE_SCHEMAS"])
@@ -39,6 +45,41 @@ def generate_openapi_spec() -> dict[str, object]:
         "paths": {
             **_file_paths,
             **_record_paths,
+            "/config/group-plans": {
+                "post": {
+                    "summary": "管理群聊范围、分析计划和临时调试",
+                    "operationId": "manageGroupPlans",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GroupPlanRequest"
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "计划和逐群判定结果",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "required": ["status", "data"],
+                                        "properties": {
+                                            "status": {"const": "ok"},
+                                            "data": {
+                                                "$ref": "#/components/schemas/GroupPlanResponse"
+                                            },
+                                        },
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
+            },
             "/config/host-llm": {
                 "get": {
                     "summary": "只读查询宿主默认或群会话的模型配置",
@@ -1433,6 +1474,7 @@ def generate_openapi_spec() -> dict[str, object]:
         "components": {
             "schemas": {
                 **_file_schemas,
+                **_group_schemas,
                 **_record_schemas,
                 "CircuitBreakerSnapshot": {
                     "type": "object",

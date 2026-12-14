@@ -239,6 +239,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/group-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 管理群聊范围、分析计划和临时调试 */
+        post: operations["manageGroupPlans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/host-llm": {
         parameters: {
             query?: never;
@@ -931,6 +948,123 @@ export interface components {
             received: number;
             total: number;
             complete: boolean;
+        };
+        GroupBinding: {
+            /** @default  */
+            plan: string;
+            rule?: components["schemas"]["GroupRule"];
+        };
+        GroupBook: {
+            scopes?: {
+                [key: string]: components["schemas"]["GroupScope"];
+            };
+            plans?: {
+                [key: string]: components["schemas"]["GroupPlan"];
+            };
+            bindings?: {
+                [key: string]: components["schemas"]["GroupBinding"];
+            };
+        };
+        GroupPlan: {
+            name: string;
+            rule: components["schemas"]["GroupRule"];
+        };
+        GroupRule: {
+            /** @default null */
+            auto: boolean | null;
+            /** @default null */
+            times: string[] | null;
+            /** @default null */
+            mode: ("traditional" | "incremental") | null;
+            /** @default null */
+            batch: number | null;
+            /** @default null */
+            immediate: boolean | null;
+        };
+        GroupScope: {
+            name: string;
+            members: string[];
+            /** @default true */
+            enabled: boolean;
+        };
+        GroupPlanRequest: {
+            /** @enum {string} */
+            action: "load" | "status" | "save" | "preview" | "activate" | "restore" | "trial";
+            /** @default 0 */
+            revision: number;
+            /** @default null */
+            book: components["schemas"]["GroupBook"] | null;
+            /** @default  */
+            scope: string;
+            /**
+             * @default regular
+             * @enum {string}
+             */
+            kind: "regular" | "trial" | "slot" | "duration";
+            /** @default  */
+            at: string;
+            /** @default  */
+            until: string;
+            rule?: components["schemas"]["GroupRule"];
+            /** @default false */
+            exclusive: boolean;
+            /** @default false */
+            pause: boolean;
+            /** @default false */
+            send: boolean;
+        };
+        GroupDecision: {
+            allowed: boolean;
+            auto: boolean;
+            times: string[];
+            /** @enum {string} */
+            mode: "traditional" | "incremental";
+            batch: number;
+            immediate: boolean;
+            /** @default false */
+            due: boolean;
+            /** @default false */
+            volume: boolean;
+            /** @default false */
+            paused: boolean;
+            sources?: {
+                [key: string]: string;
+            };
+        };
+        GroupPreviewRow: {
+            sid: string;
+            name: string;
+            online: boolean;
+            running: boolean;
+            regular: components["schemas"]["GroupDecision"];
+            effective: components["schemas"]["GroupDecision"];
+            selected: boolean;
+        };
+        GroupState: {
+            /** @default 0 */
+            revision: number;
+            book?: components["schemas"]["GroupBook"];
+            /** @default null */
+            temporary: components["schemas"]["GroupTemporary"] | null;
+        };
+        GroupTemporary: {
+            name: string;
+            members: string[];
+            until: number;
+            /** @default  */
+            slot: string;
+            /** @default false */
+            exclusive: boolean;
+            /** @default false */
+            pause: boolean;
+            rule?: components["schemas"]["GroupRule"];
+        };
+        GroupPlanResponse: {
+            state: components["schemas"]["GroupState"];
+            now: string;
+            until: string;
+            rows: components["schemas"]["GroupPreviewRow"][];
+            queued: string[];
         };
         RecordLocator: {
             kind: string;
@@ -2153,6 +2287,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    manageGroupPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description 计划和逐群判定结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "ok";
+                        data: components["schemas"]["GroupPlanResponse"];
+                    };
+                };
             };
         };
     };

@@ -1,0 +1,233 @@
+"""群计划接口的独立契约。导出环境不依赖 AstrBot 或 Pydantic。"""
+
+GROUP_SCHEMAS: dict[str, object] = {
+    "GroupBinding": {
+        "additionalProperties": False,
+        "properties": {
+            "plan": {"default": "", "type": "string"},
+            "rule": {"$ref": "#/components/schemas/GroupRule"},
+        },
+        "type": "object",
+    },
+    "GroupBook": {
+        "additionalProperties": False,
+        "properties": {
+            "scopes": {
+                "additionalProperties": {"$ref": "#/components/schemas/GroupScope"},
+                "propertyNames": {"maxLength": 64, "minLength": 1},
+                "type": "object",
+            },
+            "plans": {
+                "additionalProperties": {"$ref": "#/components/schemas/GroupPlan"},
+                "propertyNames": {"maxLength": 64, "minLength": 1},
+                "type": "object",
+            },
+            "bindings": {
+                "patternProperties": {
+                    "^[^:\\s]+:GroupMessage:\\S+$": {
+                        "$ref": "#/components/schemas/GroupBinding"
+                    }
+                },
+                "propertyNames": {"maxLength": 512},
+                "type": "object",
+            },
+        },
+        "type": "object",
+    },
+    "GroupPlan": {
+        "additionalProperties": False,
+        "properties": {
+            "name": {"maxLength": 64, "minLength": 1, "type": "string"},
+            "rule": {"$ref": "#/components/schemas/GroupRule"},
+        },
+        "required": ["name", "rule"],
+        "type": "object",
+    },
+    "GroupRule": {
+        "additionalProperties": False,
+        "properties": {
+            "auto": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "default": None},
+            "times": {
+                "anyOf": [
+                    {
+                        "items": {
+                            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+                            "type": "string",
+                        },
+                        "type": "array",
+                    },
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "mode": {
+                "anyOf": [
+                    {"enum": ["traditional", "incremental"], "type": "string"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "batch": {
+                "anyOf": [
+                    {"maximum": 100000, "minimum": 1, "type": "integer"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+            "immediate": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
+        },
+        "type": "object",
+    },
+    "GroupScope": {
+        "additionalProperties": False,
+        "properties": {
+            "name": {"maxLength": 64, "minLength": 1, "type": "string"},
+            "members": {
+                "items": {
+                    "maxLength": 512,
+                    "pattern": "^[^:\\s]+:GroupMessage:\\S+$",
+                    "type": "string",
+                },
+                "minItems": 1,
+                "type": "array",
+            },
+            "enabled": {"default": True, "type": "boolean"},
+        },
+        "required": ["name", "members"],
+        "type": "object",
+    },
+    "GroupPlanRequest": {
+        "additionalProperties": False,
+        "properties": {
+            "action": {
+                "enum": [
+                    "load",
+                    "status",
+                    "save",
+                    "preview",
+                    "activate",
+                    "restore",
+                    "trial",
+                ],
+                "type": "string",
+            },
+            "revision": {"default": 0, "type": "integer"},
+            "book": {
+                "anyOf": [{"$ref": "#/components/schemas/GroupBook"}, {"type": "null"}],
+                "default": None,
+            },
+            "scope": {"default": "", "type": "string"},
+            "kind": {
+                "default": "regular",
+                "enum": ["regular", "trial", "slot", "duration"],
+                "type": "string",
+            },
+            "at": {"default": "", "type": "string"},
+            "until": {"default": "", "type": "string"},
+            "rule": {"$ref": "#/components/schemas/GroupRule"},
+            "exclusive": {"default": False, "type": "boolean"},
+            "pause": {"default": False, "type": "boolean"},
+            "send": {"default": False, "type": "boolean"},
+        },
+        "required": ["action"],
+        "type": "object",
+    },
+    "GroupDecision": {
+        "additionalProperties": False,
+        "properties": {
+            "allowed": {"type": "boolean"},
+            "auto": {"type": "boolean"},
+            "times": {"items": {"type": "string"}, "type": "array"},
+            "mode": {"enum": ["traditional", "incremental"], "type": "string"},
+            "batch": {"type": "integer"},
+            "immediate": {"type": "boolean"},
+            "due": {"default": False, "type": "boolean"},
+            "volume": {"default": False, "type": "boolean"},
+            "paused": {"default": False, "type": "boolean"},
+            "sources": {"additionalProperties": {"type": "string"}, "type": "object"},
+        },
+        "required": ["allowed", "auto", "times", "mode", "batch", "immediate"],
+        "type": "object",
+    },
+    "GroupPreviewRow": {
+        "additionalProperties": False,
+        "properties": {
+            "sid": {
+                "maxLength": 512,
+                "pattern": "^[^:\\s]+:GroupMessage:\\S+$",
+                "type": "string",
+            },
+            "name": {"type": "string"},
+            "online": {"type": "boolean"},
+            "running": {"type": "boolean"},
+            "regular": {"$ref": "#/components/schemas/GroupDecision"},
+            "effective": {"$ref": "#/components/schemas/GroupDecision"},
+            "selected": {"type": "boolean"},
+        },
+        "required": [
+            "sid",
+            "name",
+            "online",
+            "running",
+            "regular",
+            "effective",
+            "selected",
+        ],
+        "type": "object",
+    },
+    "GroupState": {
+        "additionalProperties": False,
+        "properties": {
+            "revision": {"default": 0, "type": "integer"},
+            "book": {"$ref": "#/components/schemas/GroupBook"},
+            "temporary": {
+                "anyOf": [
+                    {"$ref": "#/components/schemas/GroupTemporary"},
+                    {"type": "null"},
+                ],
+                "default": None,
+            },
+        },
+        "type": "object",
+    },
+    "GroupTemporary": {
+        "additionalProperties": False,
+        "properties": {
+            "name": {"maxLength": 64, "minLength": 1, "type": "string"},
+            "members": {
+                "items": {
+                    "maxLength": 512,
+                    "pattern": "^[^:\\s]+:GroupMessage:\\S+$",
+                    "type": "string",
+                },
+                "minItems": 1,
+                "type": "array",
+            },
+            "until": {"type": "integer"},
+            "slot": {"default": "", "type": "string"},
+            "exclusive": {"default": False, "type": "boolean"},
+            "pause": {"default": False, "type": "boolean"},
+            "rule": {"$ref": "#/components/schemas/GroupRule"},
+        },
+        "required": ["name", "members", "until"],
+        "type": "object",
+    },
+    "GroupPlanResponse": {
+        "additionalProperties": False,
+        "properties": {
+            "state": {"$ref": "#/components/schemas/GroupState"},
+            "now": {"type": "string"},
+            "until": {"type": "string"},
+            "rows": {
+                "items": {"$ref": "#/components/schemas/GroupPreviewRow"},
+                "type": "array",
+            },
+            "queued": {"items": {"type": "string"}, "type": "array"},
+        },
+        "required": ["state", "now", "until", "rows", "queued"],
+        "type": "object",
+    },
+}
