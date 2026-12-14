@@ -10,6 +10,10 @@ import {
   type Book,
   type useGroupPlans,
 } from "@/widgets/group-plans/model/useGroupPlans";
+import { AdditionalOptions } from "./OptionFields";
+import { ImpactPreview } from "./ImpactPreview";
+import { emptyOptions } from "@/shared/api/groupOptions";
+import type { ProfileProps } from "./ProfileEditor";
 import { RuleFields } from "./RuleFields";
 
 export type VM = ReturnType<typeof useGroupPlans>;
@@ -85,12 +89,14 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
     .filter(({ sid, row }) =>
       (sid + " " + row?.name).toLowerCase().includes(query.trim().toLowerCase()),
     );
+  const [draftKey] = useState(() => "scope-" + Date.now());
+  const next = { ...book, scopes: { ...book.scopes, [id || draftKey]: item } };
   const save = async () => {
-    const key = id || "scope-" + Date.now();
+    const key = id || draftKey;
     if (
       await vm.submit({
         action: "save",
-        book: { ...book, scopes: { ...book.scopes, [key]: item } },
+        book: next,
       })
     )
       select(key);
@@ -235,6 +241,7 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
             添加
           </Button>
         </div>
+        <ImpactPreview vm={vm} book={next} disabled={!item.name.trim() || !members.size} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground">
             已选 {members.size} 个群 · 配置组随范围更新，已批量绑定的计划保持不变
@@ -249,12 +256,23 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
   );
 }
 
-export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
+export function PlanEditor({
+  vm,
+  single,
+  resources,
+}: {
+  vm: VM;
+  single: boolean;
+  resources: ProfileProps;
+}) {
   const { book, data } = vm;
   const rows = data?.rows ?? [];
   const [sid, setSid] = useState(rows[0]?.sid ?? "");
   const [id, select] = useState(
     single ? (book.bindings[sid]?.plan ?? "") : (Object.keys(book.plans)[0] ?? ""),
+  );
+  const [options, setOptions] = useState(
+    (single ? book.bindings[sid] : book.plans[id])?.options ?? emptyOptions,
   );
   const [name, rename] = useState(book.plans[id]?.name ?? "");
   const [rule, setRule] = useState(
@@ -266,12 +284,18 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
   const bound = Object.values(book.bindings).filter((b) => id && b.plan === id).length;
   const added = members.filter((s) => !id || book.bindings[s]?.plan !== id).length;
   const conflicts = members.filter((s) => book.bindings[s]?.plan && book.bindings[s].plan !== id);
+  const [draftKey] = useState(() => "plan-" + Date.now());
+  const key = id || draftKey;
+  const next = single
+    ? { ...book, bindings: { ...book.bindings, [sid]: { plan: id, rule, options } } }
+    : bindRange(
+        { ...book, plans: { ...book.plans, [key]: { name, rule, options } } },
+        members,
+        key,
+      );
+  if (single && !id && Object.values({ ...rule, ...options }).every((v) => v == null))
+    delete next.bindings[sid];
   const save = async () => {
-    const key = id || "plan-" + Date.now();
-    const next = single
-      ? { ...book, bindings: { ...book.bindings, [sid]: { plan: id, rule } } }
-      : bindRange({ ...book, plans: { ...book.plans, [key]: { name, rule } } }, members, key);
-    if (single && !id && Object.values(rule).every((v) => v === null)) delete next.bindings[sid];
     if ((await vm.submit({ action: "save", book: next })) && !single) {
       select(key);
       setScope("");
@@ -293,6 +317,7 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
               onChange={(e) => {
                 const key = e.target.value;
                 setSid(key);
+                setOptions(book.bindings[key]?.options ?? emptyOptions);
                 select(book.bindings[key]?.plan ?? "");
                 setRule(book.bindings[key]?.rule ?? inherit);
               }}
@@ -314,6 +339,7 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
               select(key);
               if (!single) {
                 rename(book.plans[key]?.name ?? "");
+                setOptions(book.plans[key]?.options ?? emptyOptions);
                 setRule(book.plans[key]?.rule ?? { ...inherit, auto: true });
               }
             }}
@@ -344,6 +370,7 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
         hasPlan={single && !!id}
         current={single ? rows.find((r) => r.sid === sid)?.effective : undefined}
       />
+      <AdditionalOptions resources={resources} options={options} onChange={setOptions} />
       {!single && (
         <div className="grid gap-1.5">
           <RangeSelect book={book} optional value={scope} set={setScope} />
@@ -362,6 +389,7 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
           ))}
         </div>
       )}
+      <ImpactPreview vm={vm} book={next} disabled={single ? !sid : !name.trim()} />
       <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:-mx-6 sm:px-6">
         <span
           aria-live="polite"

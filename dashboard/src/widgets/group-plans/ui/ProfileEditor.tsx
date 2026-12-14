@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   IconArrowUp,
   IconArrowDown,
+  IconCopy,
   IconPlus,
   IconTrash,
   IconDeviceFloppy,
@@ -14,20 +15,22 @@ import { cn } from "@/shared/lib/cn";
 import { emptyOptions } from "@/shared/api/groupOptions";
 import {
   categories,
-  fields,
   lists,
   newProfile,
-  optionKeys,
   validateProfiles,
   type Category,
   type ListKind,
 } from "@/widgets/group-plans/model/profiles";
 import { inherit, type Profile } from "@/widgets/group-plans/model/useGroupPlans";
+import { ImpactPreview } from "./ImpactPreview";
+import { OptionFields, OptionSection } from "./OptionFields";
 import { RuleFields } from "./RuleFields";
 import type { VM } from "./PlanEditors";
 
 export type ProfileProps = {
   category?: string;
+  config?: Record<string, Record<string, unknown>>;
+  templates?: string[];
   providers?: AvailableProvider[];
   personas?: AvailablePersona[];
   modes?: Partial<Record<ListKind, unknown>>;
@@ -35,18 +38,31 @@ export type ProfileProps = {
 export function ProfileEditor({
   vm,
   category = "basic",
-  providers = [],
-  personas = [],
+  providers,
+  personas,
+  config,
+  templates,
   modes = {},
   openScopes,
 }: ProfileProps & { vm: VM; openScopes: () => void }) {
   const [initial] = useState(() => [newProfile()]);
   const items = vm.draftProfiles ?? (vm.book.profiles?.length ? vm.book.profiles : initial);
   function setItems(next: Profile[]) {
+    vm.setPreview(undefined);
     vm.setDraftProfiles(next);
     vm.setNotice("");
   }
-  const [index, select] = useState(0);
+  const [query, search] = useState("");
+  const matches = items
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) =>
+      [p.name, ...p.scopes.map((k) => vm.book.scopes[k]?.name ?? "")]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    );
+  const [selectedIndex, select] = useState(0);
+  const index = matches.find((m) => m.i === selectedIndex)?.i ?? matches[0]?.i ?? -1;
   const [section, show] = useState<Category>(
     category in categories ? (category as Category) : "basic",
   );
@@ -59,6 +75,10 @@ export function ProfileEditor({
     item?.scopes.flatMap((id) => (vm.book.scopes[id]?.enabled ? vm.book.scopes[id].members : [])),
   );
   function edit(patch: Partial<Profile>, i = index) {
+    if (patch.name != null || patch.scopes) {
+      search("");
+      select(i);
+    }
     setItems(items.map((p, n) => (i === n ? { ...p, ...patch } : p)));
     remove(false);
   }
@@ -92,6 +112,7 @@ export function ProfileEditor({
           size="sm"
           variant="outline"
           onClick={() => {
+            search("");
             select(items.length);
             setItems([...items, newProfile()]);
             remove(false);
@@ -101,6 +122,40 @@ export function ProfileEditor({
           新建配置组
         </Button>
       </div>
+      {items.length > 1 && (
+        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 sm:flex">
+          <Input
+            className="col-span-full min-w-0 flex-1"
+            type="search"
+            aria-label="搜索配置组"
+            placeholder="搜索组名或群聊范围"
+            value={query}
+            onChange={(e) => {
+              search(e.target.value);
+              remove(false);
+            }}
+          />
+          <span className="text-xs text-muted-foreground">
+            {matches.length ? matches.length + " 组" : "无匹配组"}
+          </span>
+          {[true, false].map((enabled) => (
+            <Button
+              key={String(enabled)}
+              variant="outline"
+              size="sm"
+              disabled={!matches.some(({ p }) => p.enabled !== enabled)}
+              onClick={() =>
+                setItems(
+                  items.map((p, i) => (matches.some((x) => x.i === i) ? { ...p, enabled } : p)),
+                )
+              }
+            >
+              {enabled ? "启用" : "停用"}
+              {query.trim() ? "匹配项" : "全部"}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="grid items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
         {item && (
           <div className="flex min-w-0 items-center gap-3 md:hidden">
@@ -112,7 +167,7 @@ export function ProfileEditor({
                 remove(false);
               }}
             >
-              {items.map((p, i) => (
+              {matches.map(({ p, i }) => (
                 <option key={p.id} value={i}>
                   {i + 1} · {p.name || "未命名"}
                   {p.enabled ? "" : "（已停用）"}
@@ -130,8 +185,8 @@ export function ProfileEditor({
             </label>
           </div>
         )}
-        <div className="hidden gap-1.5 md:grid">
-          {items.map((p, i) => (
+        <div className="hidden gap-1.5 md:grid md:sticky md:top-1">
+          {matches.map(({ p, i }) => (
             <div
               key={p.id}
               className={cn(
@@ -143,7 +198,7 @@ export function ProfileEditor({
                 type="button"
                 aria-pressed={i === index}
                 className={cn(
-                  "flex min-h-11 min-w-0 flex-1 cursor-pointer border-0 bg-transparent font-[inherit] text-inherit items-center gap-2 rounded-xl px-3 py-2 text-left break-all",
+                  "flex min-h-11 min-w-0 flex-1 cursor-pointer border-0 bg-transparent font-[inherit] text-inherit items-center gap-2 rounded-lg px-3 py-2 text-left break-all",
                   i === index && "text-primary-ink",
                 )}
                 onClick={() => {
@@ -151,7 +206,7 @@ export function ProfileEditor({
                   remove(false);
                 }}
               >
-                <span className="font-mono text-xs">{i + 1}</span>
+                <span className="tabular-nums text-xs">{i + 1}</span>
                 {p.name || "未命名"}
               </button>
               <label className="flex min-h-10 cursor-pointer items-center gap-1 px-2 text-xs">
@@ -169,7 +224,7 @@ export function ProfileEditor({
         {item && (
           <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-end gap-2">
-              <label className="grid min-w-36 flex-1 gap-1.5">
+              <label className="grid min-w-36 flex-1 gap-1.5 max-sm:basis-full">
                 配置组名称
                 <Input
                   value={item.name}
@@ -178,6 +233,29 @@ export function ProfileEditor({
                   onChange={(e) => edit({ name: e.target.value })}
                 />
               </label>
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label="复制配置组"
+                title="复制为停用的配置组"
+                onClick={() => {
+                  const clone = {
+                    ...structuredClone(item),
+                    id: newProfile().id,
+                    enabled: false,
+                    name: item.name.slice(0, 48) + " 副本",
+                  };
+                  let n = 2;
+                  while (items.some((p) => p.name === clone.name))
+                    clone.name = item.name.slice(0, 48) + " 副本 " + n++;
+                  search("");
+                  setItems([...items, clone]);
+                  select(items.length);
+                  remove(false);
+                }}
+              >
+                <IconCopy />
+              </Button>
               <Button
                 size="icon"
                 variant="outline"
@@ -258,32 +336,7 @@ export function ProfileEditor({
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-              {(Object.keys(categories) as Category[]).map((key) => {
-                const changed =
-                  optionKeys.some((k) => fields[k][0] === key && options[k] != null) ||
-                  item.include?.some((k) => k === key) ||
-                  (key === "auto_analysis" &&
-                    Object.values(item.rule ?? inherit).some((v) => v != null));
-                return (
-                  <Button
-                    key={key}
-                    className="px-1 text-[13px]"
-                    variant={section === key ? "default" : "ghost"}
-                    aria-pressed={section === key}
-                    onClick={() => show(key)}
-                  >
-                    {categories[key][0]}
-                    {changed && (
-                      <span className="size-1.5 rounded-full bg-primary" title="已单独设置" />
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
-            <p className="m-0 text-[13px] leading-5 text-muted-foreground">
-              {categories[section][1]}
-            </p>
+            <OptionSection section={section} show={show} options={options} profile />
             {(Object.keys(lists) as ListKind[])
               .filter((k) => k === section)
               .map((k) => {
@@ -323,72 +376,19 @@ export function ProfileEditor({
                 onChange={(rule) => edit({ rule })}
               />
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              {optionKeys
-                .filter((key) => fields[key][0] === section)
-                .map((key) => {
-                  const field = fields[key],
-                    kind = field[2],
-                    value = options[key],
-                    choices = kind === "persona" ? personas : providers;
-                  const set = (v: string | number | boolean | null) =>
-                    edit({ options: { ...options, [key]: v } });
-                  return (
-                    <label key={key} className="grid min-w-0 content-start gap-1.5">
-                      {field[1]}
-                      {kind === "number" ? (
-                        <Input
-                          type="number"
-                          min={field[3]}
-                          max={field[4]}
-                          value={typeof value === "number" ? value : ""}
-                          placeholder={"继承（" + field[3] + "–" + field[4] + "）"}
-                          onChange={(e) =>
-                            set(e.target.value === "" ? null : e.target.valueAsNumber)
-                          }
-                        />
-                      ) : kind === "switch" ? (
-                        <NativeSelect
-                          value={value == null ? "" : String(value)}
-                          onChange={(e) =>
-                            set(e.target.value === "" ? null : e.target.value === "true")
-                          }
-                        >
-                          <option value="">继承</option>
-                          <option value="true">开启</option>
-                          <option value="false">关闭</option>
-                        </NativeSelect>
-                      ) : (
-                        <NativeSelect
-                          value={value == null ? "" : "id:" + value}
-                          onChange={(e) =>
-                            set(e.target.value === "" ? null : e.target.value.slice(3))
-                          }
-                        >
-                          <option value="">继承</option>
-                          <option value="id:">{kind === "persona" ? "不指定" : "自动选择"}</option>
-                          {typeof value === "string" &&
-                            value &&
-                            !choices.some((p) => p.id === value) && (
-                              <option value={"id:" + value}>{value}（未找到）</option>
-                            )}
-                          {choices.map((p) => (
-                            <option key={p.id} value={"id:" + p.id}>
-                              {p.name || p.id}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      )}
-                    </label>
-                  );
-                })}
-            </div>
+            <OptionFields
+              section={section}
+              options={options}
+              onChange={(options) => edit({ options })}
+              resources={{ providers, personas, config, templates }}
+            />
           </div>
         )}
       </div>
+      <ImpactPreview vm={vm} disabled={!!error} book={{ ...vm.book, profiles: items }} />
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card py-3">
         <span className="min-w-32 flex-1 text-[13px] text-muted-foreground">
-          {error || "保存全部配置组后，可到「预览与调试」核对实际触发结果。"}
+          {error || (vm.draftProfiles ? "保存后应用到相关群聊。" : "修改仅在保存后生效。")}
         </span>
         <Button
           disabled={!!error || vm.busy}

@@ -26,10 +26,14 @@ import {
 } from "@/widgets/group-plans/model/useGroupPlans";
 import { PlanEditor, ScopeEditor, RangeSelect, GroupLabel, type VM } from "./PlanEditors";
 import { ProfileEditor, type ProfileProps } from "./ProfileEditor";
-import { describeOptions, categories, type Category } from "@/widgets/group-plans/model/profiles";
+import { emptyOptions } from "@/shared/api/groupOptions";
+import { AdditionalOptions } from "./OptionFields";
+import { DecisionDetails } from "./ImpactPreview";
+import { categories, type Category } from "@/widgets/group-plans/model/profiles";
 import { RuleFields } from "./RuleFields";
 
-function Preview({ vm }: { vm: VM }) {
+function Preview({ vm, resources }: { vm: VM; resources: ProfileProps }) {
+  const [options, setOptions] = useState(emptyOptions);
   const [scope, setScope] = useState("");
   const [kind, setKind] = useState<NonNullable<Command["kind"]>>("regular");
   const [at, setAt] = useState(() => {
@@ -55,6 +59,7 @@ function Preview({ vm }: { vm: VM }) {
     pause: duration && pause,
     send: trial && send,
     rule: duration ? rule : inherit,
+    options: regular ? emptyOptions : options,
   };
   const rows = vm.preview?.rows ?? [];
   const blocked = rows.some(
@@ -83,7 +88,7 @@ function Preview({ vm }: { vm: VM }) {
     vm.setError("");
   };
   return (
-    <div className="flex min-w-0 flex-col gap-4" onChange={change}>
+    <div className="flex min-w-0 flex-col gap-5" onChange={change}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5">
           操作
@@ -170,6 +175,16 @@ function Preview({ vm }: { vm: VM }) {
             ))}
           </div>
         </>
+      )}
+      {!regular && (
+        <AdditionalOptions
+          options={options}
+          resources={resources}
+          onChange={(o) => {
+            change();
+            setOptions(o);
+          }}
+        />
       )}
       {trial && (
         <label className="flex items-center gap-2">
@@ -270,11 +285,6 @@ function Preview({ vm }: { vm: VM }) {
                               {d.due ? "本轮" : "匹配"} · {d.profiles.join("、")}
                             </span>
                           )}
-                          {describeOptions(d.options, d.sources).map((line) => (
-                            <span key={line} className="block break-all">
-                              {line}
-                            </span>
-                          ))}
                           {d.volume ? (
                             <span className="block text-secondary-ink">
                               每 {d.batch} 条{d.immediate ? " · 立即发群" : " · 只存批次"}
@@ -287,6 +297,7 @@ function Preview({ vm }: { vm: VM }) {
                         </>
                       )}
                     </span>
+                    <DecisionDetails row={r} defaults={vm.preview?.defaults} />
                   </div>
                 );
               })}
@@ -413,7 +424,9 @@ export function GroupPlansPanel({
             </DialogTitle>
             <DialogDescription>
               {vm.draftProfiles
-                ? "配置组未保存。预览只使用已保存的设置。"
+                ? tab === 4
+                  ? "配置组未保存。可先预览草稿对群聊的影响。"
+                  : "配置组未保存。预览只使用已保存的设置。"
                 : dirty
                   ? "预览采用服务器已保存的配置，当前表单仍有未保存的修改。"
                   : "计划单独保存。所有时间以服务器为准。"}
@@ -486,9 +499,9 @@ export function GroupPlansPanel({
                 ) : tab === 4 ? (
                   <ProfileEditor vm={vm} {...profileProps} openScopes={() => setTab(0)} />
                 ) : tab === 3 ? (
-                  <Preview vm={vm} />
+                  <Preview vm={vm} resources={profileProps} />
                 ) : (
-                  <PlanEditor key={tab} vm={vm} single={tab === 2} />
+                  <PlanEditor key={tab} vm={vm} resources={profileProps} single={tab === 2} />
                 )}
               </fieldset>
             )}

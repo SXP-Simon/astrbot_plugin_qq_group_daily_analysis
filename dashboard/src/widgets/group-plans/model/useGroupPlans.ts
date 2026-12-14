@@ -21,7 +21,7 @@ export function minuteAfter(now: string, minutes: number) {
 export function bindRange(book: Book, members: string[], plan: string): Book {
   const bindings = { ...book.bindings };
   for (const sid of members) {
-    bindings[sid] = { plan, rule: bindings[sid]?.rule ?? inherit };
+    bindings[sid] = { ...bindings[sid], plan, rule: bindings[sid]?.rule ?? inherit };
   }
   return { ...book, bindings };
 }

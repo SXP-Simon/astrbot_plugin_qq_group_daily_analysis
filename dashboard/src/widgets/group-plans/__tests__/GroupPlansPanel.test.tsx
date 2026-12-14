@@ -119,3 +119,44 @@ it("同群同刻预览仅列出一次，分别显示两个模块的模型和来�
     topic_provider_id: "话题日报",
   });
 });
+
+it("克隆默认停用，按范围筛选后仅批量修改匹配项", async () => {
+  render(<GroupPlansPanel category="basic" lists={{}} dirty={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+  fireEvent.click(await screen.findByRole("button", { name: "复制配置组" }));
+  expect(screen.getByLabelText("配置组名称")).toHaveValue("金句日报 副本");
+  expect(screen.getByLabelText("启用当前配置组")).not.toBeChecked();
+  fireEvent.change(screen.getByLabelText("搜索配置组"), { target: { value: "开发交流群" } });
+  fireEvent.click(screen.getByRole("button", { name: "启用匹配项" }));
+  expect(screen.getByLabelText("启用当前配置组")).toBeChecked();
+  fireEvent.change(screen.getByLabelText("搜索配置组"), { target: { value: "" } });
+  expect(screen.getByLabelText("启用测试群晚报")).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "预览保存影响" }));
+  expect(await screen.findByText(/该时刻有 1 个群/)).toBeVisible();
+  expect(loadBook()?.profiles).toHaveLength(3);
+});
+
+it("演示按优先级列出模板冲突，单群参数不被批量换计划清空", () => {
+  const book = structuredClone(loadBook())!;
+  const reply = groupPlansMock({
+    action: "preview",
+    at: "2030-10-12T21:30",
+    kind: "regular",
+    book,
+  });
+  if (!("data" in reply)) throw new Error(reply.message);
+  const row = reply.data.rows.find((r) => r.effective.profiles?.length === 2)!;
+  expect(row.effective.conflicts?.report_template).toEqual(["话题日报"]);
+  expect(row.effective.options?.report_template).toEqual("HatsuneMiku");
+  const sid = row.sid;
+  const next = bindRange(
+    {
+      scopes: {},
+      plans: {},
+      bindings: { [sid]: { plan: "", rule: inherit, options: row.effective.options } },
+    },
+    [sid],
+    "tech",
+  );
+  expect(next.bindings[sid].options?.report_template).toBe("HatsuneMiku");
+});
