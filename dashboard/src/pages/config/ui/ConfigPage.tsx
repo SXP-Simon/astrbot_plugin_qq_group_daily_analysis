@@ -211,16 +211,34 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
               )}
             </div>
           )}
-          {vm.activeCategory === "auto_analysis" && vm.configLoaded && (
-            <GroupPlansPanel
-              dirty={vm.isDirty}
-              lists={{
-                基础: vm.formData.basic?.group_list,
-                定时: vm.formData.auto_analysis?.scheduled_group_list,
-                增量: vm.formData.incremental?.incremental_group_list,
-              }}
-            />
-          )}
+          {[
+            "basic",
+            "auto_analysis",
+            "incremental",
+            "llm",
+            "analysis_features",
+            "daily_comic",
+          ].includes(vm.activeCategory) &&
+            vm.configLoaded && (
+              <GroupPlansPanel
+                category={vm.activeCategory}
+                providers={vm.providers}
+                personas={vm.personas}
+                modes={{
+                  basic: vm.formData.basic?.group_list_mode,
+                  auto_analysis: vm.formData.auto_analysis?.scheduled_group_list_mode,
+                  incremental: vm.formData.incremental?.incremental_group_list_mode,
+                  daily_comic: vm.formData.daily_comic?.comic_group_list_mode,
+                }}
+                dirty={vm.isDirty}
+                lists={{
+                  基础: vm.formData.basic?.group_list,
+                  定时: vm.formData.auto_analysis?.scheduled_group_list,
+                  增量: vm.formData.incremental?.incremental_group_list,
+                  漫画: vm.formData.daily_comic?.comic_group_list,
+                }}
+              />
+            )}
           {vm.activeCategory === "llm" && vm.configLoaded && (
             <HostLlmConfigPanel
               draft={vm.formData.llm ?? {}}
