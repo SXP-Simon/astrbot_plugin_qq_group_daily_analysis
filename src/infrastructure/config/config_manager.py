@@ -14,7 +14,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from astrbot.api.star import StarTools
 
-from ...domain.value_objects.group_plan import ListKind, Options, Profile, merge_options
+from ...domain.value_objects.group_plan import (
+    Decision,
+    ListKind,
+    Options,
+    Profile,
+    merge_options,
+)
 from ...domain.value_objects.group_session import lark_chat_id
 from ...shared.constants import (
     DEFAULT_ATRI_ASSETS_CDN_URL,
@@ -23,7 +29,7 @@ from ...shared.constants import (
     GITHUB_REPO_OWNER,
     PLUGIN_NAME,
 )
-from ...shared.profile_context import current_profile
+from ...shared.profile_context import ProfileRun, current_profile
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
@@ -76,6 +82,33 @@ class ConfigManager:
     _upgrade_tracking_active: bool = False
     group_profiles: dict[str, list[Profile]] | None = None
 
+    resolve_profile: Callable[[str, datetime], Decision] | None = None
+
+    def capture_profile(self, sid: str) -> ProfileRun:
+        """用统一的计划决策冻结手动任务的配置。
+
+        Args:
+            sid: 完整的群会话。
+
+        Returns:
+            当前时刻的生效配置及来源。
+        """
+        decision = (
+            self.resolve_profile(sid, datetime.now()) if self.resolve_profile else None
+        )
+        snapshot = ProfileRun.capture(sid, self.get_group, decision)
+        if (
+            not decision
+            and self.group_profiles
+            and (profiles := self.group_profiles.get(sid))
+        ):
+            overrides = merge_options(profiles, snapshot.sources)
+            snapshot.profiles = [p.name for p in profiles]
+            snapshot.options = (snapshot.options or Options()).model_copy(
+                update=overrides.model_dump(exclude_none=True)
+            )
+        return snapshot
+
     def _profile_value(self, key: str, fallback: object) -> object:
         """仅在分析任务中按完整会话读取允许覆盖的字段，不改写插件共享配置。
 
@@ -89,23 +122,27 @@ class ConfigManager:
         if key not in Options.model_fields:
             return fallback
         run = current_profile.get()
-        if run and run.options is not None:
-            return run.options.model_dump(exclude_none=True).get(key, fallback)
-        if not self.group_profiles:
-            return fallback
         trace = TraceContext.current()
-        if run:
-            sid = run.sid
-        elif trace and trace.platform and trace.group_id:
-            sid = f"{trace.platform}:GroupMessage:{trace.group_id}"
-        else:
-            return fallback
-        profiles = self.group_profiles.get(sid)
-        if not profiles:
-            return fallback
-        return (
-            merge_options(profiles, {}).model_dump(exclude_none=True).get(key, fallback)
+        trace_sid = (
+            f"{trace.platform}:GroupMessage:{trace.group_id}"
+            if trace and trace.platform and trace.group_id
+            else None
         )
+        sid = run.sid if run else trace_sid
+        if not sid:
+            return fallback
+        if trace and sid == trace_sid:
+            if not trace.profile_snapshot:
+                trace.bind_profile(
+                    run if run and run.options else self.capture_profile(sid)
+                )
+            if not run or not run.options:
+                run = trace.profile_snapshot
+        if not run or run.options is None:
+            run = self.capture_profile(sid)
+        if run.options:
+            return run.options.model_dump(exclude_none=True).get(key, fallback)
+        return fallback
 
     def _listed(self, sid: str, kind: ListKind) -> bool:
         """配置组只补充当前模式的名单成员，不能变更权限模式或宿主开关。"""
