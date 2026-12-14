@@ -47,14 +47,118 @@ class Binding(PlanModel):
     rule: Rule = Field(default_factory=Rule)
 
 
+Provider = Annotated[str, Field(max_length=256)]
+ListKind = Literal["basic", "auto_analysis", "incremental", "daily_comic"]
+Limit = Annotated[int, Field(ge=1, le=1000)]
+
+
+class Options(PlanModel):
+    """可按群覆盖的分析选项。缺省继承，空模型标识明确恢复自动选择。"""
+
+    analysis_days: int | None = Field(default=None, ge=1, le=7)
+    max_messages: int | None = Field(default=None, ge=1, le=100000)
+    min_messages_threshold: int | None = Field(default=None, ge=0, le=100000)
+    filter_bot_messages: bool | None = None
+    llm_provider_id: Provider | None = None
+    topic_provider_id: Provider | None = None
+    user_title_provider_id: Provider | None = None
+    golden_quote_provider_id: Provider | None = None
+    quality_provider_id: Provider | None = None
+    drawing_prompt_provider_id: Provider | None = None
+    llm_retries: int | None = Field(default=None, ge=0, le=10)
+    llm_backoff: int | None = Field(default=None, ge=0, le=120)
+    llm_hard_timeout: int | None = Field(default=None, ge=0, le=3600)
+    enable_streaming_llm_call: bool | None = None
+    topic_analysis_enabled: bool | None = None
+    user_title_analysis_enabled: bool | None = None
+    golden_quote_analysis_enabled: bool | None = None
+    chat_quality_analysis_enabled: bool | None = None
+    max_topics: Limit | None = None
+    max_user_titles: Limit | None = None
+    max_golden_quotes: Limit | None = None
+    keep_original_persona: bool | None = None
+    use_plugin_specific_persona: bool | None = None
+    plugin_specific_persona_id: Provider | None = None
+    incremental_topics_per_batch: Limit | None = None
+    incremental_quotes_per_batch: Limit | None = None
+    enable_auto_daily_comic: bool | None = None
+
+
+class Profile(PlanModel):
+    """配置组按列表顺序从高到低排列，范围成员随保存的范围实时更新。"""
+
+    id: Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
+    name: Name
+    enabled: bool = True
+    scopes: list[Name] = Field(min_length=1)
+    include: list[ListKind] = Field(default_factory=list[ListKind])
+    rule: Rule = Field(default_factory=Rule)
+    options: Options = Field(default_factory=lambda: Options())
+
+
+MODULE_PROVIDERS = {
+    "topic_analysis_enabled": "topic_provider_id",
+    "user_title_analysis_enabled": "user_title_provider_id",
+    "golden_quote_analysis_enabled": "golden_quote_provider_id",
+    "chat_quality_analysis_enabled": "quality_provider_id",
+}
+
+
+def merge_options(profiles: list[Profile], sources: dict[str, str]) -> Options:
+    """按优先级逐项取值，同一份报告中保留任一组明确要求的模块。
+
+    Args:
+        profiles: 本轮参与的配置组，优先级从高到低。
+        sources: 记录每项最终取值的来源。
+
+    Returns:
+        本轮稀疏配置，未设置的字段继续读取插件配置。
+    """
+    merged: dict[str, str | int | bool] = {}
+    for profile in profiles:
+        values = profile.options.model_dump(exclude_none=True)
+        for switch, provider in MODULE_PROVIDERS.items():
+            if values.get(switch) is True and "llm_provider_id" in values:
+                values.setdefault(provider, values["llm_provider_id"])
+        for key, value in values.items():
+            if key not in merged or (
+                key in MODULE_PROVIDERS and value is True and merged[key] is False
+            ):
+                merged[key] = value
+                sources[key] = profile.name
+    return Options.model_validate(merged)
+
+
 class Book(PlanModel):
     scopes: dict[Name, Scope] = Field(default_factory=dict)
     plans: dict[Name, Plan] = Field(default_factory=dict)
     bindings: dict[Session, Binding] = Field(default_factory=dict)
+    profiles: list[Profile] = Field(default_factory=list[Profile])
+
+    def active_profiles(self) -> dict[str, list[Profile]]:
+        """构建会话索引，同一配置组通过多个范围选中同一个群时只计算一次。"""
+        result: dict[str, list[Profile]] = {}
+        for profile in self.profiles:
+            if profile.enabled:
+                members = {
+                    sid
+                    for key in profile.scopes
+                    if self.scopes[key].enabled
+                    for sid in self.scopes[key].members
+                }
+                for sid in sorted(members):
+                    result.setdefault(sid, []).append(profile)
+        return result
 
     @model_validator(mode="after")
     def validate_references(self) -> Self:
         """禁止失效引用和同类重名。"""
+        if len({p.id for p in self.profiles}) != len(self.profiles) or len(
+            {p.name for p in self.profiles}
+        ) != len(self.profiles):
+            raise ValueError("配置组名称或标识重复")
+        if any(key not in self.scopes for p in self.profiles for key in p.scopes):
+            raise ValueError("配置组引用的群聊范围不存在")
         if any(b.plan and b.plan not in self.plans for b in self.bindings.values()):
             raise ValueError("仍有群使用待移除的计划")
         if len({p.name for p in self.plans.values()}) != len(self.plans) or len(
@@ -101,6 +205,8 @@ class Decision(PlanModel):
     volume: bool = False
     paused: bool = False
     sources: dict[str, str] = Field(default_factory=dict)
+    profiles: list[str] = Field(default_factory=list)
+    options: Options = Field(default_factory=lambda: Options())
 
 
 class PlanRequest(PlanModel):
