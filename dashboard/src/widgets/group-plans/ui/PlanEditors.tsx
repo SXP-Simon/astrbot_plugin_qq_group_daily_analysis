@@ -42,9 +42,13 @@ export function RangeSelect({
 }) {
   return (
     <label className="grid gap-1.5">
-      {optional ? "批量绑定范围" : "群聊范围"}
-      <NativeSelect value={value} onChange={(e) => set(e.target.value)}>
-        <option value="">{optional ? "只保存计划" : "请选择已启用的范围"}</option>
+      {optional ? "批量绑定范围（可选）" : "群聊范围"}
+      <NativeSelect
+        aria-describedby={optional ? "group-range-help" : undefined}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      >
+        <option value="">{optional ? "不新增绑定" : "请选择已启用的范围"}</option>
         {Object.entries(book.scopes)
           .filter(([, s]) => s.enabled)
           .map(([key, s]) => (
@@ -93,6 +97,9 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
   };
   return (
     <div className="grid min-w-0 items-start gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <p className="m-0 leading-6 text-muted-foreground sm:col-span-2">
+        把常一起操作的群存为一个范围，例如「日常群」或「测试群」。保存后可在「分析计划」批量绑定，也可直接去「预览与调试」试跑。
+      </p>
       <div className="grid gap-2">
         {Object.entries(book.scopes).map(([key, scope]) => (
           <Button
@@ -230,7 +237,7 @@ export function ScopeEditor({ vm, lists }: { vm: VM; lists: Record<string, unkno
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground">
-            已选 {members.size} 群 · 保存或停用范围不会改变调度
+            已选 {members.size} 个群 · 修改或停用范围不影响已绑定的计划
           </span>
           <Button disabled={!item.name.trim() || !members.size} onClick={save}>
             <IconDeviceFloppy />
@@ -256,6 +263,8 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
   );
   const [scope, setScope] = useState("");
   const members = book.scopes[scope]?.members ?? [];
+  const bound = Object.values(book.bindings).filter((b) => id && b.plan === id).length;
+  const added = members.filter((s) => !id || book.bindings[s]?.plan !== id).length;
   const conflicts = members.filter((s) => book.bindings[s]?.plan && book.bindings[s].plan !== id);
   const save = async () => {
     const key = id || "plan-" + Date.now();
@@ -269,7 +278,12 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
     }
   };
   return (
-    <div className="space-y-5">
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="m-0 leading-6 text-muted-foreground">
+        {single
+          ? "只改本群需要的项目，其余跟随所选计划。选回「跟随」并保存可恢复继承。下方「当前值」为保存前的设置。"
+          : "多个群可共用一份计划。保存后，已绑定的群会同步更新，各群单独设置的项目会保留。"}
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {single && (
           <label className="grid min-w-0 gap-1.5">
@@ -327,9 +341,17 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
       <RuleFields
         value={rule}
         onChange={setRule}
+        hasPlan={single && !!id}
         current={single ? rows.find((r) => r.sid === sid)?.effective : undefined}
       />
-      {!single && <RangeSelect book={book} optional value={scope} set={setScope} />}
+      {!single && (
+        <div className="grid gap-1.5">
+          <RangeSelect book={book} optional value={scope} set={setScope} />
+          <p id="group-range-help" className="m-0 text-[13px] leading-5 text-muted-foreground">
+            只绑定保存时在范围内的群。之后增减成员不会改变已有绑定。
+          </p>
+        </div>
+      )}
       {conflicts.length > 0 && (
         <div className="space-y-1 rounded-xl bg-muted p-3">
           <strong>将更换 {conflicts.length} 个群的计划，保留单群修改</strong>
@@ -340,13 +362,18 @@ export function PlanEditor({ vm, single }: { vm: VM; single: boolean }) {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <span className="text-muted-foreground">
+      <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:-mx-6 sm:px-6">
+        <span
+          aria-live="polite"
+          className="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground"
+        >
           {single
-            ? "批量换计划时保留本群修改"
-            : "当前绑定 " +
-              Object.values(book.bindings).filter((b) => id && b.plan === id).length +
-              " 群 · 保存后同步生效"}
+            ? "仅修改本群，不影响其他群。"
+            : bound + added === 0
+              ? "尚未绑定群聊，保存后不会启动任务。"
+              : added
+                ? "当前已绑定 " + bound + " 个群，保存后共 " + (bound + added) + " 个群使用此计划。"
+                : "保存会更新已绑定的 " + bound + " 个群。"}
         </span>
         <Button disabled={single ? !sid : !name.trim()} onClick={save}>
           <IconDeviceFloppy />

@@ -10,6 +10,7 @@ import {
   IconAdjustments,
 } from "@tabler/icons-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/ui/dialog";
+import { cn } from "@/shared/lib/cn";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
@@ -79,7 +80,7 @@ function Preview({ vm }: { vm: VM }) {
     vm.setError("");
   };
   return (
-    <div className="space-y-4" onChange={change}>
+    <div className="flex min-w-0 flex-col gap-4" onChange={change}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5">
           操作
@@ -106,6 +107,15 @@ function Preview({ vm }: { vm: VM }) {
           </label>
         )}
       </div>
+      <p className="m-0 leading-6 text-muted-foreground">
+        {regular
+          ? "选一个时间，查看哪些群会出报告，以及其他群为什么跳过。时间按服务器所在时区计算。"
+          : trial
+            ? "确认试跑后会调用模型并消耗额度。默认只在「报告」里生成 HTML，不发群、不触发漫画，也不改变原有计划。"
+            : duration
+              ? "所选群临时开启自动分析，其他群照常运行。需要暂停其他群时，可在下方分别勾选。到期自动恢复，也可提前结束。"
+              : "只在指定的这一次向所选群发报告。其他群跳过这一轮，后续定时报告和增量计数照常。"}
+      </p>
       {duration && (
         <>
           <div className="flex flex-wrap items-end gap-2">
@@ -167,11 +177,7 @@ function Preview({ vm }: { vm: VM }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-muted-foreground">
           预览不调用模型、不发送消息。
-          {kind === "slot"
-            ? "只替换这一次，增量计数照常。"
-            : duration
-              ? "范围内临时开启自动参与。"
-              : ""}
+          {!regular && "核对预览后再确认执行。"}
         </span>
         <Button
           variant={vm.preview ? "outline" : "default"}
@@ -319,7 +325,7 @@ export function GroupPlansPanel({
             群聊范围与分析计划
           </h3>
           <p className="m-0 text-sm text-muted-foreground">
-            按群安排报告、预览触发时间，或临时试跑。未设置的群沿用下方名单。
+            给不同群安排不同的报告时间，或选几个群临时试跑。未单独设置的群仍沿用下方名单。
           </p>
         </div>
         <Button
@@ -360,7 +366,7 @@ export function GroupPlansPanel({
             <DialogDescription>
               {dirty
                 ? "预览采用服务器已保存的配置，当前表单仍有未保存的修改。"
-                : "计划独立保存，日期和时间按服务器本地时间计算。"}
+                : "计划单独保存。所有时间以服务器为准。"}
             </DialogDescription>
             {banner}
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-4">
@@ -383,7 +389,14 @@ export function GroupPlansPanel({
               ))}
             </div>
           </div>
-          <div className="relative min-h-0 overflow-y-auto p-4 text-sm sm:p-6" aria-busy={vm.busy}>
+          <div
+            key={tab}
+            className={cn(
+              "relative min-h-0 overflow-y-auto px-4 pt-4 text-sm sm:px-6 sm:pt-6",
+              tab === 1 || tab === 2 ? "scroll-pb-24" : "pb-4 sm:pb-6",
+            )}
+            aria-busy={vm.busy}
+          >
             {vm.busy && <LoadingState overlay={vm.generation > 0}>正在更新群计划…</LoadingState>}
             {vm.data && vm.generation > 0 && (
               <fieldset key={vm.generation} className="m-0 min-w-0 border-0 p-0" disabled={vm.busy}>
