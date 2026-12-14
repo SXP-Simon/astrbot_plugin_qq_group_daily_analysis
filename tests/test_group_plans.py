@@ -389,3 +389,80 @@ def test_profile_dispatch_runs_one_task_with_both_modules():
         assert current_profile.get() is None
 
     asyncio.run(scenario())
+
+
+@pytest.mark.asyncio
+async def test_older_editor_preserves_unseen_profiles():
+    """老页面可改范围，不能无意删除新配置组或让已有组引用失效。"""
+    scheduler, routes = setup_scheduler()
+    plans = scheduler.plans
+    scheduler.schedule_jobs = Mock()
+    await plans.save(State(book=profile_book()))
+    old = plans.state.book.model_dump(exclude={"profiles"})
+    old["scopes"]["a"]["name"] = "更新群名"
+    await routes.execute(PlanRequest(action="save", revision=1, book=Book.model_validate(old)))
+    assert plans.state.book.profiles == profile_book().profiles
+    assert plans.state.book.scopes["a"].name == "更新群名"
+    del old["scopes"]["a"]
+    with pytest.raises(ValueError, match="配置组引用"):
+        await routes.execute(PlanRequest(action="save", revision=2, book=Book.model_validate(old)))
+    assert plans.state.revision == 2
+    await routes.execute(PlanRequest(action="save", revision=2, book=Book(profiles=[])))
+    assert plans.profiles == {}
+    await scheduler.incremental_trigger.close()
+
+
+@pytest.mark.parametrize("encoding", ["dict", "bytes", "str"])
+@pytest.mark.asyncio
+async def test_legacy_book_before_first_message(encoding):
+    """第一条消息先恢复旧计划，再检查并续接原有计数。"""
+    scheduler, _ = setup_scheduler()
+    plans = scheduler.plans
+    host = scheduler.plugin_instance
+    state = State(revision=7, book=plans.state.book)
+    omit = {"book": {"profiles"}}
+    raw = state.model_dump_json(exclude=omit)
+    if encoding == "bytes":
+        raw = raw.encode()
+    if encoding == "dict":
+        raw = state.model_dump(exclude=omit)
+    await host.put_kv_data(plans.KEY, raw)
+    await host.put_kv_data("incremental_trigger_states_v1", {
+        "version": 1, "states": {A: {"platform_id": "one", "group_id": "123", "count": 33}},
+    })
+    plans.state = State()
+    trigger = scheduler.incremental_trigger
+    assert await trigger.record_message("one", "123", A)
+    assert plans.state.revision == 7
+    assert not plans.profiles
+    assert trigger._states[A]["count"] == 34
+    await trigger.close()
+    assert await host.get_kv_data(plans.KEY) == raw
+
+
+@pytest.mark.asyncio
+async def test_unreadable_plan_keeps_storage_and_pauses_automation():
+    """存储损坏时不能用默认规则派发，也不能用空配置覆盖旧值。"""
+    scheduler, routes = setup_scheduler()
+    host = scheduler.plugin_instance
+    await host.put_kv_data(scheduler.plans.KEY, "{")
+    host.put_kv_data.reset_mock()
+    with pytest.raises(ValueError, match="群计划读取失败"):
+        await routes.execute(PlanRequest(action="save", book=Book()))
+    context = Mock()
+    scheduler.schedule_jobs(context)
+    context.cron_manager.scheduler.add_job.assert_not_called()
+    await scheduler.start_incremental_trigger()
+    assert not await scheduler.incremental_trigger.record_message("one", "123", A)
+    await scheduler.incremental_trigger.close()
+    host.put_kv_data.assert_not_awaited()
+
+
+def test_legacy_daily_times_register_once():
+    """没有计划时也按小时和分钟去重。"""
+    scheduler, _ = setup_scheduler()
+    scheduler.plans.state = State()
+    scheduler.config_manager.get_auto_analysis_time.return_value = ["9:00", "09：00", "09:00", "21:00"]
+    cron = Mock()
+    scheduler._schedule_report_time_jobs(cron)
+    assert cron.add_job.call_count == 2

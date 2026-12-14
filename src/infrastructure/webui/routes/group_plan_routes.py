@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationError
 
 from ....domain.value_objects.group_plan import (
+    Book,
     PlanRequest,
     PlanResponse,
     PreviewRow,
@@ -78,6 +79,10 @@ class GroupPlanRoutes:
         if not scheduler:
             raise ValueError("调度器未就绪")
         plans = scheduler.plans
+        if not plans.loaded:
+            await plans.load()
+        if plans.load_error:
+            raise ValueError(plans.load_error)
         action = cmd.action
         names: dict[str, str] = {}
         if action in ("load", "preview", "activate", "trial"):
@@ -119,7 +124,14 @@ class GroupPlanRoutes:
             if action == "save":
                 if cmd.book is None:
                     raise ValueError("缺少计划内容")
-                candidate.book = cmd.book
+                # 旧版控制台没有配置组字段。保留已存组并重新校验范围引用，
+                # 只有显式提交空列表才表示删除全部配置组。
+                if "profiles" not in cmd.book.model_fields_set and state.book.profiles:
+                    candidate.book = Book.model_validate(
+                        {**cmd.book.model_dump(), "profiles": state.book.profiles}
+                    )
+                else:
+                    candidate.book = cmd.book
             elif action == "restore":
                 candidate.temporary = None
             elif action in ("preview", "activate", "trial") and cmd.kind != "regular":
