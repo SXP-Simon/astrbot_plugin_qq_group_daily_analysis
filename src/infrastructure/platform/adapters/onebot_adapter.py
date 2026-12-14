@@ -537,6 +537,37 @@ class OneBotAdapter(
             logger.warning(f"[OneBot] NapCat 流式上传图片重试失败: {exc}")
             return False
 
+    async def send_private_report(
+        self, user_id: str, text: str, image_path: str | None = None
+    ) -> bool:
+        """向指定 QQ 用户发送日报文本或长图。"""
+        if not user_id.isascii() or not user_id.isdecimal() or int(user_id) <= 0:
+            logger.warning("OneBot 日报私聊收件人必须是有效的 QQ 号")
+            return False
+
+        async def send(file: str | None, _label: str) -> None:
+            message: list[dict[str, object]] = []
+            if text:
+                message.append({"type": "text", "data": {"text": text}})
+            if file:
+                message.append({"type": "image", "data": {"file": file}})
+            await self.bot.call_action(
+                "send_private_msg", user_id=int(user_id), message=message
+            )
+
+        if image_path:
+            return await self._execute_transmission_strategy(
+                image_path, send, "OneBot 私聊日报图片", format_path_as_url=True
+            )
+        if not text.strip():
+            return False
+        try:
+            await send(None, "正文")
+        except Exception as exc:
+            logger.warning("OneBot 私聊日报发送失败：%s", exc)
+            return False
+        return True
+
     async def send_file(
         self,
         group_id: str,

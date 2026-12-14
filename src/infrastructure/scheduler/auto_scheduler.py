@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         AnalysisResultPayload,
         DailyAnalysisExecutionResult,
     )
+    from ...domain.value_objects.report_destination import ReportDestination
     from ...entrypoints.plugin_host import PluginHostProtocol
     from ..config.config_manager import ConfigManager
     from ..platform.bot_manager import BotManager
@@ -97,6 +98,11 @@ class AutoScheduler:
         report_generator: ReportGenerator | None = None,
         html_render_func: Callable[..., Awaitable[str | bytes | None]] | None = None,
         plugin_instance: PluginHostProtocol | None = None,
+        *,
+        resolve_report_destination: Callable[
+            [str, str | None], ReportDestination | None
+        ]
+        | None = None,
     ) -> None:
         self.config_manager = config_manager
         self.analysis_service = analysis_service
@@ -111,7 +117,10 @@ class AutoScheduler:
         # 初始化核心组件
         self.message_sender = MessageSender(bot_manager, config_manager)
         self.report_dispatcher = ReportDispatcher(
-            config_manager, report_generator, self.message_sender
+            config_manager,
+            report_generator,
+            self.message_sender,
+            resolve_destination=resolve_report_destination,
         )
         if html_render_func:
             self.report_dispatcher.set_html_render(html_render_func)

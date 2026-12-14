@@ -173,11 +173,13 @@ class CrashRecoveryService:
                             and self.report_dispatcher
                             and isinstance(analysis_result, dict)
                         ):
-                            await self.report_dispatcher.dispatch(
+                            sent = await self.report_dispatcher.dispatch(
                                 group_id,
                                 cast("AnalysisResultPayload", analysis_result),
                                 actual_platform_id,
                             )
+                            if not sent:
+                                raise RuntimeError("恢复后的报告投递失败")
                             logger.info(
                                 f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 当天自愈恢复成功并已投递群聊"
                             )

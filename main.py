@@ -248,6 +248,7 @@ class GroupDailyAnalysis(Star):
             self.report_generator,
             cast("HostHtmlRenderer", self).html_render,
             plugin_instance=self,
+            resolve_report_destination=self.config_manager.get_report_destination,
         )
 
         # 1.2 WebUI 控制台与 Task Reaper 孤儿回收器
@@ -308,6 +309,7 @@ class GroupDailyAnalysis(Star):
             comic_handler=self.comic_command_handler,
             plugin_data_dir=plugin_data_dir,
             stop_watcher_factory=FrontendStopWatcher,
+            report_dispatcher=self.auto_scheduler.report_dispatcher,
         )
 
         # 6. LLM Tool 业务服务
@@ -812,12 +814,12 @@ class GroupDailyAnalysis(Star):
         group: str = "",
         render_to_chat: bool = True,
     ) -> str:
-        """按需触发群聊聊天记录分析流水线（默认在分析完成后自动渲染长图并发送至群聊）。
+        """按需触发群聊聊天记录分析流水线（默认在分析完成后按插件配置投递报告）。
 
         【触发准则 (Trigger Rule)】
         - 仅当管理员明确要求“重新分析”、“更新日报”、“提取最新群聊金句/话题”等主动执行后台计算的意图时调用。
         - 【重要交互原则】普通查询历史事实请严格调用 get_report 工具，严禁随意触发本工具！在群聊中触发时 group 必须留空。
-        - 【交互提示】本工具在后台异步执行，默认（render_to_chat=True）会在计算完成后自动将精美长图发送到群里。受理成功后请明确告知用户分析已启动、长图稍后会自动发群，切勿虚构假分析结果。若用户明确要求“静默更新/后台计算不发群”，可将 render_to_chat 设为 False。
+        - 【交互提示】本工具在后台异步执行，默认（render_to_chat=True）会在计算完成后按插件配置投递报告。受理成功后请明确告知用户分析已启动、报告稍后会按配置投递，切勿虚构假分析结果。若用户明确要求“静默更新/后台计算不发报告”，可将 render_to_chat 设为 False。
         - 【负向禁令】严禁用于闲聊、单纯询问已有数据；仅管理员具备触发权限。
 
         【参数规范 (Arguments)】:
@@ -825,7 +827,7 @@ class GroupDailyAnalysis(Star):
             analysis_sections (string): 本次需要执行的分析模块：'全部'（默认）、'话题'、'用户称号'、'金句'、'聊天质量分析'。多选逗号分隔。
             days (number): 分析回溯天数，默认 1（当天或最近24小时），最大允许 7。
             group (string): 目标群聊标识。默认留空（自动定位当前群聊）。私聊中可填数字群号或群名称。
-            render_to_chat (boolean): 是否在分析完成后自动渲染并向群聊发送长图报告。默认为 True。仅当用户明确要求静默入库时设为 False。
+            render_to_chat (boolean): 是否在分析完成后按配置投递报告。默认为 True。仅当用户明确要求静默入库时设为 False。
 
         【调用示范 (Few-Shot)】:
         - 管理员在群里：“重新分析一下今天的群聊” -> analysis_sections="全部", days=1, group="", render_to_chat=True

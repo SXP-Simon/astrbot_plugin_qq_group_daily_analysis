@@ -10,6 +10,7 @@ from pathlib import Path
 from string import Formatter, Template
 from typing import TYPE_CHECKING
 
+from ...domain.value_objects.report_destination import parse_report_routes
 from ...shared.comic_presets import COMIC_PRESETS
 from ...shared.type_guards import is_object_list, is_string_mapping
 
@@ -50,6 +51,10 @@ def validate_config_for_save(
                     f"{field.get('description') or key}（{key}）必须是配置对象"
                 )
             _validate_field(config[key], field, key, config, (previous or {}).get(key))
+
+    basic = config.get("basic")
+    if is_string_mapping(basic) and "report_delivery_routes" in basic:
+        parse_report_routes(basic["report_delivery_routes"])
 
     prompt_schema = schema.get("prompts")
     if is_string_mapping(prompt_schema):
