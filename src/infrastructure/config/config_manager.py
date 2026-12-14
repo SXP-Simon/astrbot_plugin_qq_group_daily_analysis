@@ -60,7 +60,7 @@ class ConfigManager:
 
     配置结构采用分组嵌套方式，顶层分为以下分组：
     - basic: 基础设置
-    - qq_official: QQ 官方机器人展示设置
+    - platform: 各平台独立的报告展示与发送设置
     - auto_analysis: 自动分析设置
     - llm: LLM 设置
     - analysis_features: 分析功能开关
@@ -399,10 +399,7 @@ class ConfigManager:
 
     def get_qq_official_t2i_summary_dashboard_enabled(self) -> bool:
         """是否启用 QQ 官方群聊概览图。"""
-        group = self.get_group("qq_official")
-        if "enable_t2i_summary_dashboard" in group:
-            return bool(group["enable_t2i_summary_dashboard"])
-        return bool(group.get("enable_t2i_activity_histogram", True))
+        return self._get_scalar("platform", "qq_official_show_overview", True)
 
     def get_min_messages_threshold(self) -> int:
         """获取最小消息阈值"""
@@ -473,7 +470,7 @@ class ConfigManager:
         Returns:
             bool: 开启时为 True；未配置或类型异常时回退 False。
         """
-        return self._get_scalar("telegram", "send_image_as_file", False)
+        return self._get_scalar("platform", "telegram_send_image_as_file", False)
 
     def get_napcat_stream_threshold_mb(self) -> float:
         """获取可触发 NapCat 流式上传兜底的本地图片最小大小。"""
