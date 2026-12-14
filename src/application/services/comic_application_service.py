@@ -11,7 +11,10 @@ from ...infrastructure.drawing.drawing_client import (
     DrawingClient,
     ImageDownloadFailedError,
 )
-from ...infrastructure.drawing.external_drawing_adapter import ExternalDrawingAdapter
+from ...infrastructure.drawing.external_drawing_adapter import (
+    DrawingCaller,
+    ExternalDrawingAdapter,
+)
 from ...shared.constants import AnalysisStage
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_string_mapping
@@ -70,6 +73,7 @@ class ComicApplicationService:
         group_id: str,
         umo: str | None = None,
         session: GroupSession | None = None,
+        caller: DrawingCaller | None = None,
     ) -> tuple[bytes | None, str | None]:
         """
         生成漫画并返回图片字节数据。
@@ -79,6 +83,7 @@ class ComicApplicationService:
             group_id: 目标群组标识。
             umo: 用于选择模型的消息来源。
             session: 已解析的真实群会话，用于隔离风格进度。
+            caller: 手动触发时的生图身份，定时任务使用群会话系统身份。
 
         Returns:
             (comic_bytes, fallback_url):
@@ -145,7 +150,16 @@ class ComicApplicationService:
             if backend in {"general_plugin", "big_banana"}:
                 if backend == "general_plugin":
                     external_comic_bytes = await self.external_drawing.generate_general(
-                        scene_prompt, images_data
+                        scene_prompt,
+                        images_data,
+                        caller
+                        or DrawingCaller(
+                            unified_msg_origin=umo or group_id,
+                            group_id=group_id,
+                            sender_id=None,
+                            is_admin=False,
+                            caller_type="system",
+                        ),
                     )
                 else:
                     external_comic_bytes = (

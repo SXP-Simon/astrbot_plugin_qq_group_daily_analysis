@@ -165,3 +165,27 @@ async def test_stopping_reaper_finishes_inflight_timeout(tmp_path):
         if not job.done():
             job.cancel()
         await asyncio.gather(job, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["handoff", "replaced", "cancelled"])
+async def test_reaper_rechecks_stale_snapshot_before_cancelling(mode):
+    manager = ActiveTaskManager()
+    await manager.register_task("comic", "123")
+    stale = manager._tasks["comic"]
+    stale.last_heartbeat = time.time() - 310
+    worker = asyncio.create_task(asyncio.sleep(60))
+    try:
+        if mode == "handoff":
+            assert await manager.update_stage("comic", "COMIC_GENERATION", asyncio_task=worker)
+        elif mode == "replaced":
+            await manager.register_task("comic", "123", asyncio_task=worker)
+        else:
+            assert await manager.cancel_task("comic")
+            assert not await manager.update_stage("comic", "COMIC_GENERATION", asyncio_task=worker)
+        await manager._reap_task(stale, 300)
+        assert not worker.cancelling()
+        assert bool(manager.get_active_tasks()) == (mode != "cancelled")
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
