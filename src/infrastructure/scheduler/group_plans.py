@@ -14,6 +14,8 @@ from ...domain.value_objects.group_plan import (
     merge_options,
 )
 from ...shared.constants import PLUGIN_NAME
+from ...shared.type_guards import is_string_mapping
+from ...utils.logger import logger
 
 if TYPE_CHECKING:
     from ...entrypoints.plugin_host import PluginHostProtocol
@@ -34,6 +36,8 @@ class GroupPlans:
         self.host = host
         self.lock = asyncio.Lock()
         self.state = State()
+        self.loaded = False
+        self.load_error = ""
         self.profiles: dict[str, list[Profile]] = {}
 
     def _install(self, state: State) -> None:
@@ -44,18 +48,35 @@ class GroupPlans:
 
     async def load(self) -> None:
         """从插件 KV 恢复，不重新计算截止时间。"""
-        if self.host:
-            raw = await self.host.get_kv_data(self.KEY, None)
-            if isinstance(raw, str):
-                self._install(State.model_validate_json(raw))
+        async with self.lock:
+            if not self.host:
+                return
+            try:
+                raw = await self.host.get_kv_data(self.KEY, None)
+                if isinstance(raw, (str, bytes)):
+                    self._install(State.model_validate_json(raw))
+                elif is_string_mapping(raw):
+                    self._install(State.model_validate(raw))
+                elif raw is not None:
+                    raise ValueError("群计划存储格式不受支持")
+            except Exception as exc:
+                # 不把无法读取的旧数据当成新安装，也不在日志输出配置正文。
+                self.load_error = "群计划读取失败，已暂停自动分析并保留原数据，请检查插件存储后重新加载插件"
+                logger.error(f"{self.load_error}（{type(exc).__name__}）")
+            else:
+                self.load_error = ""
+            self.loaded = True
 
     async def save(self, state: State) -> None:
         """持锁写入，持久化成功后再替换运行时快照。"""
+        if self.load_error:
+            raise ValueError(self.load_error)
         if not self.host:
             raise RuntimeError("无法访问插件存储")
         state.revision = self.state.revision + 1
         await self.host.put_kv_data(self.KEY, state.model_dump_json(exclude_none=True))
         self._install(state)
+        self.loaded = True
 
     @property
     def configured(self) -> bool:

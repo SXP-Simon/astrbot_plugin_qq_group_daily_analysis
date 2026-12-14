@@ -173,6 +173,8 @@ class AutoScheduler:
         """根据分层名单配置注册定时任务。"""
         # 首先清理之前的任务
         self.unschedule_jobs(context)
+        if self.plans.load_error:
+            return
 
         # unschedule_jobs 会将 _terminating 设为 True (用于关闭场景),
         # 但 schedule_jobs 意味着插件仍在运行；因此需要重置此标志位
@@ -219,12 +221,16 @@ class AutoScheduler:
             logger.info("未配置定时分析时间，不注册定时报告任务。")
             return
 
+        registered: set[tuple[int, int]] = set()
         for i, t_str in enumerate(time_config):
             try:
                 t_str = str(t_str).replace("：", ":").strip()
                 hour, minute = t_str.split(":")
 
-                trigger = CronTrigger(hour=int(hour), minute=int(minute))
+                slot = (int(hour), int(minute))
+                if slot in registered:
+                    continue
+                trigger = CronTrigger(hour=slot[0], minute=slot[1])
                 job_id = f"astrbot_plugin_qq_group_daily_analysis_trigger_{i}"
 
                 cast("SchedulerJobs", scheduler).add_job(
@@ -234,6 +240,7 @@ class AutoScheduler:
                     replace_existing=True,
                     misfire_grace_time=60,
                 )
+                registered.add(slot)
                 self.scheduler_job_ids.append(job_id)
                 logger.info(f"已注册定时报告任务: {t_str} (Job ID: {job_id})")
 
@@ -287,6 +294,8 @@ class AutoScheduler:
 
     async def start_incremental_trigger(self) -> None:
         """恢复达到消息阈值但尚未完成的增量任务。"""
+        if self.plans.load_error:
+            return
         if self.incremental_trigger and (
             self.config_manager.get_incremental_enabled() or self.plans.configured
         ):

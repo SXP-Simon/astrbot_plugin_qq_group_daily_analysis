@@ -101,6 +101,8 @@ class IncrementalTriggerCoordinator:
         self, unified_msg_origin: str, *, regular: bool = False, report: bool = False
     ) -> bool:
         """判断消息所属群是否启用了增量分析。"""
+        if self.plans and self.plans.load_error:
+            return False
         if self.plans and self.plans.configured:
             decision = self.plans.resolve(
                 unified_msg_origin, datetime.now(), regular=regular, for_volume=True
@@ -140,6 +142,11 @@ class IncrementalTriggerCoordinator:
 
     async def refresh_target_states(self) -> None:
         """在名单配置变化后清理不再允许的待处理状态。"""
+        if self.plans:
+            if not self.plans.loaded:
+                await self.plans.load()
+            if self.plans.load_error:
+                return
         await self._ensure_loaded()
         config_signature = self._get_target_config_signature()
         if config_signature == self._target_config_signature:
@@ -263,6 +270,8 @@ class IncrementalTriggerCoordinator:
 
     async def flush(self) -> None:
         """立即持久化当前计数状态。"""
+        if self.plans and self.plans.load_error:
+            return
         await self._ensure_loaded()
         async with self._state_lock:
             states: dict[str, PendingGroupCount] = {
