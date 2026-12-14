@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -37,17 +37,10 @@ class Scope(PlanModel):
     enabled: bool = True
 
 
-class Plan(PlanModel):
-    name: Name
-    rule: Rule
-
-
-class Binding(PlanModel):
-    plan: str = ""
-    rule: Rule = Field(default_factory=Rule)
-
-
 Provider = Annotated[str, Field(max_length=256)]
+TemplateName = Annotated[
+    str, Field(pattern=r"^[^/\\:\x00-\x1f]+$", min_length=1, max_length=128)
+]
 ListKind = Literal["basic", "auto_analysis", "incremental", "daily_comic"]
 Limit = Annotated[int, Field(ge=1, le=1000)]
 
@@ -82,6 +75,78 @@ class Options(PlanModel):
     incremental_topics_per_batch: Limit | None = None
     incremental_quotes_per_batch: Limit | None = None
     enable_auto_daily_comic: bool | None = None
+    enable_user_card: bool | None = None
+    enable_runtime_metrics: bool | None = None
+    enable_analysis_reply: bool | None = None
+    show_report_caption: bool | None = None
+    qq_official_show_overview: bool | None = None
+    telegram_send_image_as_file: bool | None = None
+    output_format: list[Literal["image", "text", "html"]] | None = Field(
+        default=None, min_length=1, max_length=3
+    )
+    report_template: TemplateName | None = None
+    report_template_pool: list[TemplateName] | None = Field(
+        default=None, max_length=128
+    )
+    report_language: Literal["auto", "zh-Hans", "zh-Hant", "en", "ja"] | None = None
+    profile_display_mode: Literal["mbti", "sbti", "acgti"] | None = None
+    profile_image_size_mode: Literal["contain", "cover"] | None = None
+    profile_image_opacity: float | None = Field(default=None, ge=0, le=1)
+    incremental_fallback_enabled: bool | None = None
+    llm_fallback_policy: Literal["default", "primary", "host", "off"] | None = None
+    topic_prompt_scheme: Provider | None = None
+    user_title_prompt_scheme: Provider | None = None
+    golden_quote_v2_prompt_scheme: Provider | None = None
+    quality_v2_prompt_scheme: Provider | None = None
+    quality_summary_prompt_scheme: Provider | None = None
+    comic_character_name: Provider | None = None
+    random_daily_comic_character: bool | None = None
+    comic_style_name: Provider | None = None
+    comic_style_mode: (
+        Literal[
+            "fixed",
+            "sequential",
+            "daily_sequential",
+            "random",
+            "daily_random",
+            "shuffle",
+        ]
+        | None
+    ) = None
+    comic_style_scope: Literal["global", "group"] | None = None
+    enable_group_file_upload: bool | None = None
+    group_file_folder: Provider | None = None
+    enable_group_album_upload: bool | None = None
+    group_album_name: Provider | None = None
+    group_album_strict_mode: bool | None = None
+    enable_comic_album_upload: bool | None = None
+    comic_album_name: Provider | None = None
+    html_only_url: bool | None = None
+
+    @field_validator("output_format", "report_template_pool", "report_template")
+    @classmethod
+    def validate_choices(cls, value: str | list[str] | None) -> str | list[str] | None:
+        """拒绝重复候选和目录占位符。"""
+        if isinstance(value, list) and len(set(value)) != len(value):
+            raise ValueError("输出格式或候选模板重复")
+        if any(
+            name in (".", "..")
+            for name in (value if isinstance(value, list) else [value])
+        ):
+            raise ValueError("模板名称不能是目录")
+        return value
+
+
+class Plan(PlanModel):
+    name: Name
+    rule: Rule
+    options: Options = Field(default_factory=lambda: Options())
+
+
+class Binding(PlanModel):
+    plan: str = ""
+    rule: Rule = Field(default_factory=Rule)
+    options: Options = Field(default_factory=lambda: Options())
 
 
 class Profile(PlanModel):
@@ -104,23 +169,37 @@ MODULE_PROVIDERS = {
 }
 
 
-def merge_options(profiles: list[Profile], sources: dict[str, str]) -> Options:
+def merge_options(
+    profiles: list[Profile],
+    sources: dict[str, str],
+    conflicts: dict[str, list[str]] | None = None,
+) -> Options:
     """按优先级逐项取值，同一份报告中保留任一组明确要求的模块。
 
     Args:
         profiles: 本轮参与的配置组，优先级从高到低。
         sources: 记录每项最终取值的来源。
+        conflicts: 同项取值不同时记录被覆盖的组名。
 
     Returns:
         本轮稀疏配置，未设置的字段继续读取插件配置。
     """
-    merged: dict[str, str | int | bool] = {}
+    merged: dict[str, str | int | bool | float | list[str]] = {}
     for profile in profiles:
         values = profile.options.model_dump(exclude_none=True)
+        # 固定模板同时覆盖低优先级的轮换池，同组明确设置的轮换池仍优先。
+        if "report_template" in values:
+            values.setdefault("report_template_pool", [])
         for switch, provider in MODULE_PROVIDERS.items():
             if values.get(switch) is True and "llm_provider_id" in values:
                 values.setdefault(provider, values["llm_provider_id"])
         for key, value in values.items():
+            if conflicts is not None and key in merged and value != merged[key]:
+                conflicts.setdefault(key, []).append(
+                    sources[key]
+                    if key in MODULE_PROVIDERS and value is True
+                    else profile.name
+                )
             if key not in merged or (
                 key in MODULE_PROVIDERS and value is True and merged[key] is False
             ):
@@ -178,6 +257,7 @@ class Temporary(PlanModel):
     exclusive: bool = False
     pause: bool = False
     rule: Rule = Field(default_factory=Rule)
+    options: Options = Field(default_factory=lambda: Options())
 
 
 class State(PlanModel):
@@ -205,6 +285,7 @@ class Decision(PlanModel):
     volume: bool = False
     paused: bool = False
     sources: dict[str, str] = Field(default_factory=dict)
+    conflicts: dict[str, list[str]] = Field(default_factory=dict)
     profiles: list[str] = Field(default_factory=list)
     options: Options = Field(default_factory=lambda: Options())
 
@@ -220,6 +301,7 @@ class PlanRequest(PlanModel):
     at: str = ""
     until: str = ""
     rule: Rule = Field(default_factory=Rule)
+    options: Options = Field(default_factory=lambda: Options())
     exclusive: bool = False
     pause: bool = False
     send: bool = False
@@ -241,3 +323,4 @@ class PlanResponse(PlanModel):
     until: str
     rows: list[PreviewRow]
     queued: list[str]
+    defaults: Options = Field(default_factory=lambda: Options())
