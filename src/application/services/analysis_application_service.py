@@ -22,7 +22,7 @@ from ...domain.value_objects import (
     DailyAnalysisExecutionResult,
     TokenUsage,
 )
-from ...shared.constants import AnalysisStage
+from ...shared.constants import PLUGIN_NAME, AnalysisStage
 from ...shared.report_language import apply_auto_language_detection
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
@@ -222,6 +222,27 @@ class AnalysisApplicationService:
     def _locks(self):
         """兼容层：任务锁字典。"""
         return self._task_guard.locks
+
+    def is_target_allowed(self, group_id: str, platform_id: str) -> bool:
+        """在提交和恢复时使用当前权限，不信任历史任务保存的判断。
+
+        Args:
+            group_id: 目标群。
+            platform_id: 已解析的平台实例。
+
+        Returns:
+            是否同时满足基础名单和宿主插件开关。
+        """
+        return bool(
+            group_id
+            and platform_id
+            and self.config_manager.is_group_allowed(
+                f"{platform_id}:GroupMessage:{group_id}"
+            )
+            and self.bot_manager.is_plugin_enabled(
+                platform_id, PLUGIN_NAME, group_id=group_id
+            )
+        )
 
     def is_group_running(
         self, group_id: str, task_type: str = "daily", platform_id: str | None = None

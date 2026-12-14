@@ -151,63 +151,78 @@ class CrashRecoveryService:
                 aborted_count += 1
                 continue
 
-            is_same_day = task_date_str == today_date_str
-
             try:
-                result = await self.analysis_service.resume_analysis(
-                    trace_id=trace_id,
-                    group_id=group_id,
-                    platform_id=platform_id or None,
-                    date_str=task_date_str,
-                )
+                with TraceContext.isolated():
+                    if not self.analysis_service.is_target_allowed(
+                        group_id, platform_id
+                    ):
+                        await asyncio.to_thread(
+                            self._transition_trace,
+                            trace_id,
+                            event=TaskEvent.ABORT,
+                            error_message="恢复时未通过基础名单或宿主开关，已停止执行",
+                        )
+                        aborted_count += 1
+                        continue
 
-                if result and result.get("success"):
-                    analysis_result = result.get("analysis_result")
-                    actual_platform_id = (
-                        str(result.get("platform_id") or platform_id or "") or None
+                    is_same_day = task_date_str == today_date_str
+
+                    result = await self.analysis_service.resume_analysis(
+                        trace_id=trace_id,
+                        group_id=group_id,
+                        platform_id=platform_id or None,
+                        date_str=task_date_str,
                     )
 
-                    if is_same_day:
-                        if (
-                            trigger_type in ("manual", "auto", "scheduled")
-                            and self.report_dispatcher
-                            and isinstance(analysis_result, dict)
-                        ):
-                            await self.report_dispatcher.dispatch(
-                                group_id,
-                                cast("AnalysisResultPayload", analysis_result),
-                                actual_platform_id,
-                            )
-                            logger.info(
-                                f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 当天自愈恢复成功并已投递群聊"
-                            )
+                    if result and result.get("success"):
+                        analysis_result = result.get("analysis_result")
+                        actual_platform_id = (
+                            str(result.get("platform_id") or platform_id or "") or None
+                        )
+
+                        if is_same_day:
+                            if (
+                                trigger_type in ("manual", "auto", "scheduled")
+                                and self.report_dispatcher
+                                and isinstance(analysis_result, dict)
+                            ):
+                                await self.report_dispatcher.dispatch(
+                                    group_id,
+                                    cast("AnalysisResultPayload", analysis_result),
+                                    actual_platform_id,
+                                )
+                                logger.info(
+                                    f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 当天自愈恢复成功并已投递群聊"
+                                )
+                            else:
+                                logger.info(
+                                    f"[CrashRecovery] 任务 {trace_id} (群 {group_id}, 类型: {trigger_type}) 当天自愈恢复成功"
+                                )
+                            recovered_count += 1
                         else:
                             logger.info(
-                                f"[CrashRecovery] 任务 {trace_id} (群 {group_id}, 类型: {trigger_type}) 当天自愈恢复成功"
+                                f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 跨天自愈恢复成功，已静默归档历史记录（跳过群投递）"
                             )
-                        recovered_count += 1
-                    else:
-                        logger.info(
-                            f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 跨天自愈恢复成功，已静默归档历史记录（跳过群投递）"
-                        )
-                        archived_count += 1
+                            archived_count += 1
 
-                    await asyncio.to_thread(
-                        self._transition_trace, trace_id, TaskEvent.SUCCEED
-                    )
-                else:
-                    err_msg = result.get("error") or result.get("reason") or "未知原因"
-                    logger.warning(
-                        f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 恢复失败: {err_msg}"
-                    )
-                    await asyncio.to_thread(
-                        self._transition_trace,
-                        trace_id,
-                        TaskEvent.FAIL,
-                        error_stage="CRASH_RECOVERY",
-                        error_message=f"开机自愈失败: {err_msg}",
-                    )
-                    aborted_count += 1
+                        await asyncio.to_thread(
+                            self._transition_trace, trace_id, TaskEvent.SUCCEED
+                        )
+                    else:
+                        err_msg = (
+                            result.get("error") or result.get("reason") or "未知原因"
+                        )
+                        logger.warning(
+                            f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 恢复失败: {err_msg}"
+                        )
+                        await asyncio.to_thread(
+                            self._transition_trace,
+                            trace_id,
+                            TaskEvent.FAIL,
+                            error_stage="CRASH_RECOVERY",
+                            error_message=f"开机自愈失败: {err_msg}",
+                        )
+                        aborted_count += 1
 
             except Exception as exc:
                 logger.error(

@@ -30,6 +30,7 @@ from ...infrastructure.reporting.html_renderer import bind_group_html_renderer
 from ...infrastructure.reporting.report_identity import report_identity
 from ...infrastructure.reporting.report_image import save_report_image
 from ...shared.constants import PLUGIN_NAME, AnalysisStage
+from ...shared.profile_context import profile_run
 from ...shared.trace_context import TraceContext, strip_control_characters
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
@@ -178,74 +179,88 @@ class AnalysisRecoveryService:
                 "reason": f"未找到群 {group_id} 在 {date_str} 的完整分析产物记录",
             }
 
-        reports_dir = StarTools.get_data_dir(PLUGIN_NAME) / "reports"
-        # 所有外部标识只参与文件名，不能改变报告目录。
-        components = [group_id, strip_control_characters(trace_id or ""), template_name]
-        safe_group, safe_trace, safe_template = [
-            re.sub(r'[\s/\\:*?"<>|\x00-\x1f]', "_", value)[:64] for value in components
-        ]
-        ts_str = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
-        suffix = "html" if render_format == "html" else "jpg"
-        trace_suffix = f"_{safe_trace}" if safe_trace else ""
-        filename = f"report_{safe_group}_{ts_str}{trace_suffix}_{safe_template}_{uuid.uuid4().hex[:8]}.{suffix}"
-        dest = reports_dir / filename
-        image_url: str | None = None
-        try:
-            await asyncio.to_thread(reports_dir.mkdir, parents=True, exist_ok=True)
-            adapter = self.bot_manager.get_adapter(platform_id) if platform_id else None
-            identity = report_identity(adapter, group_id, platform_id)
-            if render_format == "html":
-                html_path, _ = await self.report_generator.generate_html_report(
-                    analysis_result=analysis_result,
-                    group_id=group_id,
-                    **identity,
-                    template_theme=template_name,
-                    custom_filename=filename,
-                    trace_id=trace_id,
-                )
-                if not html_path or not Path(html_path).is_file():
-                    return {
-                        "success": False,
-                        "reason": "HTML 报告生成失败，未产生可用文件",
-                    }
-                source = Path(html_path)
-                if source.resolve() != dest.resolve():
-                    await asyncio.to_thread(shutil.copy2, source, dest)
-            else:
-                image_url, _ = await self.report_generator.generate_image_report(
-                    analysis_result=analysis_result,
-                    group_id=group_id,
-                    html_render_func=bind_group_html_renderer(
-                        self.html_render, group_id, platform_id
-                    ),
-                    **identity,
-                    template_theme=template_name,
-                )
-                if not image_url:
-                    return {
-                        "success": False,
-                        "reason": "图片报告生成失败，未产生可用文件",
-                    }
-                dest = await asyncio.to_thread(save_report_image, image_url, dest)
-                filename = dest.name
-            if not dest.is_file() or dest.stat().st_size == 0:
-                return {"success": False, "reason": "报告生成失败，产物内容为空"}
-        except Exception as e:
-            logger.warning(f"重新渲染报告失败: {e}")
-            return {"success": False, "reason": f"重新渲染报告失败: {e}"}
-
-        await TraceContext.register_report(
-            dest, group_id, render_format, trace_id or ""
+        sid = f"{platform_id}:GroupMessage:{group_id}"
+        snapshot = (
+            await TraceContext.archived_profile(trace_id, sid)
+            if platform_id and trace_id
+            else None
         )
-        return {
-            "success": True,
-            "filename": filename,
-            "report_path": str(dest),
-            "image_url": image_url,
-            "is_html": render_format == "html",
-            "from_checkpoint": from_checkpoint,
-            "trace_id": trace_id,
-        }
+        with profile_run(sid, snapshot=snapshot):
+            reports_dir = StarTools.get_data_dir(PLUGIN_NAME) / "reports"
+            # 所有外部标识只参与文件名，不能改变报告目录。
+            components = [
+                group_id,
+                strip_control_characters(trace_id or ""),
+                template_name,
+            ]
+            safe_group, safe_trace, safe_template = [
+                re.sub(r'[\s/\\:*?"<>|\x00-\x1f]', "_", value)[:64]
+                for value in components
+            ]
+            ts_str = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+            suffix = "html" if render_format == "html" else "jpg"
+            trace_suffix = f"_{safe_trace}" if safe_trace else ""
+            filename = f"report_{safe_group}_{ts_str}{trace_suffix}_{safe_template}_{uuid.uuid4().hex[:8]}.{suffix}"
+            dest = reports_dir / filename
+            image_url: str | None = None
+            try:
+                await asyncio.to_thread(reports_dir.mkdir, parents=True, exist_ok=True)
+                adapter = (
+                    self.bot_manager.get_adapter(platform_id) if platform_id else None
+                )
+                identity = report_identity(adapter, group_id, platform_id)
+                if render_format == "html":
+                    html_path, _ = await self.report_generator.generate_html_report(
+                        analysis_result=analysis_result,
+                        group_id=group_id,
+                        **identity,
+                        template_theme=template_name,
+                        custom_filename=filename,
+                        trace_id=trace_id,
+                    )
+                    if not html_path or not Path(html_path).is_file():
+                        return {
+                            "success": False,
+                            "reason": "HTML 报告生成失败，未产生可用文件",
+                        }
+                    source = Path(html_path)
+                    if source.resolve() != dest.resolve():
+                        await asyncio.to_thread(shutil.copy2, source, dest)
+                else:
+                    image_url, _ = await self.report_generator.generate_image_report(
+                        analysis_result=analysis_result,
+                        group_id=group_id,
+                        html_render_func=bind_group_html_renderer(
+                            self.html_render, group_id, platform_id
+                        ),
+                        **identity,
+                        template_theme=template_name,
+                    )
+                    if not image_url:
+                        return {
+                            "success": False,
+                            "reason": "图片报告生成失败，未产生可用文件",
+                        }
+                    dest = await asyncio.to_thread(save_report_image, image_url, dest)
+                    filename = dest.name
+                if not dest.is_file() or dest.stat().st_size == 0:
+                    return {"success": False, "reason": "报告生成失败，产物内容为空"}
+            except Exception as e:
+                logger.warning(f"重新渲染报告失败: {e}")
+                return {"success": False, "reason": f"重新渲染报告失败: {e}"}
+
+            await TraceContext.register_report(
+                dest, group_id, render_format, trace_id or ""
+            )
+            return {
+                "success": True,
+                "filename": filename,
+                "report_path": str(dest),
+                "image_url": image_url,
+                "is_html": render_format == "html",
+                "from_checkpoint": from_checkpoint,
+                "trace_id": trace_id,
+            }
 
     async def resume_analysis(
         self,
@@ -288,6 +303,11 @@ class AnalysisRecoveryService:
                 trigger_type="resume",
                 auto_bind=True,
             )
+        if platform_id:
+            sid = f"{platform_id}:GroupMessage:{group_id}"
+            snapshot = await TraceContext.archived_profile(checkpoint_trace_id, sid)
+            if snapshot:
+                trace.bind_profile(snapshot)
         if template_name and template_name != "auto":
             trace.metadata["override_template_name"] = str(template_name)
         trace.metadata["checkpoint_trace_id"] = checkpoint_trace_id

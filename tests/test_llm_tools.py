@@ -37,6 +37,8 @@ from src.shared.constants import AnalysisStage
 @pytest.fixture
 def mock_config_manager():
     cfg = MagicMock()
+    from src.shared.profile_context import ProfileRun
+    cfg.capture_profile.side_effect = lambda sid: ProfileRun.capture(sid, lambda _: {})
     cfg.is_group_allowed.return_value = True
     cfg.get_analysis_days.return_value = 1
     cfg.get_topic_analysis_enabled.return_value = True
