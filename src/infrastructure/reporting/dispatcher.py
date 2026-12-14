@@ -357,12 +357,21 @@ class ReportDispatcher:
         )
         return await self._dispatch_text(group_id, analysis_result, platform_id)
 
+    async def preview_html(
+        self, group_id: str, analysis_result: AnalysisResultPayload, platform_id: str
+    ) -> bool:
+        """生成可在控制台预览的报告，禁止任何发送及文本回退。"""
+        return await self._dispatch_html(
+            group_id, analysis_result, platform_id, web_only=True
+        )
+
     async def _dispatch_html(
         self,
         group_id: str,
         analysis_result: AnalysisResultPayload,
         platform_id: str | None,
         *,
+        web_only: bool = False,
         template_theme: str | None = None,
     ) -> bool:
         """使用报告所属实例的成员资料导出并发送 HTML。
@@ -371,6 +380,7 @@ class ReportDispatcher:
             group_id: 报告目标群 ID。
             analysis_result: 本次分析的结果快照。
             platform_id: 发起本次分析的机器人实例 ID。
+            web_only: 仅保存文件并关联分析记录。
             template_theme: 可选的报告主题覆盖。
 
         Returns:
@@ -476,6 +486,8 @@ class ReportDispatcher:
                 except Exception as e:
                     logger.warning(f"[{trace_id}] 关联 HTML 报告元数据失败: {e}")
 
+                if web_only:
+                    return Path(html_path).is_file()
                 is_only_url = self.config_manager.get_html_only_url()
                 base_url = self.config_manager.get_html_base_url()
 
@@ -542,6 +554,8 @@ class ReportDispatcher:
                 if sent:
                     return True
 
+        if web_only:
+            return False
         logger.warning(
             f"[{trace_id}] HTML dispatch failed, falling back to text report."
         )
