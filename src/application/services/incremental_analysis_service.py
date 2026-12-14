@@ -578,6 +578,14 @@ class IncrementalAnalysisService:
             state = self.incremental_merge_service.merge_batches(
                 batches, window_start, window_end
             )
+            # 多个时刻共用批次，只裁剪本次新建的汇总视图，保留原批次供下一份报告使用。
+            if not self.config_manager.get_topic_analysis_enabled():
+                state.topics = []
+            if not self.config_manager.get_golden_quote_analysis_enabled():
+                state.golden_quotes = []
+            if not self.config_manager.get_chat_quality_analysis_enabled():
+                state.chat_quality_review = None
+                state.all_quality_reviews = []
 
             try:
                 if await adapter.is_group_muted(group_id):
@@ -631,10 +639,7 @@ class IncrementalAnalysisService:
                 except Exception as e:
                     logger.error(f"增量最终报告用户称号分析失败: {e}", exc_info=True)
 
-            if (
-                self.config_manager.get_chat_quality_analysis_enabled()
-                and state.all_quality_reviews
-            ):
+            if state.all_quality_reviews:
                 try:
                     async with self.task_guard.llm_slot(
                         group_id, "incremental_final_quality"
