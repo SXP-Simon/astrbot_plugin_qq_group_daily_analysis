@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from copy import deepcopy
 from typing import TYPE_CHECKING
 
-from pydantic import Field, ValidationError
+from pydantic import Field, PrivateAttr, ValidationError
 
 from ..domain.value_objects.group_plan import Options, PlanModel
 from .type_guards import is_string_mapping
@@ -19,6 +20,28 @@ if TYPE_CHECKING:
 
 class ProfileRun(PlanModel):
     """只保留允许按群设置的字段，认证信息、网络资源及权限不进入任务快照。"""
+
+    # 提示词正文和角色素材只在本进程的任务中持有，追踪与接口仅保存方案名。
+    _resources: dict[str, dict[str, object]] = PrivateAttr(
+        default_factory=dict[str, dict[str, object]]
+    )
+
+    def resource(self, section: str, key: str, fallback: object) -> object:
+        """按触发时刻读取可变资源；历史快照按名称解析当前已安装资源。
+
+        Args:
+            section: 资源所属分组。
+            key: 组内资源键。
+            fallback: 旧任务没有本地副本时使用的值。
+
+        Returns:
+            当前任务的资源副本。
+        """
+        return (
+            self._resources[section].get(key)
+            if section in self._resources
+            else fallback
+        )
 
     sid: str
     options: Options | None = None
@@ -51,12 +74,21 @@ class ProfileRun(PlanModel):
             "analysis_features",
             "incremental",
             "daily_comic",
+            "platform",
+            "qq_group_upload",
+            "html",
         ):
             group = read_group(section)
             if is_string_mapping(group):
                 for key in Options.model_fields:
                     if key in group and group[key] is not None:
                         values[key] = group[key]
+        if isinstance(formats := values.get("output_format"), str):
+            values["output_format"] = [formats]
+        if "report_language" not in values:
+            legacy = read_group("t2i_rendering")
+            if is_string_mapping(legacy) and "report_language" in legacy:
+                values["report_language"] = legacy["report_language"]
         sources = dict.fromkeys(values, "插件默认")
         if decision:
             values.update(decision.options.model_dump(exclude_none=True))
@@ -71,12 +103,31 @@ class ProfileRun(PlanModel):
                     values.pop(key, None)
                     sources.pop(key, None)
             options = Options.model_validate(values)
-        return cls(
+        snapshot = cls(
             sid=sid,
             options=options,
             profiles=decision.profiles if decision else [],
             sources=sources,
         )
+        for section, keys in (
+            (
+                "prompts",
+                (
+                    "topic_analysis_prompts",
+                    "user_title_analysis_prompts",
+                    "golden_quote_analysis_prompts",
+                    "quality_analysis_prompts",
+                    "comic_analysis_prompts",
+                ),
+            ),
+            ("daily_comic", ("comic_styles", "comic_characters")),
+        ):
+            original = read_group(section)
+            if is_string_mapping(original):
+                snapshot._resources[section] = {
+                    k: deepcopy(original[k]) for k in keys if k in original
+                }
+        return snapshot
 
 
 current_profile: ContextVar[ProfileRun | None] = ContextVar(
