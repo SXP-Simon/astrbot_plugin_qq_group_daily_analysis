@@ -16,7 +16,7 @@ from ...application.services.analysis_application_service import DuplicateGroupT
 from ...domain.repositories.platform_adapter_repository import PlatformAdapterProtocol
 from ...domain.value_objects.task_event import TaskEvent
 from ...shared.constants import PLUGIN_NAME
-from ...shared.profile_context import profile_run
+from ...shared.profile_context import ProfileRun, profile_run
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import (
     is_string_mapping,
@@ -335,16 +335,19 @@ class AutoScheduler:
 
             all_targets = (
                 await self.target_resolver.get_scheduled_targets(at=triggered)
-                if self.plans.profiles
+                if self.plans.configured
                 else await self._get_scheduled_targets()
             )
             # 排队和错峰可能跨分钟，创建任务前冻结本轮模块及模型。
             snapshots = {
-                (gid, pid): self.plans.resolve(
-                    f"{pid}:GroupMessage:{gid}", triggered
-                ).options
+                (gid, pid): ProfileRun.capture(
+                    f"{pid}:GroupMessage:{gid}",
+                    self.config_manager.get_group,
+                    self.plans.resolve(f"{pid}:GroupMessage:{gid}", triggered)
+                    if self.plans.configured
+                    else None,
+                )
                 for gid, pid, _ in all_targets
-                if self.plans.profiles
             }
 
             if not all_targets:
@@ -440,7 +443,7 @@ class AutoScheduler:
                     await asyncio.sleep(stagger)
 
                 with profile_run(
-                    f"{pid}:GroupMessage:{gid}", snapshots.get((gid, pid))
+                    f"{pid}:GroupMessage:{gid}", snapshot=snapshots.get((gid, pid))
                 ):
                     task = asyncio.create_task(
                         dispatch_group(gid, pid, mode),
@@ -730,10 +733,9 @@ class AutoScheduler:
         if self._terminating:
             return
         state_key = f"{platform_id}:GroupMessage:{group_id}"
-        options = None
+        decision = None
         if self.plans.configured:
             decision = self.plans.resolve(state_key, datetime.now(), for_volume=True)
-            options = decision.options
             if not decision.volume or not decision.immediate:
                 return
         elif not self.config_manager.get_incremental_report_immediately():
@@ -750,7 +752,10 @@ class AutoScheduler:
             )
             return
 
-        with profile_run(state_key, options):
+        snapshot = ProfileRun.capture(
+            state_key, self.config_manager.get_group, decision
+        )
+        with profile_run(state_key, snapshot=snapshot):
             task = asyncio.create_task(
                 self._run_immediate_incremental_report(
                     state_key, group_id, platform_id
@@ -889,7 +894,12 @@ class AutoScheduler:
                 decision = self.plans.resolve(sid, datetime.now(), for_volume=True)
                 if not decision.volume:
                     return {"success": False, "reason": "target_removed"}
-                with profile_run(sid, decision.options):
+                with profile_run(
+                    sid,
+                    snapshot=ProfileRun.capture(
+                        sid, self.config_manager.get_group, decision
+                    ),
+                ):
                     result = await self.analysis_service.execute_incremental_analysis(
                         group_id=group_id,
                         platform_id=target_platform_id,

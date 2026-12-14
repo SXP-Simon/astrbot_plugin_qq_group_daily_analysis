@@ -181,7 +181,8 @@ def test_scheduled_traditional_reports_observe_and_release_dispatch_slot():
             get_max_concurrent_tasks=Mock(return_value=1),
             get_stagger_seconds=Mock(return_value=0),
         )
-        scheduler.plans = SimpleNamespace(profiles={})
+        scheduler.plans = SimpleNamespace(configured=False)
+        scheduler.config_manager.get_group = Mock(return_value={})
         scheduler._get_scheduled_targets = AsyncMock(
             return_value=[
                 ("group-a", "onebot-main", "traditional"),
@@ -256,6 +257,7 @@ def test_immediate_incremental_reports_are_coalesced_per_group():
         scheduler = AutoScheduler(Mock(), Mock(), Mock())
         scheduler._terminating = False
         scheduler.config_manager = SimpleNamespace(
+            get_group=Mock(return_value={}),
             get_incremental_report_immediately=Mock(return_value=True)
         )
         scheduler._immediate_report_tasks = {}

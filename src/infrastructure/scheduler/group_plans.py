@@ -32,6 +32,7 @@ class GroupPlans:
         self, config: ConfigManager, bots: BotManager, host: PluginHostProtocol | None
     ):
         self.config = config
+        self.config.resolve_profile = self.resolve
         self.bots = bots
         self.host = host
         self.lock = asyncio.Lock()
