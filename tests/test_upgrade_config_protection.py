@@ -75,6 +75,29 @@ def test_archives_old_snapshot_before_migration_and_only_fills_missing_fields(pr
     assert len(list((p.directory / "config_backups").glob("*.json"))) == 1
 
 
+@pytest.mark.parametrize(
+    "qq_key", ["enable_t2i_activity_histogram", "enable_t2i_summary_dashboard"]
+)
+def test_platform_switches_survive_host_cleanup_and_later_edits(protection, qq_key):
+    p = protection
+    p.old["config"]["qq_official"] = {qq_key: False}
+    p.old["config"]["telegram"] = {"send_image_as_file": True}
+    p.state.write_text(json.dumps(p.old), encoding="utf-8")
+    # 宿主在插件启动前已清理旧分组并补齐新分组默认值。
+    p.manager.config["platform"] = {
+        "qq_official_show_overview": True,
+        "telegram_send_image_as_file": False,
+    }
+    p.migrator.run_all_migrations()
+    assert p.manager.get_qq_official_t2i_summary_dashboard_enabled() is False
+    assert p.manager.get_telegram_send_image_as_file() is True
+
+    p.manager.config["platform"]["qq_official_show_overview"] = True
+    p.migrator.run_all_migrations()
+    assert p.manager.get_qq_official_t2i_summary_dashboard_enabled() is True
+    assert p.manager.get_telegram_send_image_as_file() is True
+
+
 def test_normal_save_refreshes_snapshot_and_failed_save_does_not(protection):
     p = protection
     p.migrator.run_all_migrations()

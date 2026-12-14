@@ -17,7 +17,7 @@ import {
 // 图标只辅助识别分组，名称与说明继续由原始配置 Schema 提供。
 const categoryIcons: Record<string, Icon> = {
   basic: IconAdjustmentsHorizontal,
-  qq_official: IconRobot,
+  platform: IconRobot,
   t2i_rendering: IconPhoto,
   auto_analysis: IconCalendarClock,
   llm: IconBrain,

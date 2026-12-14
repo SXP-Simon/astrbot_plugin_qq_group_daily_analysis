@@ -220,16 +220,22 @@
             }
         }
     },
-    "qq_official": {
-        "description": "QQ 官方机器人",
+    "platform": {
+        "description": "平台专属设置",
         "type": "object",
-        "hint": "仅作用于 QQ 官方机器人及 QQ 官方 Webhook 的报告展示。",
+        "hint": "每个开关只影响名称中标明的平台，其他平台保持原有行为。",
         "items": {
-            "enable_t2i_activity_histogram": {
+            "qq_official_show_overview": {
                 "type": "bool",
-                "description": "启用群聊概览图",
+                "description": "QQ 官方机器人 · 启用群聊概览图",
                 "default": true,
-                "hint": "在 QQ 官方 Markdown 报告内嵌入透明背景的日期、基础统计与 24 小时直方图。首选渲染方案为 Typst 时，本地生成 PNG，上传 QQ 素材后与正文同条发送，无需公网图床；HTML/T2I 沿用公网图片 URL。生成、上传或转存失败时恢复完整文字报告。Typst 需先在数据管理中下载中文字体。"
+                "hint": "适用于 QQ 官方机器人和 QQ 官方 Webhook。在 Markdown 报告中嵌入日期、基础统计和 24 小时直方图。Typst 在本地生成透明 PNG 并上传到 QQ，无需公网图床，需先在数据管理中下载中文字体。HTML/T2I 使用公网图片地址。生成或发送失败时恢复完整文字报告。"
+            },
+            "telegram_send_image_as_file": {
+                "type": "bool",
+                "description": "Telegram · 图片以文件形式发送",
+                "default": false,
+                "hint": "开启后以文档发送报告长图、群漫画等原图，避免 Telegram 压缩图片。文档发送失败时自动回退为图片消息。"
             }
         }
     },

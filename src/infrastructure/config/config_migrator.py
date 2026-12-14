@@ -123,6 +123,35 @@ class ConfigMigrator:
             logger.info("output_format 已从旧版 string 自动迁移为 list")
             modified = True
 
+        # 宿主会先移除旧分组并填入新默认值。只在旧快照尚无对应新键时恢复，
+        # 避免后续重载覆盖用户在平台专属设置中保存的选择。
+        previous_platform = (previous_config or {}).get("platform")
+        platform = self.cm.get_group("platform")
+        for source, old_keys, target, default in (
+            (
+                "qq_official",
+                ("enable_t2i_summary_dashboard", "enable_t2i_activity_histogram"),
+                "qq_official_show_overview",
+                True,
+            ),
+            ("telegram", ("send_image_as_file",), "telegram_send_image_as_file", False),
+        ):
+            if is_string_mapping(previous_platform) and target in previous_platform:
+                continue
+            current = self.cm.get_group(source)
+            if target in platform and (current or platform[target] is not default):
+                continue
+            old_group = current or (previous_config or {}).get(source)
+            if not is_string_mapping(old_group):
+                continue
+            for key in old_keys:
+                value = old_group.get(key)
+                if isinstance(value, bool):
+                    if platform.get(target) is not value:
+                        self.cm.ensure_group("platform")[target] = value
+                        modified = True
+                    break
+
         group = self.cm.get_group("t2i_rendering")
         previous_group = (previous_config or {}).get("t2i_rendering", {})
         legacy = {
