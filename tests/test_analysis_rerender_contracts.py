@@ -10,6 +10,7 @@ import pytest
 from src.application.services.analysis_recovery_service import AnalysisRecoveryService
 from src.application.services.analysis_serializer import AnalysisResultSerializer
 from src.domain.value_objects import GroupStatistics, SummaryTopic
+from src.shared.profile_context import ProfileRun, current_profile
 from src.shared.trace_context import TraceContext
 
 
@@ -227,6 +228,9 @@ async def test_rerender_cleans_only_filename_trace_and_preserves_artifact_owner(
 @pytest.mark.parametrize("fmt", ["html", "image"])
 async def test_lark_rerender_uses_original_bot_and_namespace(recovery, tmp_path, fmt):
     service, generator = recovery
+    original = current_profile.get()
+    snapshot = ProfileRun(sid="second:GroupMessage:oc_group")
+    service.config_manager.capture_profile.return_value = snapshot
     service.bot_manager.resolve_platform_id.side_effect = lambda value: value
     adapter = service.bot_manager.get_adapter.return_value
     adapter.get_platform_name.return_value = "lark"
@@ -234,11 +238,19 @@ async def test_lark_rerender_uses_original_bot_and_namespace(recovery, tmp_path,
     render = getattr(generator, f"generate_{fmt}_report")
     source = tmp_path / "source"
     source.write_bytes(b"report")
-    render.return_value = (str(source), None)
+
+    async def render_legacy(*args, **kwargs):
+        """旧任务重绘要固定本次设置，结束后恢复外层上下文。"""
+        assert current_profile.get() is snapshot
+        return str(source), None
+
+    render.side_effect = render_legacy
     result = await service.rerender_report(
         "oc_group", "2026-10-01", "default", platform_id="second", render_format=fmt
     )
     assert result["success"]
+    service.config_manager.capture_profile.assert_called_once_with(snapshot.sid)
+    assert current_profile.get() is original
     service.bot_manager.get_adapter.assert_called_once_with("second")
     options = render.await_args.kwargs
     assert options["avatar_cache_namespace"] == "second"

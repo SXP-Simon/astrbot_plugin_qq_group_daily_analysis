@@ -185,6 +185,9 @@ class AnalysisRecoveryService:
             if platform_id and trace_id
             else None
         )
+        # 旧任务没有存档快照，重绘开始时按原会话读取一次，避免渲染中途切换设置。
+        if snapshot is None and platform_id:
+            snapshot = self.config_manager.capture_profile(sid)
         with profile_run(sid, snapshot=snapshot):
             reports_dir = StarTools.get_data_dir(PLUGIN_NAME) / "reports"
             # 所有外部标识只参与文件名，不能改变报告目录。
