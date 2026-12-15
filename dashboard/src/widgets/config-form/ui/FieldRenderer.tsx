@@ -46,6 +46,7 @@ import { ConfigFileField } from "./ConfigFileField";
 import { AnalysisPromptField } from "./AnalysisPromptField";
 import { GroupListPicker } from "./GroupListPicker";
 import { ComicStoryboardEditor } from "./ComicStoryboardEditor";
+import { ComicModelField } from "./ComicModelField";
 
 const TEXTAREA_CLASS =
   "min-h-28 max-h-96 w-full resize-y rounded-xl border border-solid border-input bg-background p-3 font-mono text-sm leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -64,6 +65,7 @@ const fieldIcons: Record<string, Icon> = {
   service_token: IconKey,
   comic_characters: IconUserCircle,
   comic_styles: IconPalette,
+  drawing_general_model: IconPhoto,
   t2i_rendering_strategies: IconPhoto,
   preset_id: IconPalette,
   reference_images: IconPhoto,
@@ -144,6 +146,8 @@ export function FieldRenderer({
   else if (resource) FieldIcon = IconWorld;
 
   const renderControl = () => {
+    if (fieldKey === "drawing_general_model")
+      return <ComicModelField {...common} value={stringValue} onChange={onChange} />;
     if (fieldKey === "service_token")
       return (
         <div className="flex items-center gap-2">

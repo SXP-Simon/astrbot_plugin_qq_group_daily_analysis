@@ -20,6 +20,33 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: v
 
 beforeEach(() => vi.clearAllMocks());
 
+it("仅通用生图显示漫画模型，切换后端不清空已选模型，保存时沿用完整标识", async () => {
+  vi.mocked(fetchPluginConfig).mockResolvedValue({
+    config: { daily_comic: { drawing_backend: "builtin" } },
+    schema: schema as PluginSchema,
+  });
+  vi.mocked(savePluginConfig).mockResolvedValue({ success: true });
+  const { result } = renderHook(() => useConfigViewModel());
+  await waitFor(() => expect(result.current.configLoaded).toBe(true));
+  act(() => result.current.setActiveCategory("daily_comic"));
+  const modelField = () =>
+    result.current.currentGroupFields.find((field) => field.key === "drawing_general_model");
+  const switchBackend = (name: string) =>
+    act(() => result.current.handleFieldChange("daily_comic", "drawing_backend", name));
+  expect(modelField()).toBeUndefined();
+  switchBackend("general_plugin");
+  expect(modelField()?.value).toBe("");
+  act(() => result.current.handleFieldChange("daily_comic", "drawing_general_model", "本地/漫画"));
+  switchBackend("big_banana");
+  expect(modelField()).toBeUndefined();
+  switchBackend("general_plugin");
+  expect(modelField()?.value).toBe("本地/漫画");
+  await act(async () => result.current.handleSave());
+  expect(savePluginConfig).toHaveBeenCalledWith({
+    daily_comic: { drawing_backend: "general_plugin", drawing_general_model: "本地/漫画" },
+  });
+});
+
 it.each([
   {
     group: "performance",
