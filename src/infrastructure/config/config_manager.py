@@ -81,6 +81,7 @@ class ConfigManager:
     _migrator: ConfigMigrator
     _upgrade_tracking_active: bool = False
     group_profiles: dict[str, list[Profile]] | None = None
+    group_profiles_unavailable: bool = False
 
     resolve_profile: Callable[[str, datetime], Decision] | None = None
 
@@ -465,6 +466,7 @@ class ConfigManager:
             return True
         if mode == "none":
             return False
+        key: ListKind
         if mode == "extra":
             if self.is_group_allowed(sid):
                 return True
@@ -472,6 +474,9 @@ class ConfigManager:
         elif mode == "whitelist":
             key = "history_only_groups"
         elif mode == "blacklist":
+            # 配置组损坏时不能把排除名单误判为空。
+            if self.group_profiles_unavailable:
+                return False
             key = "history_excluded_groups"
         else:
             return False
@@ -479,11 +484,12 @@ class ConfigManager:
         if not is_object_list(members):
             return False
         # 群号跨实例生效，完整标识仅匹配指定会话或机器人的整个群。
-        targets = {sid, group_id}
+        sessions = {sid}
         platform, sep, _ = sid.partition(":")
         if sep:
-            targets.add(f"{platform}:GroupMessage:{group_id}")
-        matched = any(
+            sessions.add(f"{platform}:GroupMessage:{group_id}")
+        targets = sessions | {group_id}
+        matched = any(self._listed(session, key) for session in sessions) or any(
             isinstance(item, str) and item.strip() in targets for item in members
         )
         return not matched if mode == "blacklist" else matched

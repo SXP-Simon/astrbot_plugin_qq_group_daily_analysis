@@ -77,7 +77,7 @@
                 "default": [],
                 "items": { "type": "string" },
                 "condition": { "history_save_mode": "extra" },
-                "hint": "这些群即使不能分析，也会保存新消息。留空时只保存允许分析的群。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+                "hint": "这些群即使不能分析，也会保存新消息。也可在「管理配置组 → 基础设置」复用群聊范围。两处都为空时只保存允许分析的群。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
             },
             "history_only_groups": {
                 "type": "list",
@@ -85,7 +85,7 @@
                 "default": [],
                 "items": { "type": "string" },
                 "condition": { "history_save_mode": "whitelist" },
-                "hint": "留空时所有群都不保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+                "hint": "也可在「管理配置组 → 基础设置」复用群聊范围。两处都为空时所有群都不保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
             },
             "history_excluded_groups": {
                 "type": "list",
@@ -93,7 +93,7 @@
                 "default": [],
                 "items": { "type": "string" },
                 "condition": { "history_save_mode": "blacklist" },
-                "hint": "其余启用插件的群都会保存新消息。留空时全部保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+                "hint": "其余启用插件的群都会保存新消息。也可在「管理配置组 → 基础设置」复用群聊范围。两处都为空时全部保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
             },
             "persist_only_allowed_groups": {
                 "type": "bool",
