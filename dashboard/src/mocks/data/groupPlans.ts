@@ -1,5 +1,6 @@
 import { emptyOptions as defaults } from "@/shared/api/groupOptions";
 import type { components } from "@/shared/api/generated/schema";
+import { mockPluginConfig } from "./configs";
 import { mockGroups } from "./groups";
 
 type Schema = components["schemas"];
@@ -126,7 +127,8 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       state.revision++;
     }
   }
-  const active = temp && Date.parse(at) < temp.until * 1000 ? temp : null;
+  const checkRules = cmd.action === "preview" && cmd.book && !cmd.at;
+  const active = !checkRules && temp && Date.parse(at) < temp.until * 1000 ? temp : null;
   const candidate = cmd.action === "preview" && cmd.book ? cmd.book : state.book;
   const rows = [
     ...new Set([
@@ -153,17 +155,41 @@ export function groupPlansMock(body?: Record<string, unknown>) {
             return range?.enabled && range.members.includes(sid);
           }),
       );
+      const config = mockPluginConfig.config;
+      function listed(
+        section: "basic" | "auto_analysis" | "incremental",
+        key: string,
+        fallback: string,
+      ) {
+        const mode = config[section]?.[key + "_mode"] ?? fallback;
+        if (mode === "none" || mode === "inherit") return true;
+        const list = config[section]?.[key];
+        const match =
+          groups.some((g) => g.include?.includes(section)) ||
+          (Array.isArray(list) &&
+            list.some((item) => [sid, sid.split(":")[2]].includes(String(item).trim())));
+        return mode === "whitelist" ? match : !match;
+      }
+      const allowed = listed("basic", "group_list", "none");
+      const scheduled = allowed && listed("auto_analysis", "scheduled_group_list", "whitelist");
+      const incremental =
+        listed("incremental", "incremental_group_list", "whitelist") &&
+        (scheduled ||
+          (groups.length && config.incremental?.incremental_group_list_mode !== "inherit"));
       const enabled =
         groups.some((p) => p.rule?.auto) ||
-        ((plan?.rule.auto ?? true) && groups[0]?.rule?.auto !== false);
+        ((plan?.rule.auto ?? scheduled) && groups[0]?.rule?.auto !== false);
       const automatic = groups.filter((p) => enabled && p.rule?.auto !== false);
       const timed = automatic.filter((p) => p.rule?.times != null);
       const clocks = [...new Set(automatic.flatMap((p) => p.rule?.times ?? []))].sort();
-      const selected = clocks.includes(at.slice(-5))
-        ? automatic.filter((p) => p.rule?.times == null || p.rule.times.includes(at.slice(-5)))
-        : automatic.length
-          ? automatic
-          : groups;
+      const selected =
+        checkRules && automatic.some((p) => p.rule?.mode === "incremental")
+          ? automatic.filter((p) => p.rule?.mode !== "traditional")
+          : !checkRules && clocks.includes(at.slice(-5))
+            ? automatic.filter((p) => p.rule?.times == null || p.rule.times.includes(at.slice(-5)))
+            : automatic.length
+              ? automatic
+              : groups;
       const options = { ...defaults };
       const providers: Record<string, string> = {
         topic_analysis_enabled: "topic_provider_id",
@@ -257,24 +283,25 @@ export function groupPlansMock(body?: Record<string, unknown>) {
         return fallback;
       }
       const slot = live && active?.slot === at;
-      const auto = field("auto", true),
-        times = field("times", ["23:00"]),
-        mode = field("mode", "traditional");
+      const timesConfig = config.auto_analysis?.auto_analysis_time;
+      const auto = field("auto", scheduled),
+        times = field("times", Array.isArray(timesConfig) ? timesConfig.map(String) : ["23:00"]),
+        mode = field("mode", incremental ? "incremental" : "traditional");
       const paused = !!(live && !member && (slot || (active?.exclusive && !active.slot)));
       return {
-        allowed: true,
+        allowed,
         profiles: selected.map((p) => p.name),
         options,
         conflicts,
         auto: slot && member ? true : auto,
         times: slot && member ? [at.slice(-5)] : times,
         mode,
-        batch: field("batch", 300),
-        immediate: field("immediate", false),
+        batch: field("batch", Number(config.incremental?.incremental_min_messages ?? 300)),
+        immediate: field("immediate", config.incremental?.incremental_report_immediately === true),
         sources: slot && member ? { ...sources, auto: "仅下一轮", times: "仅下一轮" } : sources,
         paused,
-        volume: auto && mode === "incremental" && !(live && active?.pause && !member),
-        due: slot ? !!member : !paused && auto && times.includes(at.slice(-5)),
+        volume: allowed && auto && mode === "incremental" && !(live && active?.pause && !member),
+        due: allowed && (slot ? !!member : !paused && auto && times.includes(at.slice(-5))),
       };
     }
     return {
