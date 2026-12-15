@@ -15,12 +15,12 @@ export function newProfile(): Profile {
 }
 
 export type ListKind = NonNullable<Profile["include"]>[number];
-export const lists: Record<ListKind, string> = {
+export const lists = {
   basic: "基础权限",
   auto_analysis: "定时分析",
   incremental: "增量分析",
   daily_comic: "每日群漫画",
-};
+} satisfies Partial<Record<ListKind, string>>;
 import { fields, optionKeys } from "@/shared/lib/groupFields";
 export {
   fields,

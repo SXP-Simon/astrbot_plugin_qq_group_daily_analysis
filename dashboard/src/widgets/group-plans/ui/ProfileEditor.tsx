@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { historyModes, historyScope, type HistoryMode } from "@/entities/config/model/historyScope";
+import { useState, useRef, useEffect } from "react";
 import {
   IconArrowUp,
   IconArrowDown,
@@ -29,6 +30,7 @@ import type { VM } from "./PlanEditors";
 
 export type ProfileProps = {
   category?: string;
+  draftHistoryMode?: HistoryMode;
   config?: Record<string, Record<string, unknown>>;
   templates?: string[];
   providers?: AvailableProvider[];
@@ -38,13 +40,15 @@ export type ProfileProps = {
 export function ProfileEditor({
   vm,
   category = "basic",
+  focusHistory,
+  draftHistoryMode,
   providers,
   personas,
   config,
   templates,
   modes = {},
   openScopes,
-}: ProfileProps & { vm: VM; openScopes: () => void }) {
+}: ProfileProps & { focusHistory?: boolean; vm: VM; openScopes: () => void }) {
   const [initial] = useState(() => [newProfile()]);
   const items = vm.draftProfiles ?? (vm.book.profiles?.length ? vm.book.profiles : initial);
   function setItems(next: Profile[]) {
@@ -69,6 +73,24 @@ export function ProfileEditor({
   const [removing, remove] = useState(false);
   const item = items[index];
   const options = item?.options ?? emptyOptions;
+  const history = historyScope(config?.basic);
+  const groupPicker = useRef<HTMLDivElement>(null);
+  const historyPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusHistory) historyPanel.current?.scrollIntoView?.({ block: "center" });
+  }, [focusHistory]);
+  const changedMode = draftHistoryMode && draftHistoryMode !== history.mode;
+  const include = item?.include ?? [];
+  function toggleList(key: ListKind, checked: boolean) {
+    edit({ include: checked ? [...include, key] : include.filter((k) => k !== key) });
+  }
+  const historyLists = [
+    [historyModes.extra, "额外保存所选群的新消息"],
+    [historyModes.whitelist, "将所选群加入保存名单"],
+    [historyModes.blacklist, "将所选群加入不保存名单"],
+  ] as const;
+  const inactive = historyLists.filter(([mode]) => mode.key !== history.key);
+  const pending = inactive.filter(([mode]) => include.includes(mode.key)).length;
   const error = validateProfiles(items);
   const scopes = Object.entries(vm.book.scopes);
   const members = new Set(
@@ -158,7 +180,7 @@ export function ProfileEditor({
       )}
       <div className="grid items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
         {item && (
-          <div className="flex min-w-0 items-center gap-3 md:hidden">
+          <div ref={groupPicker} className="flex min-w-0 items-center gap-3 md:hidden">
             <NativeSelect
               aria-label="切换配置组"
               value={index}
@@ -337,24 +359,17 @@ export function ProfileEditor({
               </div>
             </div>
             <OptionSection section={section} show={show} options={options} profile />
-            {(Object.keys(lists) as ListKind[])
+            {(Object.keys(lists) as (keyof typeof lists)[])
               .filter((k) => k === section)
               .map((k) => {
-                const mode = modes[k],
-                  include = item.include ?? [];
+                const mode = modes[k];
                 return (
                   <div key={k} className="space-y-1 rounded-xl border border-border px-3 py-2">
                     <label className="flex min-h-8 cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
                         checked={include.includes(k)}
-                        onChange={(e) =>
-                          edit({
-                            include: e.target.checked
-                              ? [...include, k]
-                              : include.filter((x) => x !== k),
-                          })
-                        }
+                        onChange={(e) => toggleList(k, e.target.checked)}
                       />
                       将所选群加入{lists[k]}名单
                     </label>
@@ -371,6 +386,106 @@ export function ProfileEditor({
                   </div>
                 );
               })}
+            {section === "basic" && (
+              <div
+                ref={historyPanel}
+                className="space-y-1 rounded-xl border border-border px-3 py-3"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span className="font-medium">群消息保存范围</span>
+                  <span className="text-sm text-secondary-ink">当前 · {history.label}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 md:hidden">
+                  <span className="min-w-0 break-all">配置组 · {item.name || "未命名"}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={() => groupPicker.current?.scrollIntoView({ block: "center" })}
+                  >
+                    切换组或范围
+                  </Button>
+                </div>
+                <p className="m-0 break-words text-[13px] leading-5 text-muted-foreground">
+                  {item.enabled && members.size
+                    ? "沿用 " +
+                      item.scopes
+                        .filter((id) => vm.book.scopes[id]?.enabled)
+                        .map((id) => vm.book.scopes[id].name)
+                        .join("、") +
+                      " · 共 " +
+                      members.size +
+                      " 个群"
+                    : item.enabled
+                      ? "请在上方选择已启用的群聊范围。"
+                      : "本组已停用，名单暂不生效。"}
+                </p>
+                {changedMode && (
+                  <p className="m-0 text-sm leading-6 text-secondary-ink">
+                    「{historyModes[draftHistoryMode].label}
+                    」尚未保存。配置组保存后，还需回到基础设置保存模式。
+                  </p>
+                )}
+                {historyLists.map(
+                  ([mode, title]) =>
+                    mode.key === history.key && (
+                      <label
+                        key={mode.key}
+                        className="flex min-h-10 cursor-pointer items-center gap-2"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={include.includes(mode.key)}
+                          onChange={(e) => toggleList(mode.key, e.target.checked)}
+                        />
+                        {title}
+                      </label>
+                    ),
+                )}
+                {(history.key || !changedMode) && (
+                  <p className="m-0 text-[13px] leading-5 text-muted-foreground">
+                    {history.key
+                      ? "停用本组后，手填名单和其他启用组仍然有效。这里只影响本地记录，不改变分析权限。"
+                      : "当前模式不需要单独选群。可先在下方设置名单，再到「基础设置 → 群消息保存范围」切换模式。"}
+                  </p>
+                )}
+                <details open={focusHistory && (!history.key || !!changedMode)}>
+                  <summary className="cursor-pointer py-2 text-sm text-primary-ink">
+                    {history.key ? "其他模式的名单" : "预先设置保存名单"}
+                    {pending > 0 && " · " + pending + " 项暂未生效"}
+                  </summary>
+                  <p className="m-0 text-[13px] leading-5 text-muted-foreground">
+                    仅在切换到对应模式后生效，各名单互相独立。
+                  </p>
+                  {inactive.map(([mode, title]) => (
+                    <label
+                      key={mode.key}
+                      className="flex min-h-11 cursor-pointer items-center gap-2 py-1"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={include.includes(mode.key)}
+                        onChange={(e) => toggleList(mode.key, e.target.checked)}
+                      />
+                      <span>
+                        {title}
+                        <span
+                          className={cn(
+                            "block text-xs",
+                            changedMode && mode === historyModes[draftHistoryMode]
+                              ? "text-primary-ink"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          适用模式 · {mode.label}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </details>
+              </div>
+            )}
             {section === "auto_analysis" && (
               <RuleFields
                 profile

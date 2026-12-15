@@ -62,6 +62,9 @@ export function DecisionDetails({
             {schedule(d)}
             <span className="text-muted-foreground"> · {sources.times || "插件默认"}</span>
           </div>
+          {d.save_history != null && (
+            <div>本地消息记录　{d.save_history ? "保存新消息" : "不保存新消息"}</div>
+          )}
           {!!d.profiles?.length && <div>参与配置组　{d.profiles.join("、")}</div>}
           {Object.entries(conflicts).map(([k, losers]) => (
             <div key={k} className="text-secondary-ink">
@@ -160,6 +163,9 @@ export function ImpactPreview({ vm, book, disabled }: { vm: VM; book: Book; disa
                 )}
               </div>
               <div className="mt-1 text-sm text-secondary-ink">
+                {r.regular.save_history !== r.effective.save_history && (
+                  <div>{r.effective.save_history ? "开始保存新消息" : "停止保存新消息"}</div>
+                )}
                 {optionKeys
                   .filter(
                     (k) =>
@@ -167,7 +173,8 @@ export function ImpactPreview({ vm, book, disabled }: { vm: VM; book: Book; disa
                       JSON.stringify(r.effective.options?.[k]),
                   )
                   .map((k) => fields[k][1])
-                  .join("、") || "参与范围或配置来源变化"}
+                  .join("、") ||
+                  (r.regular.save_history === r.effective.save_history && "参与范围或配置来源变化")}
               </div>
               <DecisionDetails row={r} defaults={results?.defaults} compare />
             </div>

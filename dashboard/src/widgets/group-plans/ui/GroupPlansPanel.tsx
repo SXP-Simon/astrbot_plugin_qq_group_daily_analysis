@@ -1,6 +1,6 @@
-import { historyScope } from "@/entities/config/model/historyScope";
+import { historyScope, type HistoryBook } from "@/entities/config/model/historyScope";
 import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
-import { useState } from "react";
+import { useEffect, useState, useImperativeHandle, type Ref } from "react";
 import {
   IconCalendarClock,
   IconLayersLinked,
@@ -331,14 +331,30 @@ const tabs = [
 ] as const;
 export function GroupPlansPanel({
   lists,
+  onBook,
+  historyRef,
   dirty,
   ...profileProps
 }: ProfileProps & {
+  historyRef?: Ref<() => void>;
+  onBook?: (book: HistoryBook) => void;
   lists: Record<string, unknown>;
   dirty: boolean;
 }) {
   const vm = useGroupPlans(historyScope(profileProps.config?.basic));
+  const savedBook = vm.data?.state.book;
+  useEffect(() => {
+    if (savedBook) onBook?.(savedBook);
+  }, [savedBook, onBook]);
   const [tab, setTab] = useState(0);
+  const [focusHistory, setFocusHistory] = useState(false);
+  function openProfiles(history: boolean) {
+    setFocusHistory(history);
+    setTab(4);
+    vm.setOpen(true);
+    void vm.submit({ action: "load" });
+  }
+  useImperativeHandle(historyRef, () => () => openProfiles(true));
   const [confirmClose, askClose] = useState(false);
   const category = profileProps.category ?? "auto_analysis";
   const profiles = vm.book.profiles ?? [];
@@ -376,6 +392,7 @@ export function GroupPlansPanel({
           <Button
             variant="outline"
             onClick={() => {
+              setFocusHistory(false);
               setTab(0);
               vm.setOpen(true);
               vm.submit({ action: "load" });
@@ -383,13 +400,7 @@ export function GroupPlansPanel({
           >
             {category === "auto_analysis" ? "管理计划" : "群聊范围"}
           </Button>
-          <Button
-            onClick={() => {
-              setTab(4);
-              vm.setOpen(true);
-              vm.submit({ action: "load" });
-            }}
-          >
+          <Button onClick={() => openProfiles(false)}>
             管理配置组
             <IconChevronRight />
           </Button>
@@ -501,7 +512,12 @@ export function GroupPlansPanel({
                 {tab === 0 ? (
                   <ScopeEditor vm={vm} lists={lists} />
                 ) : tab === 4 ? (
-                  <ProfileEditor vm={vm} {...profileProps} openScopes={() => setTab(0)} />
+                  <ProfileEditor
+                    vm={vm}
+                    {...profileProps}
+                    focusHistory={focusHistory}
+                    openScopes={() => setTab(0)}
+                  />
                 ) : tab === 3 ? (
                   <Preview vm={vm} resources={profileProps} />
                 ) : (

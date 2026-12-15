@@ -167,3 +167,32 @@ it("演示按优先级列出模板冲突，单群参数不被批量换计划清�
   );
   expect(next.bindings[sid].options?.report_template).toBe("HatsuneMiku");
 });
+
+it("基础设置复用当前组的已有范围，各保存模式单独勾选", async () => {
+  render(
+    <GroupPlansPanel
+      category="basic"
+      lists={{}}
+      dirty={false}
+      config={{ basic: { history_save_mode: "blacklist" } }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+  expect(await screen.findByText(/沿用 开发交流群 · 共 1 个群/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "将所选群加入不保存名单" }));
+  fireEvent.click(screen.getByRole("button", { name: "预览保存影响" }));
+  expect(apiPost).toHaveBeenLastCalledWith(
+    "config/group-plans",
+    expect.objectContaining({
+      book: expect.objectContaining({
+        profiles: expect.arrayContaining([
+          expect.objectContaining({
+            scopes: ["dev"],
+            include: ["history_excluded_groups"],
+          }),
+        ]),
+      }),
+    }),
+  );
+  await screen.findByText(/该时刻/);
+});

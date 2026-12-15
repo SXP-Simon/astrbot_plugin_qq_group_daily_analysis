@@ -8,6 +8,7 @@ import { mockPluginConfig } from "@/mocks/data/configs";
 import { emptyOptions } from "@/shared/api/groupOptions";
 const regular: Row["regular"] = {
   allowed: true,
+  save_history: null,
   due: false,
   paused: false,
   auto: true,
@@ -66,9 +67,12 @@ it("配置组补充黑名单时只提示受影响的会话，预览不会提前�
     const changes = planImpacts(preview.data.rows, historyScope());
     expect(changes).toHaveLength(1);
     expect(changes[0].notes.join()).toContain("不会自动补回");
-    expect(
-      planImpacts(preview.data.rows, historyScope({ history_save_mode: "all" }))[0].notes.join(),
-    ).toContain("仍会把新消息保存在本地");
+    config.basic.history_save_mode = "all";
+    const all = groupPlansMock({ action: "preview", kind: "regular", book });
+    if (!("data" in all)) throw new Error(all.message);
+    expect(planImpacts(all.data.rows, historyScope())[0].notes.join()).toContain(
+      "仍会把新消息保存在本地",
+    );
     const again = groupPlansMock({ action: "load" });
     expect("data" in again && again.data.rows.every((r) => r.effective.allowed)).toBe(true);
   } finally {
@@ -84,4 +88,33 @@ it("额外保存的群失去分析资格后仍保存消息", () => {
   );
   expect(change.notes.join()).toContain("仍会把新消息保存在本地");
   expect(change.notes.join()).not.toContain("停止保存");
+});
+
+it("未允许分析的群只改变保存范围时也提示，手填已覆盖时不重复提醒", () => {
+  const config = mockPluginConfig.config;
+  const before = config.basic;
+  try {
+    config.basic = { group_list_mode: "whitelist", group_list: [], history_save_mode: "extra" };
+    const load = groupPlansMock({ action: "load" });
+    if (!("data" in load)) throw new Error(load.message);
+    const book = load.data.state.book;
+    if (!book?.profiles || !book.scopes) throw new Error("缺少演示配置组");
+    book.profiles[0].include = ["history_extra_groups"];
+    const check = () => {
+      const response = groupPlansMock({ action: "preview", kind: "regular", book });
+      if (!("data" in response)) throw new Error(response.message);
+      return planImpacts(response.data.rows, historyScope(config.basic));
+    };
+    const changes = check();
+    expect(changes).toHaveLength(1);
+    expect(changes[0].notes.join()).toMatch(/开始在本地保存.*仍不能手动分析/);
+    config.basic.history_extra_groups = book.scopes.dev.members;
+    expect(check()).toEqual([]);
+    config.basic.history_save_mode = "blacklist";
+    expect(check()).toEqual([]);
+    book.profiles[0].include.push("history_excluded_groups");
+    expect(check()[0].notes.join()).toContain("停止保存新消息");
+  } finally {
+    config.basic = before;
+  }
 });

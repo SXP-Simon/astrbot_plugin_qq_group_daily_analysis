@@ -18,22 +18,38 @@ export function planImpacts(
   const results: SaveImpact[] = [];
   for (const { sid, name, regular: before, effective: after } of rows) {
     const notes: string[] = [];
-    if (!before.allowed && !after.allowed) continue;
-    if (before.allowed !== after.allowed) {
+    if (before.allowed !== after.allowed || before.save_history !== after.save_history) {
       const listed =
         history.groups.includes(sid) || history.groups.includes(sid.split(":").slice(2).join(":"));
-      const saves = savesMessages(history.mode, after.allowed, listed);
-      const wasSaving = savesMessages(history.mode, before.allowed, listed);
-      notes.push(
-        after.allowed
-          ? "这个群现在可以手动发起分析。"
-          : "这个群不能再手动发起分析，也不会自动生成日报。",
-      );
-      if (saves !== wasSaving)
-        notes.push(saves ? "插件开始保存新消息。此前未保存的消息不会自动补回。" : historyGap);
-      else if (saves && !after.allowed) notes.push(keepHistory);
+      const saves = after.save_history ?? savesMessages(history.mode, after.allowed, listed);
+      const wasSaving = before.save_history ?? savesMessages(history.mode, before.allowed, listed);
+      if (before.allowed !== after.allowed)
+        notes.push(
+          after.allowed
+            ? "这个群现在可以手动发起分析。"
+            : "这个群不能再手动发起分析，也不会自动生成日报。",
+        );
+      if (saves !== wasSaving) {
+        notes.push(
+          saves
+            ? "在 Telegram、QQ 官方机器人和 Satori 等平台，插件开始在本地保存新消息。此前未保存的消息不会自动补回。"
+            : historyGap,
+        );
+        if (before.allowed === after.allowed)
+          notes.push(
+            after.allowed
+              ? saves
+                ? "单独开启保存不会触发分析或发群。"
+                : "仍允许分析，但依赖本地记录的日报可能缺少这段内容。"
+              : "这个群仍不能手动分析，也不会自动生成日报。",
+          );
+      } else if (saves && !after.allowed) notes.push(keepHistory);
       else if (!saves && after.allowed)
         notes.push("本地仍不保存这个群的新消息，依赖本地记录的日报可能缺少内容。");
+    }
+    if (!before.allowed && !after.allowed) {
+      if (notes.length) results.push({ sid, title: name, notes });
+      continue;
     }
     const oldTimes = before.allowed && before.auto ? [...before.times].sort() : [];
     const newTimes = after.allowed && after.auto ? [...after.times].sort() : [];
