@@ -568,6 +568,25 @@ async def test_layered_options_and_preview_keep_running_book_unchanged():
     assert plans.resolve(A,at,state=candidate,trial=Options(report_language="auto")).options.report_language == "auto"
 
 
+@pytest.mark.asyncio
+async def test_draft_checks_volume_even_during_temporary_pause():
+    """保存前比较常规消息量规则，不能因临时暂停漏报计数变化。"""
+    scheduler, routes = setup_scheduler()
+    plans = scheduler.plans
+    book = profile_book()
+    await plans.save(State(
+        book=book,
+        temporary=Temporary(name="暂停", members=[B], pause=True, until=int(datetime.now().timestamp())+600),
+    ))
+    draft = book.model_copy(deep=True)
+    draft.profiles[2].enabled = False
+    preview = await routes.execute(PlanRequest(action="preview", book=draft, revision=plans.state.revision))
+    row = next(r for r in preview.rows if r.sid == A)
+    assert row.regular.volume and row.regular.batch == 457
+    assert not row.effective.volume and row.effective.times == ["21:00"]
+    assert plans.state.book == book and plans.state.active(datetime.now())
+
+
 def test_per_group_report_comic_prompts_and_delivery():
     """检查配置组按名称复用全局方案，未选中的群保留默认值。"""
     cfg = ConfigManager.__new__(ConfigManager)

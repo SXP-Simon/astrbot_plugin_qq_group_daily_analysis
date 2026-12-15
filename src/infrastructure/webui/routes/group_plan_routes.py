@@ -88,6 +88,9 @@ class GroupPlanRoutes:
         if plans.load_error:
             raise ValueError(plans.load_error)
         action = cmd.action
+        # 无指定时刻的草稿预览比较常规触发条件。避免保存时命中某个定时组
+        # 或临时暂停，掩盖恢复后仍会生效的消息量规则。
+        check_rules = action == "preview" and cmd.book is not None and not cmd.at
         names: dict[str, str] = {}
         if action in ("load", "preview", "activate", "trial"):
             resolver = scheduler.target_resolver
@@ -247,11 +250,19 @@ class GroupPlanRoutes:
                             name=names.get(sid, gid),
                             online=sid in names,
                             running=(pid, gid) in running,
-                            regular=plans.resolve(sid, at, regular=True, state=state),
+                            regular=plans.resolve(
+                                sid,
+                                at,
+                                regular=True,
+                                state=state,
+                                for_volume=check_rules,
+                            ),
                             effective=preview_plans.resolve(
                                 sid,
                                 at,
                                 state=candidate,
+                                regular=check_rules,
+                                for_volume=check_rules,
                                 trial=cmd.options
                                 if cmd.kind == "trial" and sid in selected
                                 else None,
