@@ -91,10 +91,11 @@ class MessageProcessingService:
         event_message_id, platform_name = incoming.message_id, incoming.platform_name
         if (
             self.config_manager is not None
-            and self.config_manager.get_persist_only_allowed_groups()
-            and not self.config_manager.is_group_allowed(incoming.umo)
+            and not self.config_manager.should_save_group_history(
+                incoming.umo, group_id
+            )
         ):
-            logger.debug("[%s] 群 %s 未启用分析，跳过消息存储", platform_id, group_id)
+            logger.debug("[%s] 群 %s 不在本地消息保存范围内", platform_id, group_id)
             return False
         if not incoming.has_content:
             raise RuntimeError(

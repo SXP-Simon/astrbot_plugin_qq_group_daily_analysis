@@ -14,6 +14,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from astrbot.api.star import StarTools
 
+from ...domain.value_objects.group_plan import (
+    Decision,
+    ListKind,
+    Options,
+    Profile,
+    merge_options,
+)
 from ...domain.value_objects.group_session import lark_chat_id
 from ...shared.constants import (
     DEFAULT_ATRI_ASSETS_CDN_URL,
@@ -22,6 +29,7 @@ from ...shared.constants import (
     GITHUB_REPO_OWNER,
     PLUGIN_NAME,
 )
+from ...shared.profile_context import ProfileRun, current_profile
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
@@ -72,6 +80,104 @@ class ConfigManager:
     config: AstrBotConfig
     _migrator: ConfigMigrator
     _upgrade_tracking_active: bool = False
+    group_profiles: dict[str, list[Profile]] | None = None
+    group_profiles_unavailable: bool = False
+
+    resolve_profile: Callable[[str, datetime], Decision] | None = None
+
+    def capture_profile(self, sid: str) -> ProfileRun:
+        """用统一的计划决策冻结手动任务的配置。
+
+        Args:
+            sid: 完整的群会话。
+
+        Returns:
+            当前时刻的生效配置及来源。
+        """
+        decision = (
+            self.resolve_profile(sid, datetime.now()) if self.resolve_profile else None
+        )
+        snapshot = ProfileRun.capture(sid, self.get_group, decision)
+        if (
+            not decision
+            and self.group_profiles
+            and (profiles := self.group_profiles.get(sid))
+        ):
+            overrides = merge_options(profiles, snapshot.sources)
+            snapshot.profiles = [p.name for p in profiles]
+            snapshot.options = (snapshot.options or Options()).model_copy(
+                update=overrides.model_dump(exclude_none=True)
+            )
+        return snapshot
+
+    def _profile_value(self, key: str, fallback: object) -> object:
+        """仅在分析任务中按完整会话读取允许覆盖的字段，不改写插件共享配置。
+
+        Args:
+            key: 配置字段名。
+            fallback: 插件全局值。
+
+        Returns:
+            当前任务的覆盖值或插件全局值。
+        """
+        if key not in Options.model_fields:
+            return fallback
+        run = current_profile.get()
+        trace = TraceContext.current()
+        trace_sid = (
+            f"{trace.platform}:GroupMessage:{trace.group_id}"
+            if trace and trace.platform and trace.group_id
+            else None
+        )
+        sid = run.sid if run else trace_sid
+        if not sid:
+            return fallback
+        if trace and sid == trace_sid:
+            if not trace.profile_snapshot:
+                trace.bind_profile(
+                    run if run and run.options else self.capture_profile(sid)
+                )
+            if not run or not run.options:
+                run = trace.profile_snapshot
+        if not run or run.options is None:
+            run = self.capture_profile(sid)
+        if run.options:
+            return run.options.model_dump(include={key}, exclude_none=True).get(
+                key, fallback
+            )
+        return fallback
+
+    def _resource_value(self, section: str, key: str) -> object:
+        """从执行快照读取方案内容，管理界面始终使用现有配置。
+
+        Args:
+            section: 方案分组。
+            key: 方案字段。
+
+        Returns:
+            触发时的已安装资源。
+        """
+        run = current_profile.get()
+        trace = TraceContext.current()
+        if not run and trace and trace.platform and trace.group_id:
+            if not trace.profile_snapshot:
+                trace.bind_profile(
+                    self.capture_profile(
+                        f"{trace.platform}:GroupMessage:{trace.group_id}"
+                    )
+                )
+            run = trace.profile_snapshot
+        value = self.get_group(section).get(key)
+        return run.resource(section, key, value) if run else value
+
+    def _listed(self, sid: str, kind: ListKind) -> bool:
+        """配置组只补充当前模式的名单成员，不能变更权限模式或宿主开关。"""
+        return bool(
+            self.group_profiles
+            and any(
+                kind in profile.include for profile in self.group_profiles.get(sid, ())
+            )
+        )
 
     def __init__(self, config: AstrBotConfig) -> None:
         self.config = config
@@ -210,7 +316,7 @@ class ConfigManager:
         Returns:
             类型匹配时返回配置值，否则返回默认值。
         """
-        value = self.get_group(group).get(key, default)
+        value = self._profile_value(key, self.get_group(group).get(key, default))
         return value if isinstance(value, type(default)) else default
 
     def _get_number(
@@ -229,7 +335,7 @@ class ConfigManager:
         Raises:
             TypeError: 配置值既不是数字，也不是字符串。
         """
-        value = self.get_group(group).get(key, default)
+        value = self._profile_value(key, self.get_group(group).get(key, default))
         if not isinstance(value, (str, int, float)):
             raise TypeError(f"配置 {group}.{key} 必须是数值")
         return value
@@ -273,7 +379,9 @@ class ConfigManager:
         glist = [str(g).strip() for g in self.get_group_list()]
         target = str(group_id_or_umo).strip()
 
-        is_in_list = any(self._is_group_match(target, item) for item in glist)
+        is_in_list = self._listed(target, "basic") or any(
+            self._is_group_match(target, item) for item in glist
+        )
 
         if mode == "whitelist":
             return is_in_list
@@ -340,16 +448,51 @@ class ConfigManager:
             val = 10000
         return max(10000, min(100000, val))
 
-    def get_persist_only_allowed_groups(self) -> bool:
-        """获取是否仅对已启用分析的群进行消息持久化。
+    def should_save_group_history(self, sid: str, group_id: str) -> bool:
+        """判断是否把新消息写入插件本地历史，独立于分析和投递授权。
+
+        Args:
+            sid: 事件的完整会话标识。
+            group_id: 平台原始群标识。
 
         Returns:
-            bool: 是否开启仅持久化白名单/允许群，默认 False（全量缓存入库）。
+            当前群是否在保存范围内。自定义名单只精确匹配，不拆分群号。
         """
-        raw = self.get_group("basic").get("persist_only_allowed_groups", False)
-        if isinstance(raw, str):
-            return raw.strip().lower() in ("true", "1", "yes", "on")
-        return bool(raw)
+        basic = self.get_group("basic")
+        mode = basic.get("history_save_mode", "allowed")
+        if mode == "allowed":
+            return self.is_group_allowed(sid)
+        if mode == "all":
+            return True
+        if mode == "none":
+            return False
+        key: ListKind
+        if mode == "extra":
+            if self.is_group_allowed(sid):
+                return True
+            key = "history_extra_groups"
+        elif mode == "whitelist":
+            key = "history_only_groups"
+        elif mode == "blacklist":
+            # 配置组损坏时不能把排除名单误判为空。
+            if self.group_profiles_unavailable:
+                return False
+            key = "history_excluded_groups"
+        else:
+            return False
+        members = basic.get(key, [])
+        if not is_object_list(members):
+            return False
+        # 群号跨实例生效，完整标识仅匹配指定会话或机器人的整个群。
+        sessions = {sid}
+        platform, sep, _ = sid.partition(":")
+        if sep:
+            sessions.add(f"{platform}:GroupMessage:{group_id}")
+        targets = sessions | {group_id}
+        matched = any(self._listed(session, key) for session in sessions) or any(
+            isinstance(item, str) and item.strip() in targets for item in members
+        )
+        return not matched if mode == "blacklist" else matched
 
     def get_analysis_days(self) -> int:
         """获取分析天数"""
@@ -392,7 +535,9 @@ class ConfigManager:
 
     def get_output_format(self) -> list[str]:
         """获取输出格式"""
-        val = self.get_group("basic").get("output_format", ["image"])
+        val = self._profile_value(
+            "output_format", self.get_group("basic").get("output_format", ["image"])
+        )
         if is_object_list(val):
             return [item for item in val if isinstance(item, str)]
         return [val] if isinstance(val, str) else ["image"]
@@ -574,6 +719,7 @@ class ConfigManager:
         value = self.get_group("basic").get("report_language")
         if value is None:
             value = self.get_group("t2i_rendering").get("report_language", "auto")
+        value = self._profile_value("report_language", value)
         return value if isinstance(value, str) else "auto"
 
     def get_t2i_resource_config(
@@ -741,51 +887,49 @@ class ConfigManager:
             "群聊分析报告_${group_id}_${date}_${ulid}.html",
         )
 
+    def _analysis_prompt(self, group: str, style: str) -> str:
+        """优先读取选定方案，方案缺失时保留当前已启用的正文。
+
+        Args:
+            group: 提示词分组键。
+            style: 模块提示词键。
+
+        Returns:
+            可用的提示词正文，未配置时返回空串。
+        """
+        config = self._resource_value("prompts", group)
+        if not is_string_mapping(config):
+            return ""
+        selected = self._profile_value(f"{style}_scheme", None)
+        rows = config.get(f"{style}_schemes")
+        if selected and is_object_list(rows):
+            for row in rows:
+                if is_string_mapping(row) and row.get("name") == selected:
+                    if row.get("selected") is True:
+                        break
+                    text = row.get("text")
+                    if isinstance(text, str) and text.strip():
+                        return text
+        current = config.get(style)
+        return current if isinstance(current, str) else ""
+
     def get_topic_analysis_prompt(self, style: str = "topic_prompt") -> str:
         """获取话题分析提示词模板"""
-        prompts_config = self.get_group("prompts").get("topic_analysis_prompts", {})
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("topic_analysis_prompts", style)
 
     def get_user_title_analysis_prompt(self, style: str = "user_title_prompt") -> str:
         """获取用户称号分析提示词模板"""
-        prompts_config = self.get_group("prompts").get(
-            "user_title_analysis_prompts", {}
-        )
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("user_title_analysis_prompts", style)
 
     def get_golden_quote_analysis_prompt(
         self, style: str = "golden_quote_v2_prompt"
     ) -> str:
         """获取金句分析提示词模板"""
-        prompts_config = self.get_group("prompts").get(
-            "golden_quote_analysis_prompts", {}
-        )
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("golden_quote_analysis_prompts", style)
 
     def get_quality_analysis_prompt(self, style: str = "quality_v2_prompt") -> str:
         """获取聊天质量分析提示词模板"""
-        prompts_config = self.get_group("prompts").get("quality_analysis_prompts", {})
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("quality_analysis_prompts", style)
 
     def set_quality_analysis_prompt(self, prompt: str):
         """设置聊天质量分析提示词模板"""
@@ -813,13 +957,7 @@ class ConfigManager:
 
     def get_quality_summary_prompt(self, style: str = "quality_summary_prompt") -> str:
         """获取聊天质量汇总分析提示词模板"""
-        prompts_config = self.get_group("prompts").get("quality_analysis_prompts", {})
-        prompt = (
-            prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
-        )
-        if isinstance(prompt, str) and prompt:
-            return prompt
-        return ""
+        return self._analysis_prompt("quality_analysis_prompts", style)
 
     def set_topic_analysis_prompt(self, prompt: str):
         """设置话题分析提示词模板"""
@@ -950,11 +1088,22 @@ class ConfigManager:
         if mode == "inherit":
             basic_mode = self.get_group_list_mode().lower()
             if basic_mode == "whitelist":
-                return bool(self.get_group_list())
+                return bool(self.get_group_list()) or any(
+                    self._listed(sid, "basic") for sid in self.group_profiles or {}
+                )
             return True
 
         lst = self.get_scheduled_group_list()
-        return (mode == "whitelist" and len(lst) > 0) or (mode == "blacklist")
+        return (
+            mode == "whitelist"
+            and (
+                len(lst) > 0
+                or any(
+                    self._listed(sid, "auto_analysis")
+                    for sid in self.group_profiles or {}
+                )
+            )
+        ) or (mode == "blacklist")
 
     def get_scheduled_group_list_mode(self) -> str:
         """获取定时分析名单模式 (inherit/whitelist/blacklist)。"""
@@ -996,6 +1145,8 @@ class ConfigManager:
         mode = self.get_scheduled_group_list_mode()
         if mode == "inherit":
             return True
+        if self._listed(group_umo_or_id, "auto_analysis"):
+            return mode == "whitelist"
         return self.is_group_in_filtered_list(
             group_umo_or_id, mode, self.get_scheduled_group_list()
         )
@@ -1082,6 +1233,7 @@ class ConfigManager:
         val = self.get_group("basic").get("report_template")
         if not val:
             val = cast("dict[str, object]", self.config).get("report_template")
+        val = self._profile_value("report_template", val)
         return str(val).strip() if val else "HatsuneMiku"
 
     def select_report_template(self, formats: Sequence[str]) -> str:
@@ -1101,7 +1253,9 @@ class ConfigManager:
                     return name.strip()
 
         fixed = self.get_report_template()
-        raw_pool = self.get_group("basic").get("report_template_pool")
+        raw_pool = self._profile_value(
+            "report_template_pool", self.get_group("basic").get("report_template_pool")
+        )
         if not is_object_list(raw_pool) or not {"image", "html"}.intersection(formats):
             return fixed
         pool = {
@@ -1155,14 +1309,22 @@ class ConfigManager:
 
     def get_profile_display_mode(self) -> str:
         """获取人格标签展示模式。"""
-        mode = str(self.get_group("basic").get("profile_display_mode", "mbti")).lower()
+        mode = str(
+            self._profile_value(
+                "profile_display_mode",
+                self.get_group("basic").get("profile_display_mode", "mbti"),
+            )
+        ).lower()
         if mode not in {"mbti", "sbti", "acgti"}:
             return "mbti"
         return mode
 
     def get_profile_image_opacity(self) -> float:
         """获取人格背景图透明度。"""
-        value = self.get_group("basic").get("profile_image_opacity", 0.12)
+        value = self._profile_value(
+            "profile_image_opacity",
+            self.get_group("basic").get("profile_image_opacity", 0.12),
+        )
         try:
             if not isinstance(value, (str, int, float)):
                 raise TypeError("配置值必须是数值")
@@ -1173,7 +1335,10 @@ class ConfigManager:
     def get_profile_image_size_mode(self) -> str:
         """获取人格背景图尺寸模式。"""
         mode = str(
-            self.get_group("basic").get("profile_image_size_mode", "contain")
+            self._profile_value(
+                "profile_image_size_mode",
+                self.get_group("basic").get("profile_image_size_mode", "contain"),
+            )
         ).lower()
         if mode not in {"contain", "cover"}:
             return "contain"
@@ -1204,7 +1369,10 @@ class ConfigManager:
     def get_group_album_strict_mode(self) -> bool:
         """获取群相册上传严格模式开关。"""
         return bool(
-            self.get_group("qq_group_upload").get("group_album_strict_mode", True)
+            self._profile_value(
+                "group_album_strict_mode",
+                self.get_group("qq_group_upload").get("group_album_strict_mode", True),
+            )
         )
 
     def set_group_album_strict_mode(self, enabled: bool):
@@ -1222,7 +1390,16 @@ class ConfigManager:
 
         lst = self.get_incremental_group_list()
         # 如果是白名单且不为空，或者是黑名单模式，则视为功能“开启”
-        return (mode == "whitelist" and len(lst) > 0) or (mode == "blacklist")
+        return (
+            mode == "whitelist"
+            and (
+                len(lst) > 0
+                or any(
+                    self._listed(sid, "incremental")
+                    for sid in self.group_profiles or {}
+                )
+            )
+        ) or (mode == "blacklist")
 
     def get_incremental_group_list_mode(self) -> str:
         """获取增量分析名单模式 (inherit/whitelist/blacklist)。"""
@@ -1251,9 +1428,15 @@ class ConfigManager:
         if not self.is_scheduled_group_allowed(group_umo_or_id):
             return False
 
+        return self.matches_incremental_list(group_umo_or_id)
+
+    def matches_incremental_list(self, group_umo_or_id: str) -> bool:
+        """在计划已判定自动参与后，按增量名单选择模式。"""
         mode = self.get_incremental_group_list_mode()
         if mode == "inherit":
             return True
+        if self._listed(group_umo_or_id, "incremental"):
+            return mode == "whitelist"
         return self.is_group_in_filtered_list(
             group_umo_or_id, mode, self.get_incremental_group_list()
         )
@@ -1336,6 +1519,8 @@ class ConfigManager:
                 return bool(inherit_allowed)
             return self.is_group_allowed(group_umo_or_id)
 
+        if self._listed(group_umo_or_id, "daily_comic"):
+            return mode == "whitelist"
         return self.is_group_in_filtered_list(
             group_umo_or_id,
             mode,
@@ -1473,11 +1658,21 @@ class ConfigManager:
 
     def get_enable_comic_album_upload(self) -> bool:
         group = self.get_group("qq_group_upload")
-        return bool(group.get("enable_comic_album_upload", False))
+        return bool(
+            self._profile_value(
+                "enable_comic_album_upload",
+                group.get("enable_comic_album_upload", False),
+            )
+        )
 
     def get_comic_album_name(self) -> str:
         return str(
-            self.get_group("qq_group_upload").get("comic_album_name", "daily_analysis")
+            self._profile_value(
+                "comic_album_name",
+                self.get_group("qq_group_upload").get(
+                    "comic_album_name", "daily_analysis"
+                ),
+            )
         ).strip()
 
     def get_drawing_reference_image(self) -> str:
@@ -1527,7 +1722,7 @@ class ConfigManager:
         Returns:
             角色方案配置；没有可用方案时返回 None。
         """
-        characters = self.get_group("daily_comic").get("comic_characters", [])
+        characters = self._resource_value("daily_comic", "comic_characters")
         enabled_characters: list[ComicCharacterConfig] = []
         for raw_character in characters if is_object_list(characters) else []:
             if not is_string_mapping(raw_character) or not raw_character.get(
@@ -1548,10 +1743,19 @@ class ConfigManager:
                     item for item in references if isinstance(item, str)
                 ]
             enabled_characters.append(character)
+        preferred = self._profile_value("comic_character_name", None)
+        if preferred:
+            for character in enabled_characters:
+                if character.get("name") == preferred:
+                    return character
+            logger.warning("配置组指定的漫画角色不可用，沿用已启用的角色方案")
         if not enabled_characters:
             return None
 
-        if not self.get_group("daily_comic").get("random_daily_comic_character", False):
+        if not self._profile_value(
+            "random_daily_comic_character",
+            self.get_group("daily_comic").get("random_daily_comic_character", False),
+        ):
             return enabled_characters[0]
 
         timezone_name = os.environ.get("TZ", "").strip()
@@ -1618,15 +1822,16 @@ class ConfigManager:
         )
         from .comic_style_rotation import ComicStyle, reserve_comic_style
 
-        if character is not None:
+        preferred = self._profile_value("comic_style_name", None)
+        if character is not None and not preferred:
             prompt = str(character.get("storyboard_prompt", "")).strip()
             if prompt:
                 return prompt
         config = self.get_group("daily_comic")
-        if "comic_styles" not in config:
+        raw = self._resource_value("daily_comic", "comic_styles")
+        if raw is None:
             return self.get_comic_storyboard_prompt() or DEFAULT_COMIC_STORYBOARD_PROMPT
 
-        raw = config.get("comic_styles")
         styles: list[ComicStyle] = []
         for row in raw if is_object_list(raw) else []:
             if not is_string_mapping(row) or row.get("enable", True) is not True:
@@ -1645,18 +1850,31 @@ class ConfigManager:
                 prompt = prompt or preset.prompt
             elif preset_id != "custom" or not (name and prompt):
                 continue
+            if preferred and preferred in (preset_id, name):
+                return prompt
             styles.append(ComicStyle(preset_id, name, prompt))
         if not styles:
             return DEFAULT_COMIC_STORYBOARD_PROMPT
 
-        mode = config.get("comic_style_mode", "fixed")
-        scope = config.get("comic_style_scope", "global")
-        if len(styles) == 1 or mode not in (
-            "sequential",
-            "daily_sequential",
-            "random",
-            "daily_random",
-            "shuffle",
+        if preferred:
+            logger.warning("配置组指定的画风不可用，沿用当前漫画画风方案")
+        mode = self._profile_value(
+            "comic_style_mode", config.get("comic_style_mode", "fixed")
+        )
+        scope = self._profile_value(
+            "comic_style_scope", config.get("comic_style_scope", "global")
+        )
+        if (
+            len(styles) == 1
+            or not isinstance(mode, str)
+            or mode
+            not in (
+                "sequential",
+                "daily_sequential",
+                "random",
+                "daily_random",
+                "shuffle",
+            )
         ):
             return styles[0].prompt
         if scope == "group" and session is None:
@@ -1724,7 +1942,7 @@ class ConfigManager:
         self, style: str = "comic_storyboard_prompt"
     ) -> str:
         """获取分镜生成提示词模板"""
-        prompts_config = self.get_group("prompts").get("comic_analysis_prompts", {})
+        prompts_config = self._resource_value("prompts", "comic_analysis_prompts")
         prompt = (
             prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
         )

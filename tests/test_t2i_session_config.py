@@ -248,6 +248,9 @@ async def test_report_entry_points_forward_bound_renderer(entry, monkeypatch, tm
                 }
             )
         )
+        from src.shared.profile_context import ProfileRun
+
+        config.capture_profile.return_value = ProfileRun(sid="bot-a:GroupMessage:123")
         service = AnalysisRecoveryService(
             config,
             manager,

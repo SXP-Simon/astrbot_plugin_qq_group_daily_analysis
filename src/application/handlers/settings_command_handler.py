@@ -10,6 +10,7 @@ import time as time_mod
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from ...domain.value_objects.group_plan import Temporary
 from ...domain.value_objects.group_session import canonical_group_target
 
 if TYPE_CHECKING:
@@ -317,12 +318,48 @@ class SettingsCommandHandler:
             except Exception as e:
                 yield event.plain_result(f"❌ 自动分析测试失败: {e!s}")
             return
+        elif action == "incremental_debug_here":
+            sid = f"{platform_id}:GroupMessage:{group_id}"
+            plans = self.auto_scheduler.plans
+            async with plans.lock:
+                active = plans.state.active(datetime.now())
+                if not plans.allowed(sid):
+                    message = "当前群无权限"
+                elif active and (
+                    active.name != "当前群增量调试" or active.members != [sid]
+                ):
+                    message = "已有调试范围，请先在控制台恢复"
+                else:
+                    state = plans.state.model_copy()
+                    if active:
+                        state.temporary = None
+                        message = "已恢复本群常规计划"
+                    else:
+                        temp = Temporary(
+                            name="当前群增量调试",
+                            members=[sid],
+                            until=int(time_mod.time()) + 1800,
+                        )
+                        temp.rule.auto = True
+                        temp.rule.mode = "incremental"
+                        temp.rule.immediate = True
+                        if not plans.resolve(sid, datetime.now()).auto:
+                            temp.rule.times = []
+                        state.temporary = temp
+                        message = "仅当前群开启增量立即报告，30 分钟后恢复，再次执行可提前恢复"
+                    await plans.save(state)
+                    if self.context:
+                        self.auto_scheduler.schedule_jobs(self.context)
+            yield event.plain_result(message)
+            return
         elif action == "incremental_debug":
             current_state = self.config_manager.get_incremental_report_immediately()
             new_state = not current_state
             self.config_manager.set_incremental_report_immediately(new_state)
             status_text = "已启用" if new_state else "已禁用"
-            yield event.plain_result(f"✅ 增量分析立即报告模式: {status_text}")
+            yield event.plain_result(
+                f"✅ 增量分析立即报告模式: {status_text}（全局默认，影响所有继承该项的群）"
+            )
             return
         elif action == "filter_bot":
             current = self.config_manager.get_filter_bot_messages()
@@ -348,7 +385,7 @@ class SettingsCommandHandler:
             auto_time_str = ", ".join(auto_time_raw)
 
             output_formats = self.config_manager.get_output_format()
-            output_format = output_formats[0] if output_formats else "image"
+            output_format = "、".join(output_formats) if output_formats else "image"
             min_threshold = self.config_manager.get_min_messages_threshold()
 
             incremental_enabled = self.config_manager.get_incremental_enabled()
@@ -358,8 +395,41 @@ class SettingsCommandHandler:
                 incremental_status_text = f"已启用 (每 {batch_messages} 条消息触发)"
 
             debug_report = self.config_manager.get_incremental_report_immediately()
+            if self.auto_scheduler:
+                decision = self.auto_scheduler.plans.resolve(
+                    f"{platform_id}:GroupMessage:{group_id}",
+                    datetime.now(),
+                    for_volume=True,
+                )
+                status = "已启用" if decision.allowed else "未启用"
+                auto_status = (
+                    "已启用" if decision.allowed and decision.auto else "未启用"
+                )
+                auto_time_str = (
+                    "定时暂停"
+                    if decision.paused
+                    else ", ".join(decision.times) or "不定时"
+                )
+                incremental_status_text = (
+                    f"已启用 (每 {decision.batch} 条消息触发)"
+                    if decision.volume
+                    else "未启用"
+                )
+                debug_report = decision.immediate and decision.volume
             debug_status = "✅ 开启" if debug_report else "❌ 关闭"
             filter_bot = self.config_manager.get_filter_bot_messages()
+            if self.auto_scheduler:
+                overrides = self.auto_scheduler.plans.resolve(
+                    f"{platform_id}:GroupMessage:{group_id}",
+                    datetime.now(),
+                    manual=True,
+                ).options
+                if overrides.output_format:
+                    output_format = "、".join(overrides.output_format)
+                if overrides.min_messages_threshold is not None:
+                    min_threshold = overrides.min_messages_threshold
+                if overrides.filter_bot_messages is not None:
+                    filter_bot = overrides.filter_bot_messages
             filter_bot_status = "✅ 开启" if filter_bot else "❌ 关闭"
 
             yield event.plain_result(f"""📊 当前群分析功能状态:
@@ -371,8 +441,8 @@ class SettingsCommandHandler:
 • 输出格式: {output_format}
 • 最小消息数: {min_threshold}
 
-💡 可用命令: enable, disable, status, reload, test, filter_bot, incremental_debug
-💡 支持的输出格式: image, text (图片包含活跃度可视化)
+💡 可用命令: enable, disable, status, reload, test, filter_bot, incremental_debug（全局）, incremental_debug_here（仅当前群）
+💡 支持的输出格式: image, text, html
 💡 其他命令: {prefix}设置格式, {prefix}增量状态""")
 
     async def handle_incremental_status(

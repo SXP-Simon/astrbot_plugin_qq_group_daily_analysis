@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
+from datetime import datetime
 from typing import TYPE_CHECKING, TypedDict
 
 from ...shared.type_guards import is_object_collection, is_string_mapping
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
 
     from ...entrypoints.plugin_host import PluginHostProtocol
     from ..config.config_manager import ConfigManager
+    from .group_plans import GroupPlans
 
 
 class PendingGroupCount(TypedDict):
@@ -36,7 +38,7 @@ class IncrementalTriggerCoordinator:
 
     _KV_KEY = "incremental_trigger_states_v1"
     _SEEN_EVENT_LIMIT = 8192
-    _FLUSH_DELAY_SECONDS = 5
+    _FLUSH_DELAY_SECONDS = 0.01
     _SEMAPHORE_WARN_SECONDS = 15.0
 
     config_manager: ConfigManager
@@ -79,8 +81,10 @@ class IncrementalTriggerCoordinator:
         self._loaded = False
         self._load_lock = asyncio.Lock()
         self._state_lock = asyncio.Lock()
+        self._write_lock = asyncio.Lock()
         self._seen_event_ids: OrderedDict[str, None] = OrderedDict()
         self._analysis_tasks: dict[str, asyncio.Task[None]] = {}
+        self.plans: GroupPlans | None = None
         self._running_state_keys: set[str] = set()
         self._state_versions: dict[str, int] = {}
         self._target_config_signature: tuple[object, ...] | None = None
@@ -88,8 +92,30 @@ class IncrementalTriggerCoordinator:
         self._closed = False
         self._semaphore: asyncio.Semaphore | None = None
 
-    def is_target_group(self, unified_msg_origin: str) -> bool:
+    def threshold(self, sid: str) -> int:
+        """计数和实际取消息使用同一批量。"""
+        if self.plans and self.plans.configured:
+            return self.plans.resolve(sid, datetime.now(), for_volume=True).batch
+        return self.config_manager.get_incremental_min_messages()
+
+    def is_target_group(
+        self, unified_msg_origin: str, *, regular: bool = False, report: bool = False
+    ) -> bool:
         """判断消息所属群是否启用了增量分析。"""
+        if self.plans and self.plans.load_error:
+            return False
+        if self.plans and self.plans.configured:
+            decision = self.plans.resolve(
+                unified_msg_origin, datetime.now(), regular=regular, for_volume=True
+            )
+            # 仅暂停消息量时仍可定时汇总，单轮纳入也无需启动增量计数。
+            if report:
+                return (
+                    decision.allowed
+                    and decision.auto
+                    and decision.mode == "incremental"
+                )
+            return decision.volume
         if not self.config_manager.get_incremental_enabled():
             return False
         return self.config_manager.is_incremental_group_allowed(unified_msg_origin)
@@ -105,6 +131,7 @@ class IncrementalTriggerCoordinator:
             )
 
         return (
+            self.plans.state.revision if self.plans else 0,
             bool(self.config_manager.get_incremental_enabled()),
             str(self.config_manager.get_group_list_mode()).strip().lower(),
             normalize_list(self.config_manager.get_group_list()),
@@ -116,6 +143,11 @@ class IncrementalTriggerCoordinator:
 
     async def refresh_target_states(self) -> None:
         """在名单配置变化后清理不再允许的待处理状态。"""
+        if self.plans:
+            if not self.plans.loaded:
+                await self.plans.load()
+            if self.plans.load_error:
+                return
         await self._ensure_loaded()
         config_signature = self._get_target_config_signature()
         if config_signature == self._target_config_signature:
@@ -128,7 +160,9 @@ class IncrementalTriggerCoordinator:
         is_initial_snapshot = self._target_config_signature is None
         async with self._state_lock:
             for state_key in list(self._states):
-                if self.is_target_group(state_key):
+                if self.is_target_group(
+                    state_key, regular=True
+                ) or self.is_target_group(state_key):
                     continue
                 self._states.pop(state_key, None)
                 self._state_versions[state_key] = (
@@ -149,7 +183,7 @@ class IncrementalTriggerCoordinator:
         for task in tasks_to_cancel:
             task.cancel()
         if removed_count:
-            self._schedule_flush()
+            await self._commit_counts()
         if is_initial_snapshot:
             logger.debug(
                 "增量名单初始快照已建立：清理待处理群=%s，当前活跃群任务=%s",
@@ -217,46 +251,55 @@ class IncrementalTriggerCoordinator:
                 state_details or "无",
             )
 
-    def _schedule_flush(self) -> None:
-        """合并短时间内的计数更新，避免每条消息都写 KV。"""
-        if self._closed or (self._flush_task and not self._flush_task.done()):
-            return
-        self._flush_task = asyncio.create_task(
-            self._delayed_flush(), name="incremental_counter_flush"
-        )
+    async def _commit_counts(self) -> None:
+        """等待包含本次变动的快照，单个事件取消不打断其他群的写入。"""
+        if self._flush_task is None or self._flush_task.done():
+            self._flush_task = asyncio.create_task(
+                self._delayed_flush(), name="incremental_counter_flush"
+            )
+        await asyncio.shield(self._flush_task)
 
     async def _delayed_flush(self) -> None:
-        """短暂合并连续计数写入后持久化状态。"""
+        """合并并发到达的更新，存储短暂失败时重试最新快照。"""
+        await asyncio.sleep(self._FLUSH_DELAY_SECONDS)
         try:
-            await asyncio.sleep(self._FLUSH_DELAY_SECONDS)
             await self.flush()
-        except asyncio.CancelledError:
-            raise
         except Exception as exc:
-            logger.warning(f"持久化增量消息计数失败：{exc}")
+            logger.warning(f"增量计数写入失败，将重试：{exc}")
+            await asyncio.sleep(0.1)
+            try:
+                await self.flush()
+            except Exception:
+                logger.exception("增量计数尚未写入，暂留内存，下次更新或关闭时再次保存")
 
     async def flush(self) -> None:
-        """立即持久化当前计数状态。"""
+        """按写入顺序取最新快照，避免较慢的旧写入覆盖新计数。"""
+        if self.plans and self.plans.load_error:
+            return
         await self._ensure_loaded()
-        async with self._state_lock:
-            states: dict[str, PendingGroupCount] = {
-                key: {
-                    "platform_id": state["platform_id"],
-                    "group_id": state["group_id"],
-                    "count": state["count"],
+        async with self._write_lock:
+            # 取快照后到达的消息必须等下一批，不能共用正在写入的旧快照。
+            if self._flush_task is asyncio.current_task():
+                self._flush_task = None
+            async with self._state_lock:
+                states: dict[str, PendingGroupCount] = {
+                    key: {
+                        "platform_id": state["platform_id"],
+                        "group_id": state["group_id"],
+                        "count": state["count"],
+                    }
+                    for key, state in self._states.items()
+                    if state["count"] > 0
                 }
-                for key, state in self._states.items()
-                if state["count"] > 0
-            }
-        await self.plugin.put_kv_data(
-            self._KV_KEY,
-            {"version": 1, "updated_at": time.time(), "states": states},
-        )
-        logger.debug(
-            "增量计数状态已持久化: 群数=%s, 待处理消息=%s",
-            len(states),
-            sum(state["count"] for state in states.values()),
-        )
+            await self.plugin.put_kv_data(
+                self._KV_KEY,
+                {"version": 1, "updated_at": time.time(), "states": states},
+            )
+            logger.debug(
+                "增量计数状态已持久化: 群数=%s, 待处理消息=%s",
+                len(states),
+                sum(state["count"] for state in states.values()),
+            )
 
     async def record_message(
         self,
@@ -280,6 +323,8 @@ class IncrementalTriggerCoordinator:
             return False
 
         await self.refresh_target_states()
+        if self.plans and self.plans.configured:
+            unified_msg_origin = f"{platform_id}:GroupMessage:{group_id}"
         if not self.is_target_group(unified_msg_origin):
             return False
 
@@ -320,11 +365,11 @@ class IncrementalTriggerCoordinator:
                 state = new_state
             state["count"] = state["count"] + 1
             pending_count = state["count"]
-            threshold = self.config_manager.get_incremental_min_messages()
+            threshold = self.threshold(state_key)
             should_trigger = pending_count >= threshold
 
-        self._schedule_flush()
-        if should_trigger:
+        await self._commit_counts()
+        if should_trigger and state["count"] >= threshold:
             self._schedule_analysis(state_key)
         logger.debug(
             "增量消息 Hook 已记录: platform=%s, group=%s, pending=%s, "
@@ -358,7 +403,7 @@ class IncrementalTriggerCoordinator:
             state["platform_id"] if state else "",
             state["group_id"] if state else "",
             state["count"] if state else 0,
-            self.config_manager.get_incremental_min_messages(),
+            self.threshold(state_key),
             len(self._analysis_tasks),
         )
 
@@ -458,7 +503,10 @@ class IncrementalTriggerCoordinator:
                 if (
                     not state
                     or state["version"] != task_version
-                    or not self.is_target_group(state_key)
+                    or not (
+                        self.is_target_group(state_key, regular=True)
+                        or self.is_target_group(state_key)
+                    )
                 ):
                     discarded = True
                     remaining_count = 0
@@ -494,7 +542,7 @@ class IncrementalTriggerCoordinator:
                 time.monotonic() - started_at,
             )
 
-            self._schedule_flush()
+            await self._commit_counts()
             if (
                 result.get("success")
                 and consumed > 0
@@ -526,7 +574,7 @@ class IncrementalTriggerCoordinator:
             should_continue = bool(
                 state
                 and self.is_target_group(state_key)
-                and current_count >= self.config_manager.get_incremental_min_messages()
+                and current_count >= self.threshold(state_key)
                 and (
                     allow_continuation
                     or (discarded and state["version"] != task_version)
@@ -537,7 +585,7 @@ class IncrementalTriggerCoordinator:
                 "增量分析继续处理待办批次: state=%s, pending=%s, threshold=%s",
                 state_key,
                 current_count,
-                self.config_manager.get_incremental_min_messages(),
+                self.threshold(state_key),
             )
             self._schedule_analysis(state_key)
 
@@ -553,7 +601,7 @@ class IncrementalTriggerCoordinator:
                 state_key
                 for state_key, state in self._states.items()
                 if self.is_target_group(state_key)
-                and state["count"] >= self.config_manager.get_incremental_min_messages()
+                and state["count"] >= self.threshold(state_key)
             ]
         for state_key in ready_keys:
             self._schedule_analysis(state_key)
@@ -570,7 +618,6 @@ class IncrementalTriggerCoordinator:
         """停止后台任务并持久化尚未消费的计数。"""
         self._closed = True
         if self._flush_task and not self._flush_task.done():
-            self._flush_task.cancel()
             await asyncio.gather(self._flush_task, return_exceptions=True)
         tasks = list(self._analysis_tasks.values())
         for task in tasks:

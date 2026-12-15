@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, ClassVar, ParamSpec, TypedDict, TypeVar, cast
 from ..domain.value_objects.task_event import TaskEvent
 from ..domain.value_objects.task_status import TaskStatus
 from .constants import PROCESS_BOOT_ID, PROCESS_PID, AnalysisStage
+from .profile_context import ProfileRun, current_profile
+from .type_guards import is_string_mapping
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -223,6 +225,7 @@ class TraceContext:
 
     # 扩展元数据
     metadata: dict[str, object] = field(default_factory=dict[str, object])
+    profile_snapshot: ProfileRun | None = None
 
     # 细粒度 Span 列表
     _spans: list[SpanRecord] = field(default_factory=list[SpanRecord], init=False)
@@ -869,6 +872,75 @@ class TraceContext:
     def current(cls) -> TraceContext | None:
         return _current_trace.get()
 
+    def bind_profile(self, snapshot: ProfileRun) -> None:
+        """将当前会话的生效配置随追踪记录一同持久化。
+
+        Args:
+            snapshot: 已按任务触发时间计算的配置。
+
+        Raises:
+            ValueError: 当前任务与快照的群聊不一致。
+        """
+        if snapshot.sid != f"{self.platform}:GroupMessage:{self.group_id}":
+            raise ValueError("任务配置与目标群聊不匹配")
+        if snapshot.provider_override:
+            self.metadata.setdefault("override_provider_id", snapshot.provider_override)
+        if snapshot.template_override:
+            self.metadata.setdefault(
+                "override_template_name", snapshot.template_override
+            )
+        self.profile_snapshot = snapshot
+        self.metadata["group_profile"] = snapshot.model_dump(exclude_none=True)
+
+    @staticmethod
+    async def archived_profile(trace_id: str, sid: str) -> ProfileRun | None:
+        """仅从本地原始任务恢复同一会话的配置，旧任务没有快照时沿用当前配置。
+
+        Args:
+            trace_id: 原始分析任务编号。
+            sid: 目标会话。
+
+        Returns:
+            已保存的执行配置，无历史记录时返回空值。
+
+        Raises:
+            ValueError: 存储内容损坏或会话不一致。
+        """
+        if not _global_trace_store or not trace_id:
+            return None
+        record = await asyncio.to_thread(_global_trace_store.get_trace, trace_id)
+        if not is_string_mapping(record):
+            return None
+        extra = record.get("extra")
+        if not is_string_mapping(extra) or "group_profile" not in extra:
+            return None
+        snapshot = ProfileRun.model_validate(extra["group_profile"])
+        if snapshot.sid != sid or (
+            record.get("platform")
+            and record.get("group_id")
+            and f"{record['platform']}:GroupMessage:{record['group_id']}" != sid
+        ):
+            raise ValueError("历史任务的配置快照与目标群聊不匹配")
+        provider = extra.get("override_provider_id")
+        template = extra.get("override_template_name") or extra.get(
+            "selected_report_template"
+        )
+        if isinstance(provider, str) and provider:
+            snapshot.provider_override = provider
+        if isinstance(template, str) and template:
+            snapshot.template_override = template
+        return snapshot
+
+    @staticmethod
+    @contextmanager
+    def isolated() -> Generator[None]:
+        """隔离逐条恢复的历史任务，避免继承上一条任务的追踪与配置。"""
+        token = _current_trace.set(None)
+        try:
+            yield
+        finally:
+            _current_trace.reset(token)
+
     @classmethod
     def get_or_create(
         cls,
@@ -976,6 +1048,13 @@ class TraceContext:
             platform=platform,
             trigger_type=trigger_type,
         )
+        bound = current_profile.get()
+        if (
+            bound
+            and bound.options is not None
+            and bound.sid == f"{platform}:GroupMessage:{group_id}"
+        ):
+            ctx.bind_profile(bound)
         previous_active = _active_traces.get(ctx.trace_id)
         ctx._token = _current_trace.set(ctx)
         _active_traces[ctx.trace_id] = ctx

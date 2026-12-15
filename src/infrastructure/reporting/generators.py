@@ -649,24 +649,27 @@ class ReportGenerator(IReportGenerator):
 • 表情数量: {stats.emoji_count}
 • 最活跃时段: {stats.most_active_period}
 
-💬 热门话题
 """
-        max_topics = self.config_manager.get_max_topics()
-        for i, topic in enumerate(topics[:max_topics], 1):
+        topics = topics[: self.config_manager.get_max_topics()]
+        if topics:
+            report += "💬 热门话题\n"
+        for i, topic in enumerate(topics, 1):
             contributors_str = "、".join(topic.contributors)
             report += f"{i}. {topic.topic}\n"
             report += f"   参与者: {contributors_str}\n"
             report += f"   {topic.detail}\n\n"
 
-        report += "🏆 群友称号\n"
-        max_user_titles = self.config_manager.get_max_user_titles()
-        for title in user_titles[:max_user_titles]:
+        user_titles = user_titles[: self.config_manager.get_max_user_titles()]
+        if user_titles:
+            report += "🏆 群友称号\n"
+        for title in user_titles:
             report += f"• {title.name} - {title.title} ({title.mbti})\n"
             report += f"  {title.reason}\n\n"
 
-        report += "💬 群圣经\n"
-        max_golden_quotes = self.config_manager.get_max_golden_quotes()
-        for i, golden_quote in enumerate(stats.golden_quotes[:max_golden_quotes], 1):
+        quotes = stats.golden_quotes[: self.config_manager.get_max_golden_quotes()]
+        if quotes:
+            report += "💬 群圣经\n"
+        for i, golden_quote in enumerate(quotes, 1):
             report += f'{i}. "{golden_quote.content}" —— {golden_quote.sender}\n'
             report += f"   {golden_quote.reason}\n\n"
 

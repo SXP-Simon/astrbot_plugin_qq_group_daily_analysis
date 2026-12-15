@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ...domain.value_objects.group_session import GroupSession
@@ -16,6 +17,7 @@ from ..platform.factory import PlatformAdapterFactory
 if TYPE_CHECKING:
     from ..config.config_manager import ConfigManager
     from ..platform.bot_manager import BotManager
+    from .group_plans import GroupPlans
 
 
 class ScheduledTargetResolver:
@@ -28,6 +30,7 @@ class ScheduledTargetResolver:
             config_manager: 配置管理器。
             bot_manager: 机器人平台管理器。
         """
+        self.plans: GroupPlans | None = None
         self.config_manager = config_manager
         self.bot_manager = bot_manager
         self._group_name_cache: dict[GroupSession, str] = {}
@@ -129,7 +132,7 @@ class ScheduledTargetResolver:
         return group_id
 
     async def get_scheduled_targets(
-        self, mode_filter: str | None = None
+        self, mode_filter: str | None = None, *, at: datetime | None = None
     ) -> list[tuple[str, str, str]]:
         """根据分层过滤逻辑判定所有应参与计划分析的目标群组及其分析策略。
 
@@ -139,11 +142,13 @@ class ScheduledTargetResolver:
         3. 模式层：如果群组在增量名单内，则使用增量模式，否则使用传统模式。
 
         Args:
+            at: 本轮调度的触发时间。
             mode_filter: 可选的模式过滤器 ('traditional' 或 'incremental')。
 
         Returns:
             list[tuple[str, str, str]]: [(group_id, platform_id, effective_mode), ...]
         """
+        at = at or datetime.now()
         all_groups = await self.get_all_groups()
         result: list[tuple[str, str, str]] = []
         seen_targets: set[tuple[str, str, str]] = set()
@@ -161,18 +166,19 @@ class ScheduledTargetResolver:
                 )
                 continue
 
-            # 配置管理器统一处理基础名单与定时 inherit/白黑名单
-            if not self.config_manager.is_scheduled_group_allowed(umo):
-                logger.debug(
-                    f"[调度决策] 群聊 {umo} 未通过定时分析名单过滤 (scheduled_groups)，跳过计划分析"
-                )
-                continue
-
-            # 配置管理器统一处理增量 inherit/白黑名单
-            if self.config_manager.is_incremental_group_allowed(umo):
-                effective_mode = "incremental"
+            if self.plans and self.plans.configured:
+                decision = self.plans.resolve(umo, at)
+                if not decision.due:
+                    continue
+                effective_mode = decision.mode
             else:
-                effective_mode = "traditional"
+                if not self.config_manager.is_scheduled_group_allowed(umo):
+                    continue
+                effective_mode = (
+                    "incremental"
+                    if self.config_manager.is_incremental_group_allowed(umo)
+                    else "traditional"
+                )
 
             if mode_filter and effective_mode != mode_filter:
                 logger.debug(

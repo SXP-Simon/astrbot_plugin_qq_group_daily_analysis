@@ -109,6 +109,19 @@ export function TraceDrawer({ traceId, open, onClose }: TraceDrawerProps) {
                     {trace.error_message || "本次任务已跳过，具体原因未记录。"}
                   </p>
                 )}
+                {trace.status === "aborted" &&
+                  trace.error_stage === "DISPATCH_REPORT" &&
+                  trace.error_message && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-border bg-muted px-4 py-3"
+                    >
+                      <p className="m-0 font-medium">请核对群内报告</p>
+                      <p className="mb-0 mt-1 text-sm leading-6 text-muted-foreground">
+                        {trace.error_message}
+                      </p>
+                    </div>
+                  )}
                 {trace.status === "failed" && (
                   <div
                     role="alert"

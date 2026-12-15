@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 from src.infrastructure.reporting.dispatcher import ReportDispatcher
 from src.infrastructure.scheduler.auto_scheduler import AutoScheduler
+from src.shared.trace_context import TraceContext
 
 
 def test_dispatch_returns_false_when_no_report_format_is_sent():
@@ -16,6 +17,31 @@ def test_dispatch_returns_false_when_no_report_format_is_sent():
 
         dispatcher._dispatch_text.return_value = True
         assert await dispatcher.dispatch("123456", {}, "onebot-main") is True
+
+    asyncio.run(scenario())
+
+
+def test_dispatch_resumes_only_unconfirmed_formats(monkeypatch):
+    """重放已确认的文本及未确认的图片时，只补发图片并保存完整确认。"""
+    async def scenario():
+        config = Mock()
+        config.get_output_format.return_value = ["text", "image"]
+        dispatcher = ReportDispatcher(config, None, None)
+        dispatcher._dispatch_text = AsyncMock(return_value=True)
+        dispatcher._dispatch_image = AsyncMock(return_value=True)
+        trace = TraceContext(group_id="123", platform="one")
+        trace.metadata["confirmed_report_formats"] = ["text"]
+        persist = AsyncMock()
+        monkeypatch.setattr(TraceContext, "current", lambda: trace)
+        monkeypatch.setattr(TraceContext, "persist_snapshot_async", persist)
+        assert await dispatcher.dispatch("123", {}, "one")
+        dispatcher._dispatch_text.assert_not_awaited()
+        dispatcher._dispatch_image.assert_awaited_once()
+        persist.assert_awaited_once()
+        assert trace.metadata["confirmed_report_formats"] == ["image", "text"]
+        assert trace.metadata["report_delivery_complete"] is True
+        assert await dispatcher.dispatch("123", {}, "two")
+        dispatcher._dispatch_text.assert_awaited_once()
 
     asyncio.run(scenario())
 
@@ -181,6 +207,8 @@ def test_scheduled_traditional_reports_observe_and_release_dispatch_slot():
             get_max_concurrent_tasks=Mock(return_value=1),
             get_stagger_seconds=Mock(return_value=0),
         )
+        scheduler.plans = SimpleNamespace(configured=False)
+        scheduler.config_manager.get_group = Mock(return_value={})
         scheduler._get_scheduled_targets = AsyncMock(
             return_value=[
                 ("group-a", "onebot-main", "traditional"),
@@ -252,9 +280,10 @@ def test_immediate_incremental_reports_are_coalesced_per_group():
         return {"success": True}
 
     async def scenario():
-        scheduler = object.__new__(AutoScheduler)
+        scheduler = AutoScheduler(Mock(), Mock(), Mock())
         scheduler._terminating = False
         scheduler.config_manager = SimpleNamespace(
+            get_group=Mock(return_value={}),
             get_incremental_report_immediately=Mock(return_value=True)
         )
         scheduler._immediate_report_tasks = {}
@@ -298,5 +327,31 @@ def test_fallback_does_not_mask_failed_report_delivery():
         assert result["success"] is False
         assert result["fallback"] is True
         assert result["report_sent"] is False
+
+    asyncio.run(scenario())
+
+
+def test_delivery_records_intent_before_network_and_clears_on_ack(monkeypatch):
+    """调用平台前必须已写下未决状态，确认后用成功格式替换。"""
+    async def scenario():
+        trace = TraceContext(group_id="123", platform="one")
+        snapshots = []
+        async def persist(self):
+            snapshots.append(dict(self.metadata))
+        monkeypatch.setattr(TraceContext, "current", lambda: trace)
+        monkeypatch.setattr(TraceContext, "persist_snapshot_async", persist)
+        config, sender, generator = Mock(), Mock(), Mock()
+        config.get_output_format.return_value = ["text"]
+        adapter = sender.bot_manager.get_adapter.return_value
+        adapter.get_platform_name.return_value = "aiocqhttp"
+        async def send(group_id, text):
+            assert snapshots[-1]["pending_report_format"] == "text"
+            return True
+        adapter.send_text_report = AsyncMock(side_effect=send)
+        dispatcher = ReportDispatcher(config, generator, sender)
+        assert await dispatcher.dispatch("123", {}, "one")
+        adapter.send_text_report.assert_awaited_once()
+        assert "pending_report_format" not in snapshots[-1]
+        assert snapshots[-1]["confirmed_report_formats"] == ["text"]
 
     asyncio.run(scenario())

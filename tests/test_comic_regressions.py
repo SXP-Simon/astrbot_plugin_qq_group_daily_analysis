@@ -227,6 +227,10 @@ def load_config_manager_class(plugin_data_dir: Path):
         "get_group",
         "ensure_group",
         "_get_scalar",
+        "_profile_value",
+        "_resource_value",
+        "_listed",
+        "matches_incremental_list",
         "_get_number",
         "_get_string_list",
         "get_plugin_root",
@@ -294,7 +298,14 @@ def load_config_manager_class(plugin_data_dir: Path):
             type_ignores=[],
         )
     )
+    from src.domain.value_objects.group_plan import Options
+    from src.shared.profile_context import current_profile
+    from src.shared.trace_context import TraceContext
+
     namespace = {
+        "Options": Options,
+        "current_profile": current_profile,
+        "TraceContext": TraceContext,
         "__name__": "src.infrastructure.config.config_manager",
         "__package__": "src.infrastructure.config",
         "lark_chat_id": lark_chat_id,
@@ -326,6 +337,7 @@ def load_config_manager_class(plugin_data_dir: Path):
         ).ConfigMigrator,
     }
     exec(compile(isolated_module, str(config_path), "exec"), namespace)
+    namespace["ConfigManagerHarness"].group_profiles = None
     return namespace["ConfigManagerHarness"]
 
 

@@ -1,6 +1,10 @@
+import { historyScope, type HistoryBook } from "@/entities/config/model/historyScope";
+import { HistoryExample } from "./HistoryExample";
+import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
+import { configImpacts, type SaveImpact } from "@/entities/config/model/saveImpact";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { ConfigCategoryIcon } from "@/entities/config/ui/ConfigCategoryIcon";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import {
   IconAlertCircle,
@@ -14,6 +18,7 @@ import {
 import type { useConfigViewModel } from "@/pages/config/model/useConfigViewModel";
 import { ComicRotationDialog } from "@/features/manage-comic-rotation/ui/ComicRotationDialog";
 import { FieldRenderer } from "@/widgets/config-form/ui/FieldRenderer";
+import { GroupPlansPanel } from "@/widgets/group-plans/ui/GroupPlansPanel";
 import { HostLlmConfigPanel } from "@/widgets/host-llm-config/ui/HostLlmConfigPanel";
 import { MarkdownHint } from "@/shared/ui/MarkdownHint";
 import { Button } from "@/shared/ui/button";
@@ -26,6 +31,10 @@ interface ConfigPageProps {
 }
 
 export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
+  const openHistory = useRef<() => void>(null);
+  const [book, setBook] = useState<HistoryBook>();
+  const history = historyScope(vm.formData.basic, book);
+  const [impacts, setImpacts] = useState<SaveImpact[]>([]);
   const [confirmReload, setConfirmReload] = useState(false);
   const visibleCategories = vm.categories.filter(
     (category) => category.matchCount === undefined || category.matchCount > 0,
@@ -66,7 +75,11 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           </Button>
           <Button
             disabled={!vm.isDirty || vm.loading || !vm.configLoaded || vm.saving}
-            onClick={() => void vm.handleSave()}
+            onClick={() => {
+              const changes = configImpacts(vm.originalConfig, vm.formData, book);
+              if (changes.length) setImpacts(changes);
+              else void vm.handleSave();
+            }}
           >
             {vm.saving ? (
               <IconLoader2 aria-hidden="true" className="animate-spin" />
@@ -77,6 +90,13 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           </Button>
         </div>
       </div>
+      <SaveImpactDialog
+        items={impacts}
+        onDecision={(ok) => {
+          setImpacts([]);
+          if (ok) void vm.handleSave();
+        }}
+      />
       {vm.loadError && (
         <p role="alert" className="m-0 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
           {vm.loadError} 请重新读取后再保存；已有编辑内容暂时保留。
@@ -210,6 +230,43 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
               )}
             </div>
           )}
+          {[
+            "basic",
+            "auto_analysis",
+            "incremental",
+            "llm",
+            "analysis_features",
+            "daily_comic",
+            "prompts",
+            "qq_group_upload",
+            "platform",
+            "html",
+          ].includes(vm.activeCategory) &&
+            vm.configLoaded && (
+              <GroupPlansPanel
+                onBook={setBook}
+                historyRef={openHistory}
+                draftHistoryMode={history.mode}
+                config={vm.originalConfig}
+                templates={vm.schema?.basic?.items?.report_template?.options?.map(String)}
+                category={vm.activeCategory}
+                providers={vm.providers}
+                personas={vm.personas}
+                modes={{
+                  basic: vm.originalConfig.basic?.group_list_mode,
+                  auto_analysis: vm.originalConfig.auto_analysis?.scheduled_group_list_mode,
+                  incremental: vm.originalConfig.incremental?.incremental_group_list_mode,
+                  daily_comic: vm.originalConfig.daily_comic?.comic_group_list_mode,
+                }}
+                dirty={vm.isDirty}
+                lists={{
+                  基础: vm.formData.basic?.group_list,
+                  定时: vm.formData.auto_analysis?.scheduled_group_list,
+                  增量: vm.formData.incremental?.incremental_group_list,
+                  漫画: vm.formData.daily_comic?.comic_group_list,
+                }}
+              />
+            )}
           {vm.activeCategory === "llm" && vm.configLoaded && (
             <HostLlmConfigPanel
               draft={vm.formData.llm ?? {}}
@@ -281,6 +338,31 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                         vm.handleFieldChange(vm.activeCategory, field.key, value)
                       }
                     />
+                    {field.key === "history_save_mode" && (
+                      <>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0 break-words text-sm leading-6 text-secondary-ink">
+                            {history.sources.length > 0
+                              ? "配置组覆盖 " +
+                                history.profileCount +
+                                " 个群 · " +
+                                history.sources.join("、")
+                              : history.key
+                                ? "可复用已有群聊范围，与手填名单合并。"
+                                : "可提前为自定义模式选好配置组。"}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openHistory.current?.()}
+                          >
+                            复用群聊范围
+                          </Button>
+                        </div>
+                        <HistoryExample value={field.value} />
+                      </>
+                    )}
                   </div>
                 );
               })}

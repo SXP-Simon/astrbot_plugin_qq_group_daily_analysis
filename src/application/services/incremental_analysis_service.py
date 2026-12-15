@@ -100,12 +100,14 @@ class IncrementalAnalysisService:
         self,
         group_id: str,
         platform_id: str | None = None,
+        batch_size: int | None = None,
     ) -> dict[str, object]:
         """执行单次增量分析用例（滑动窗口批次架构）。
 
         Args:
             group_id: 群组 ID。
             platform_id: 平台实例标识。
+            batch_size: 群计划指定的批量，未设置时沿用全局值。
 
         Returns:
             包含执行状态、批次摘要及消息计数的字典。
@@ -184,7 +186,9 @@ class IncrementalAnalysisService:
                 else days_lookback_ts
             )
 
-            min_messages = self.config_manager.get_incremental_min_messages()
+            min_messages = (
+                batch_size or self.config_manager.get_incremental_min_messages()
+            )
             max_count = max(self.config_manager.get_max_messages(), min_messages)
 
             date_str = dt.datetime.now().strftime("%Y-%m-%d")
@@ -574,6 +578,14 @@ class IncrementalAnalysisService:
             state = self.incremental_merge_service.merge_batches(
                 batches, window_start, window_end
             )
+            # 多个时刻共用批次，只裁剪本次新建的汇总视图，保留原批次供下一份报告使用。
+            if not self.config_manager.get_topic_analysis_enabled():
+                state.topics = []
+            if not self.config_manager.get_golden_quote_analysis_enabled():
+                state.golden_quotes = []
+            if not self.config_manager.get_chat_quality_analysis_enabled():
+                state.chat_quality_review = None
+                state.all_quality_reviews = []
 
             try:
                 if await adapter.is_group_muted(group_id):
@@ -627,10 +639,7 @@ class IncrementalAnalysisService:
                 except Exception as e:
                     logger.error(f"增量最终报告用户称号分析失败: {e}", exc_info=True)
 
-            if (
-                self.config_manager.get_chat_quality_analysis_enabled()
-                and state.all_quality_reviews
-            ):
+            if state.all_quality_reviews:
                 try:
                     async with self.task_guard.llm_slot(
                         group_id, "incremental_final_quality"

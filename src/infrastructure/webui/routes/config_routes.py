@@ -27,7 +27,11 @@ from ....shared.type_guards import (
 from ....utils.cdn_utils import normalize_cdn_base_url
 from ....utils.logger import logger
 from ...analysis.utils.host_llm_config import get_configured_host_fallback_ids
-from ...config.config_migrator import LEGACY_RENDERING_RESOURCE_KEYS
+from ...config.config_migrator import (
+    LEGACY_GROUP_DEFAULTS,
+    LEGACY_GROUP_SWITCHES,
+    LEGACY_RENDERING_RESOURCE_KEYS,
+)
 from ...config.config_validation import validate_config_for_save
 from ...config.rendering_config import (
     CUSTOM_RESOURCE_OPTION,
@@ -498,12 +502,32 @@ class ConfigRoutes:
                         schema_file = candidate
                         break
 
-            schema_dict = {}
+            schema_dict: dict[str, object] = {}
             if schema_file.exists():
                 try:
-                    schema_dict = json.loads(schema_file.read_text(encoding="utf-8"))
+                    schema_raw: object = json.loads(
+                        schema_file.read_text(encoding="utf-8")
+                    )
+                    if is_string_mapping(schema_raw):
+                        schema_dict = schema_raw
                 except Exception as e:
                     logger.warning(f"读取 _conf_schema.json 失败: {e}")
+
+            # 兼容字段只供宿主首次升级使用，编辑视图保持原来的分组契约。
+            for key in LEGACY_GROUP_DEFAULTS:
+                config_dict.pop(key, None)
+                schema_dict.pop(key, None)
+            for section, switch, _ in LEGACY_GROUP_SWITCHES:
+                group = config_dict.get(section)
+                if is_string_mapping(group):
+                    config_dict[section] = {
+                        k: v for k, v in group.items() if k != switch
+                    }
+                definition = schema_dict.get(section)
+                if is_string_mapping(definition):
+                    items = definition.get("items")
+                    if is_string_mapping(items):
+                        items.pop(switch, None)
 
             return json_response(
                 {
@@ -710,6 +734,13 @@ font:20px sans-serif}p{font-size:14px;color:#475569}</style></head>
             new_config = body.get("config")
             if not is_string_mapping(new_config):
                 return error_response("缺少有效的 config 配置数据", status_code=400)
+
+            for key in LEGACY_GROUP_DEFAULTS:
+                new_config.pop(key, None)
+            for section, switch, _ in LEGACY_GROUP_SWITCHES:
+                group = new_config.get(section)
+                if is_string_mapping(group):
+                    group.pop(switch, None)
 
             save_dto: ConfigSaveDTO = {"config": new_config}
             if "revision" in body:

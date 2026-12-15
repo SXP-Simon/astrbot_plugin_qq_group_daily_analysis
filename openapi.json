@@ -953,6 +953,46 @@
         }
       }
     },
+    "/config/group-plans": {
+      "post": {
+        "summary": "管理群聊范围、分析计划和临时调试",
+        "operationId": "manageGroupPlans",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "计划和逐群判定结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/GroupPlanResponse"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/config/host-llm": {
       "get": {
         "summary": "只读查询宿主默认或群会话的模型配置",
@@ -2990,6 +3030,1307 @@
           "total",
           "complete"
         ]
+      },
+      "GroupBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "default": "",
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          }
+        },
+        "type": "object"
+      },
+      "GroupBook": {
+        "additionalProperties": false,
+        "properties": {
+          "scopes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GroupScope"
+            },
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "object"
+          },
+          "plans": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GroupPlan"
+            },
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "object"
+          },
+          "bindings": {
+            "patternProperties": {
+              "^[^:\\s]+:GroupMessage:\\S+$": {
+                "$ref": "#/components/schemas/GroupBinding"
+              }
+            },
+            "propertyNames": {
+              "maxLength": 512
+            },
+            "type": "object"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/GroupProfile"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "GroupOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_days": {
+            "anyOf": [
+              {
+                "maximum": 7,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "max_messages": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "min_messages_threshold": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "filter_bot_messages": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "llm_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "topic_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "user_title_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "golden_quote_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quality_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "drawing_prompt_provider_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "llm_retries": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "llm_backoff": {
+            "anyOf": [
+              {
+                "maximum": 120,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "llm_hard_timeout": {
+            "anyOf": [
+              {
+                "maximum": 3600,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_streaming_llm_call": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "topic_analysis_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "user_title_analysis_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "golden_quote_analysis_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "chat_quality_analysis_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "max_topics": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "max_user_titles": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "max_golden_quotes": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "keep_original_persona": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "use_plugin_specific_persona": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "plugin_specific_persona_id": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "incremental_topics_per_batch": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "incremental_quotes_per_batch": {
+            "anyOf": [
+              {
+                "maximum": 1000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_auto_daily_comic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_user_card": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_runtime_metrics": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_analysis_reply": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "show_report_caption": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "qq_official_show_overview": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "telegram_send_image_as_file": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "output_format": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "image",
+                    "text",
+                    "html"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "report_template": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^/\\\\:\\x00-\\x1f]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "report_template_pool": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[^/\\\\:\\x00-\\x1f]+$",
+                  "type": "string"
+                },
+                "maxItems": 128,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "report_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "zh-Hans",
+                  "zh-Hant",
+                  "en",
+                  "ja"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_display_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mbti",
+                  "sbti",
+                  "acgti"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_image_size_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "contain",
+                  "cover"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "profile_image_opacity": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "incremental_fallback_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "llm_fallback_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "default",
+                  "primary",
+                  "host",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "topic_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "user_title_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "golden_quote_v2_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quality_v2_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "quality_summary_prompt_scheme": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_character_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "random_daily_comic_character": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_style_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_style_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fixed",
+                  "sequential",
+                  "daily_sequential",
+                  "random",
+                  "daily_random",
+                  "shuffle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_style_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "global",
+                  "group"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_group_file_upload": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "group_file_folder": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_group_album_upload": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "group_album_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "group_album_strict_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enable_comic_album_upload": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "comic_album_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "html_only_url": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "GroupPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          }
+        },
+        "required": [
+          "name",
+          "rule"
+        ],
+        "type": "object"
+      },
+      "GroupProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          },
+          "scopes": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "include": {
+            "items": {
+              "enum": [
+                "basic",
+                "auto_analysis",
+                "incremental",
+                "daily_comic",
+                "history_extra_groups",
+                "history_only_groups",
+                "history_excluded_groups"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "GroupRule": {
+        "additionalProperties": false,
+        "properties": {
+          "auto": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "times": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "traditional",
+                  "incremental"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "immediate": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "GroupScope": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "maxLength": 512,
+              "pattern": "^[^:\\s]+:GroupMessage:\\S+$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "members"
+        ],
+        "type": "object"
+      },
+      "GroupPlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "load",
+              "status",
+              "save",
+              "preview",
+              "activate",
+              "restore",
+              "trial"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "default": 0,
+            "type": "integer"
+          },
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupBook"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "default": "",
+            "type": "string"
+          },
+          "kind": {
+            "default": "regular",
+            "enum": [
+              "regular",
+              "trial",
+              "slot",
+              "duration"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "default": "",
+            "type": "string"
+          },
+          "until": {
+            "default": "",
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          },
+          "exclusive": {
+            "default": false,
+            "type": "boolean"
+          },
+          "pause": {
+            "default": false,
+            "type": "boolean"
+          },
+          "send": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "GroupDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "save_history": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "auto": {
+            "type": "boolean"
+          },
+          "times": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "traditional",
+              "incremental"
+            ],
+            "type": "string"
+          },
+          "batch": {
+            "type": "integer"
+          },
+          "immediate": {
+            "type": "boolean"
+          },
+          "due": {
+            "default": false,
+            "type": "boolean"
+          },
+          "volume": {
+            "default": false,
+            "type": "boolean"
+          },
+          "paused": {
+            "default": false,
+            "type": "boolean"
+          },
+          "sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "conflicts": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "profiles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          }
+        },
+        "required": [
+          "allowed",
+          "auto",
+          "times",
+          "mode",
+          "batch",
+          "immediate"
+        ],
+        "type": "object"
+      },
+      "GroupPreviewRow": {
+        "additionalProperties": false,
+        "properties": {
+          "sid": {
+            "maxLength": 512,
+            "pattern": "^[^:\\s]+:GroupMessage:\\S+$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "regular": {
+            "$ref": "#/components/schemas/GroupDecision"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/GroupDecision"
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sid",
+          "name",
+          "online",
+          "running",
+          "regular",
+          "effective",
+          "selected"
+        ],
+        "type": "object"
+      },
+      "GroupState": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "default": 0,
+            "type": "integer"
+          },
+          "book": {
+            "$ref": "#/components/schemas/GroupBook"
+          },
+          "temporary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupTemporary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
+      "GroupTemporary": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "maxLength": 512,
+              "pattern": "^[^:\\s]+:GroupMessage:\\S+$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "until": {
+            "type": "integer"
+          },
+          "slot": {
+            "default": "",
+            "type": "string"
+          },
+          "exclusive": {
+            "default": false,
+            "type": "boolean"
+          },
+          "pause": {
+            "default": false,
+            "type": "boolean"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupRule"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GroupOptions"
+          }
+        },
+        "required": [
+          "name",
+          "members",
+          "until"
+        ],
+        "type": "object"
+      },
+      "GroupPlanResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/GroupState"
+          },
+          "now": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/GroupPreviewRow"
+            },
+            "type": "array"
+          },
+          "queued": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/GroupOptions"
+          }
+        },
+        "required": [
+          "state",
+          "now",
+          "until",
+          "rows",
+          "queued"
+        ],
+        "type": "object"
       },
       "RecordLocator": {
         "type": "object",

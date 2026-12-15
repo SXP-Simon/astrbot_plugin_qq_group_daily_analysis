@@ -888,3 +888,49 @@ async def test_incremental_page_legacy_index_and_missing_record(dummy_plugin_kv)
     with pytest.raises(ValueError, match="记录已变化或缺失"):
         await store.list_batch_page("g")
 
+
+
+@pytest.mark.asyncio
+async def test_same_batches_are_projected_by_each_scheduled_profile():
+    """同群分时报表仅使用对应模块，屏蔽旧锐评并保留原批次。"""
+    from src.application.services.incremental_analysis_service import IncrementalAnalysisService
+    from src.domain.entities.incremental_state import IncrementalBatch
+    from src.domain.services.incremental_merge_service import IncrementalMergeService
+    from src.domain.value_objects.group_plan import Options
+    from src.infrastructure.config.config_manager import ConfigManager
+    from src.shared.profile_context import profile_run
+
+    cfg = object.__new__(ConfigManager)
+    cfg.config = {}
+    service = object.__new__(IncrementalAnalysisService)
+    service.config_manager = cfg
+    service.task_guard = MagicMock()
+    service.bot_manager = MagicMock()
+    service.bot_manager.resolve_platform_id.return_value = "one"
+    service.bot_manager.get_adapter_platform_id.return_value = "one"
+    service.bot_manager.get_adapter.return_value.is_group_muted = AsyncMock(return_value=False)
+    service.incremental_merge_service = IncrementalMergeService()
+    batch = IncrementalBatch(
+        group_id="123", messages_count=12,
+        topics=[{"topic": "话题", "detail": "内容"}],
+        golden_quotes=[{"content": "金句", "sender": "某人", "reason": "内容"}],
+        chat_quality_review={"summary": "旧锐评"},
+    )
+    store = MagicMock(query_batches=AsyncMock(return_value=[batch]))
+    service.incremental_store = MagicMock(for_session=AsyncMock(return_value=store))
+    service.history_manager = AsyncMock()
+    service.llm_analyzer = AsyncMock()
+    for topic, quote in ((False, True), (True, False), (True, True)):
+        with profile_run("one:GroupMessage:123", Options(
+            topic_analysis_enabled=topic, golden_quote_analysis_enabled=quote,
+            user_title_analysis_enabled=False, chat_quality_analysis_enabled=False,
+        )):
+            result = await service.execute_incremental_final_report("123", "one")
+        payload = result["analysis_result"]
+        assert bool(payload["topics"]) is topic
+        assert bool(payload["statistics"].golden_quotes) is quote
+        assert payload["chat_quality_review"] is None
+        assert payload["statistics"].message_count == 12
+        assert service.history_manager.save_analysis.await_args.args[1] == payload
+    assert batch.chat_quality_review and batch.topics and batch.golden_quotes
+    service.llm_analyzer.summarize_quality_reviews.assert_not_awaited()

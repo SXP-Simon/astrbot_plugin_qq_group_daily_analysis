@@ -366,9 +366,10 @@ class MarkdownReportGenerator:
                 lines.extend(activity_chart)
                 lines.append("")
 
-        lines.append("## 💬 热门话题")
-        max_topics = self.config_manager.get_max_topics()
-        for index, topic in enumerate(topics[:max_topics], 1):
+        topics = topics[: self.config_manager.get_max_topics()]
+        if topics:
+            lines.append("## 💬 热门话题")
+        for index, topic in enumerate(topics, 1):
             topic_name = render_text(topic.topic)
             lines.append(f"### {index}. {topic_name}")
             contributor_ids = list(topic.contributor_ids or [])
@@ -380,9 +381,10 @@ class MarkdownReportGenerator:
                 lines.append(detail)
             lines.append("")
 
-        lines.append("## 🏆 群友称号")
-        max_user_titles = self.config_manager.get_max_user_titles()
-        for title in user_titles[:max_user_titles]:
+        user_titles = user_titles[: self.config_manager.get_max_user_titles()]
+        if user_titles:
+            lines.append("## 🏆 群友称号")
+        for title in user_titles:
             mention = render_mention(title.user_id)
             title_text = render_text(title.title)
             mbti = f" · {title.mbti}" if title.mbti else ""
@@ -391,13 +393,13 @@ class MarkdownReportGenerator:
             reason = render_text(title.reason)
             if reason:
                 lines.append(f"  > {reason}")
-        lines.append("")
+        if user_titles:
+            lines.append("")
 
-        lines.append("## 💬 群圣经")
-        max_golden_quotes = self.config_manager.get_max_golden_quotes()
-        for index, golden_quote in enumerate(
-            stats.golden_quotes[:max_golden_quotes], 1
-        ):
+        quotes = stats.golden_quotes[: self.config_manager.get_max_golden_quotes()]
+        if quotes:
+            lines.append("## 💬 群圣经")
+        for index, golden_quote in enumerate(quotes, 1):
             quote_content = render_text(golden_quote.content)
             mention = render_mention(golden_quote.user_id)
             attribution = f" — {mention}" if mention else ""

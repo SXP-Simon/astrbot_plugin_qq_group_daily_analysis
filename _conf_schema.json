@@ -2,7 +2,7 @@
     "basic": {
         "description": "基础设置",
         "type": "object",
-        "hint": "群聊分析插件的基础配置项，包括群聊权限、消息数量、输出格式等。注意：基础群权限是第一道门槛，不通过就不会进入定时/增量流程。",
+        "hint": "先决定哪些群能使用群聊分析，再设置消息数量和报告格式。白名单外或黑名单内的群不能手动发起分析，也不会自动生成日报。绑定计划或临时调试都不能绕过名单。",
         "items": {
             "group_list_mode": {
                 "description": "群聊权限模式",
@@ -13,13 +13,18 @@
                     "none"
                 ],
                 "default": "none",
-                "hint": "先决定“哪些群可以用这个插件”。这是第一道门槛：不通过这里，后面的定时/增量都不会触发。whitelist=只允许列表里的群；blacklist=屏蔽列表里的群；none=所有群都可以。示例：whitelist + [\"onebot:GroupMessage:123456\"] 表示只有这个群能用。"
+                "labels": [
+                    "白名单 · 只允许名单内的群",
+                    "黑名单 · 排除名单内的群",
+                    "不限制 · 允许所有群"
+                ],
+                "hint": "白名单只允许名单内的群，黑名单只排除名单内的群。选择「不限制」时保留名单内容，但不按名单筛选。"
             },
             "group_list": {
                 "type": "list",
                 "description": "群组白/黑名单列表",
                 "default": [],
-                "hint": "要填的群列表。可以填完整会话ID（如 onebot:GroupMessage:123456）或只填群号。QQ 官方机器人使用 group_openid，不是群号，务必优先通过 /sid 获取并填写完整 UMO。",
+                "hint": "只填群号会匹配不同机器人的同号群。要指定机器人，或使用 QQ 官方机器人，请在目标群发送 /sid，粘贴完整会话标识，例如 onebot:GroupMessage:123456。",
                 "items": {
                     "type": "string"
                 }
@@ -51,11 +56,50 @@
                 "min": 10000,
                 "max": 100000
             },
+            "history_save_mode": {
+                "type": "string",
+                "description": "群消息保存范围",
+                "options": ["allowed", "all", "extra", "whitelist", "blacklist", "none"],
+                "labels": [
+                    "只保存允许分析的群",
+                    "保存所有群",
+                    "允许分析的群和额外指定的群",
+                    "只保存指定的群",
+                    "保存除指定群以外的群",
+                    "不保存任何群"
+                ],
+                "default": "allowed",
+                "hint": "决定插件把哪些群的新消息存到本地，不改变谁能分析。适用于 Telegram、QQ 官方机器人和 Satori 等平台。例如仅 A 群出日报，B 群只留记录，选「允许分析的群和额外指定的群」并添加 B 群。停存不会删除已有记录，漏掉的消息不会自动补回。"
+            },
+            "history_extra_groups": {
+                "type": "list",
+                "description": "额外保存的群",
+                "default": [],
+                "items": { "type": "string" },
+                "condition": { "history_save_mode": "extra" },
+                "hint": "这些群即使不能分析，也会保存新消息。也可在「管理配置组 → 基础设置」复用群聊范围。两处都为空时只保存允许分析的群。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+            },
+            "history_only_groups": {
+                "type": "list",
+                "description": "只保存这些群",
+                "default": [],
+                "items": { "type": "string" },
+                "condition": { "history_save_mode": "whitelist" },
+                "hint": "也可在「管理配置组 → 基础设置」复用群聊范围。两处都为空时所有群都不保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+            },
+            "history_excluded_groups": {
+                "type": "list",
+                "description": "不保存这些群",
+                "default": [],
+                "items": { "type": "string" },
+                "condition": { "history_save_mode": "blacklist" },
+                "hint": "其余启用插件的群都会保存新消息。也可在「管理配置组 → 基础设置」复用群聊范围。两处都为空时全部保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+            },
             "persist_only_allowed_groups": {
                 "type": "bool",
-                "description": "仅对已启用分析的群进行消息持久化",
-                "default": false,
-                "hint": "开启后，若群组权限模式设置为白名单或黑名单，未通过群权限校验的群聊消息将直接被忽略，不写入本地消息历史库，节省磁盘与数据库资源；默认关闭（即所有启用插件的群均正常缓存消息，方便后续加入白名单时立即可分析历史）。"
+                "description": "旧版群消息保存开关（仅用于迁移）",
+                "default": true,
+                "invisible": true
             },
             "min_messages_threshold": {
                 "type": "int",
@@ -895,15 +939,21 @@
     "auto_analysis": {
         "description": "定时分析设置",
         "type": "object",
-        "hint": "配置每日自动分析的时间点和目标群聊范围。只有先通过基础群权限的群，才会在这里继续判断。",
+        "hint": "这里设置自动分析的默认范围和报告时间。要给不同群安排不同时间，请打开「管理计划」。所有计划仍需通过基础群权限。",
         "items": {
+            "enable_auto_analysis": {
+                "type": "bool",
+                "description": "旧版定时开关（仅供旧版迁移）",
+                "default": false,
+                "invisible": true
+            },
             "auto_analysis_time": {
                 "type": "list",
                 "description": "自动分析时间列表",
                 "default": [
                     "23:00"
                 ],
-                "hint": "每天几点自动出报告，格式是 HH:MM。可填多个时间，例如 [\"09:00\", \"21:30\"]；留空并保存后会移除所有已注册的定时报告任务，已开始的分析不会中断。增量分析由独立配置控制，仍可能按新增消息量触发。",
+                "hint": "按服务器时间每天出报告，每次添加一个时间，例如 09:00 或 21:30。清空后只停用默认时间表，计划中另设的时间和增量消息触发不受影响。",
                 "items": {
                     "type": "string"
                 }
@@ -917,13 +967,18 @@
                     "blacklist"
                 ],
                 "default": "whitelist",
-                "hint": "定时任务要作用到哪些群。inherit=直接继承基础群权限，不需要重复填写；whitelist=只跑下面列表里的群；blacklist=除了下面列表，其他都跑。定时名单始终不会绕过基础群权限。"
+                "labels": [
+                    "继承基础群权限",
+                    "白名单 · 仅名单内的群自动分析",
+                    "黑名单 · 排除名单内的群"
+                ],
+                "hint": "继承基础权限时无需重复填群。白名单只让列出的群自动分析，黑名单排除列出的群。计划中单独设置的参与方式优先。"
             },
             "scheduled_group_list": {
                 "type": "list",
                 "description": "定时分析群列表",
                 "default": [],
-                "hint": "仅在 whitelist 或 blacklist 模式下使用。示例1：mode=whitelist + [\"onebot:GroupMessage:123456\"] => 只跑这个群。示例2：mode=blacklist + [\"onebot:GroupMessage:123456\"] => 这个群不跑，其他群跑。inherit 模式会忽略此列表并复用基础名单。whitelist + 空列表 = 不会开启定时任务。",
+                "hint": "填写群号或 /sid 返回的完整会话标识。只想调整一个群的报告时间，请在「管理计划」中打开「单群设置」。",
                 "items": {
                     "type": "string"
                 }
@@ -1103,13 +1158,18 @@
                     "blacklist"
                 ],
                 "default": "inherit",
-                "hint": "只控制漫画生成，不影响报告名单。inherit=继承基础群权限，适合漫画和分析使用同一批群且无需重复填写；blacklist=除列表外都允许生成漫画，适合只开放漫画不开放分析；whitelist=只允许列表里的群生成漫画。白名单为空时不会为任何群生成漫画。"
+                "labels": [
+                    "继承群权限",
+                    "白名单 · 仅名单内的群可生成漫画",
+                    "黑名单 · 排除名单内的群"
+                ],
+                "hint": "只影响漫画生成，不改变分析计划。继承时，自动漫画跟随报告权限，手动生成检查基础群权限。也可以单独设置漫画白名单或黑名单。"
             },
             "comic_group_list": {
                 "type": "list",
                 "description": "漫画群白/黑名单列表",
                 "default": [],
-                "hint": "用于漫画生成的群列表。可以填完整会话ID（如 onebot:GroupMessage:123456）或只填群号。自动漫画和 /群漫画 手动命令都会检查这里。",
+                "hint": "填写群号或 /sid 返回的完整会话标识。漫画白名单和黑名单同时用于自动生成和手动执行 /群漫画。",
                 "items": {
                     "type": "string"
                 }
@@ -2328,8 +2388,14 @@
     "incremental": {
         "description": "增量分析设置",
         "type": "object",
-        "hint": "增量分析按目标群新增消息数量分批提取摘要，不受时间段或执行间隔限制。这里仅决定“已通过前两关的群”是走增量还是普通模式。",
+        "hint": "增量分析会分批处理新消息，到报告时间再汇总。这里设置默认方式。要为单个群调整，请前往「定时分析设置 → 管理计划」。",
         "items": {
+            "incremental_enabled": {
+                "type": "bool",
+                "description": "旧版增量开关（仅供旧版迁移）",
+                "default": false,
+                "invisible": true
+            },
             "incremental_group_list_mode": {
                 "type": "string",
                 "description": "增量分析名单模式",
@@ -2339,13 +2405,18 @@
                     "blacklist"
                 ],
                 "default": "whitelist",
-                "hint": "哪些群用“增量分析”。inherit=直接继承定时分析的最终名单；whitelist=只有列表里的群用增量；blacklist=除了列表外都用增量。没命中的群会走普通模式。增量名单不负责绕过基础或定时名单，只负责选模式。"
+                "labels": [
+                    "继承定时分析名单",
+                    "白名单 · 仅名单内的群用增量",
+                    "黑名单 · 名单内的群用全量"
+                ],
+                "hint": "继承定时名单时，按定时名单自动参与的群都用增量。白名单只让列出的群用增量，黑名单让列出的群用全量。计划里单独指定的分析方式优先。"
             },
             "incremental_group_list": {
                 "type": "list",
                 "description": "增量分析群列表",
                 "default": [],
-                "hint": "仅在 whitelist 或 blacklist 模式下使用。示例1：mode=whitelist + [\"onebot:GroupMessage:123456\"] => 只有这个群增量。示例2：mode=blacklist + [\"onebot:GroupMessage:123456\"] => 这个群不用增量，其他群用增量。inherit 模式会忽略此列表并复用定时分析名单。whitelist + 空列表 = 不启用增量。",
+                "hint": "填写群号或 /sid 返回的完整会话标识。这里仅决定分析方式。要让一个群自动参与，请先检查基础权限和定时分析设置。",
                 "items": {
                     "type": "string"
                 }
@@ -2354,7 +2425,7 @@
                 "type": "bool",
                 "description": "增量分析立即报告（调试用）",
                 "default": false,
-                "hint": "【调试功能】启用后，每次增量分析完成后都会立即生成并发送一份最终报告。仅建议在调试时开启，生产环境请保持关闭，否则会频繁打扰群友。"
+                "hint": "这是所有跟随此项的增量群共用的开关。开启后每完成一批就向群里发一份报告。只想测试一个群时，请到「管理计划 → 预览与调试」临时开启。"
             },
             "incremental_min_messages": {
                 "type": "int",
@@ -2668,5 +2739,89 @@
                 "hint": "当同时启动多个群组的定时分析任务时，每个任务之间的延迟间隔（秒），建议根据实际的 LLM 服务速度填写，过短可能导致请求堆积，过长则分析效率降低。"
             }
         }
+    },
+    "enabled_groups": {
+        "type": "list",
+        "description": "旧版启用群（仅供旧版迁移）",
+        "default": [],
+        "invisible": true,
+        "items": {
+            "type": "string"
+        }
+    },
+    "group_list_mode": {
+        "type": "string",
+        "description": "旧版群权限模式（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
+    },
+    "group_list": {
+        "type": "list",
+        "description": "旧版群名单（仅供旧版迁移）",
+        "default": [],
+        "invisible": true,
+        "items": {
+            "type": "string"
+        }
+    },
+    "enable_auto_analysis": {
+        "type": "bool",
+        "description": "旧版定时开关（仅供旧版迁移）",
+        "default": false,
+        "invisible": true
+    },
+    "auto_analysis_time": {
+        "type": "string",
+        "description": "旧版报告时间（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
+    },
+    "llm_provider_id": {
+        "type": "string",
+        "description": "LLM Provider ID（用于所有分析任务）（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
+    },
+    "topic_provider_id": {
+        "type": "string",
+        "description": "话题分析专用 Provider ID（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
+    },
+    "user_title_provider_id": {
+        "type": "string",
+        "description": "用户称号分析专用 Provider ID（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
+    },
+    "golden_quote_provider_id": {
+        "type": "string",
+        "description": "金句分析专用 Provider ID（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
+    },
+    "topic_analysis_enabled": {
+        "type": "bool",
+        "description": "启用话题分析（仅供旧版迁移）",
+        "default": true,
+        "invisible": true
+    },
+    "golden_quote_analysis_enabled": {
+        "type": "bool",
+        "description": "启用金句分析（仅供旧版迁移）",
+        "default": true,
+        "invisible": true
+    },
+    "user_title_analysis_enabled": {
+        "type": "bool",
+        "description": "启用用户称号分析（仅供旧版迁移）",
+        "default": true,
+        "invisible": true
+    },
+    "output_format": {
+        "type": "string",
+        "description": "输出格式（可多选）（仅供旧版迁移）",
+        "default": "",
+        "invisible": true
     }
 }

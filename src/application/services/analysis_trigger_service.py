@@ -14,6 +14,7 @@ from ...domain.repositories.platform_adapter_repository import PlatformAdapterPr
 from ...domain.value_objects.group_session import GroupSession
 from ...domain.value_objects.task_event import TaskEvent
 from ...shared.constants import AnalysisStage
+from ...shared.profile_context import profile_run
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list
 from ...utils.logger import logger
@@ -132,7 +133,9 @@ class AnalysisTriggerService:
         target_umo = f"{platform_id}:GroupMessage:{target_group_id}"
 
         # 3. 群白名单/黑名单校验
-        if not self.config_manager.is_group_allowed(target_umo):
+        if not self.config_manager.is_group_allowed(
+            target_umo
+        ) or not self.analysis_service.is_target_allowed(target_group_id, platform_id):
             return f"群聊 {matched_name or target_group_id} 未在群分析启用名单中，已拒绝触发分析。"
 
         # 4. 并发排他锁防重入与原子预占
@@ -160,9 +163,12 @@ class AnalysisTriggerService:
             days_int = 1
 
         # 6. 计算配置交集
-        requested_modules, effective_sections, skipped_notes = (
-            self._resolve_effective_sections(analysis_sections)
-        )
+        snapshot = self.config_manager.capture_profile(target_umo)
+        with profile_run(target_umo, snapshot=snapshot):
+            requested_modules, effective_sections, skipped_notes = (
+                self._resolve_effective_sections(analysis_sections)
+            )
+            default_days = self.config_manager.get_analysis_days()
         if not effective_sections:
             return (
                 f"[无法执行] 您请求的分析模块 ({', '.join(requested_modules)}) "
@@ -170,9 +176,7 @@ class AnalysisTriggerService:
             )
 
         # 7. Checkpoint 隔离：若只执行部分模块，使用 ON_DEMAND_ANALYSIS
-        is_partial = len(effective_sections) < 4 or days_int != int(
-            self.config_manager.get_analysis_days() or 1
-        )
+        is_partial = len(effective_sections) < 4 or days_int != int(default_days or 1)
         target_stage_name = (
             AnalysisStage.ON_DEMAND_ANALYSIS.value
             if is_partial
@@ -183,18 +187,19 @@ class AnalysisTriggerService:
         trace_id = TraceContext.generate(prefix="tool_trigger", group_name=matched_name)
         self._pending_groups[session] = trace_id
 
-        task = asyncio.create_task(
-            self._run_async_analysis(
-                group_id=target_group_id,
-                group_name=matched_name,
-                platform_id=platform_id,
-                days=days_int,
-                effective_sections=effective_sections,
-                target_stage_name=target_stage_name,
-                trace_id=trace_id,
-                render_to_chat=render_to_chat,
+        with profile_run(target_umo, snapshot=snapshot):
+            task = asyncio.create_task(
+                self._run_async_analysis(
+                    group_id=target_group_id,
+                    group_name=matched_name,
+                    platform_id=platform_id,
+                    days=days_int,
+                    effective_sections=effective_sections,
+                    target_stage_name=target_stage_name,
+                    trace_id=trace_id,
+                    render_to_chat=render_to_chat,
+                )
             )
-        )
         self._background_tasks.add(task)
 
         def finished(completed: asyncio.Task[None]) -> None:

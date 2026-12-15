@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { z } from "zod";
+import { fields, optionKeys } from "@/shared/lib/groupFields";
 import { IconCopy, IconClock, IconMessages, IconCoins, IconFiles } from "@tabler/icons-react";
 import type { TraceRecord } from "@/entities/trace/model/types";
 import {
@@ -11,6 +13,82 @@ import {
 import { copyToClipboard } from "@/shared/lib/clipboard";
 import { Button } from "@/shared/ui/button";
 import { TraceReportFiles } from "./TraceReportFiles";
+
+const snapshotSchema = z.object({
+  profiles: z.array(z.string()).default([]),
+  sources: z.record(z.string(), z.string()).default({}),
+  options: z.record(z.string(), z.unknown()).default({}),
+});
+const attemptsSchema = z.array(
+  z.object({ provider_id: z.string(), model: z.string().optional(), status: z.string() }),
+);
+
+function ExecutionSettings({ trace }: { trace: TraceRecord }) {
+  const extra = trace.extra;
+  const snapshot = snapshotSchema.safeParse(extra?.group_profile);
+  if (!snapshot.success || !extra) return null;
+  const { profiles, sources, options } = snapshot.data;
+  const attempts = attemptsSchema.safeParse(extra.llm_attempts);
+  const used = attempts.success
+    ? [
+        ...new Set(
+          attempts.data
+            .filter((a) => a.status === "success")
+            .map(
+              (a) => a.provider_id + (a.model && a.model !== a.provider_id ? " / " + a.model : ""),
+            ),
+        ),
+      ]
+    : [];
+  const template =
+    extra.override_template_name || extra.selected_report_template || extra.template_name;
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer py-2 text-primary-ink">
+        执行配置 · {profiles.length ? profiles.join("、") : "未命中配置组"}
+      </summary>
+      <div className="my-2 grid gap-2 break-all">
+        {used.length > 0 && <div>实际调用　{used.join("、")}</div>}
+        {typeof extra.override_provider_id === "string" && (
+          <div>本次指定模型　{extra.override_provider_id}</div>
+        )}
+        {typeof template === "string" && <div>本次模板　{template}</div>}
+        <p className="m-0 text-xs leading-5 text-muted-foreground">
+          以下是启动时的配置。指定参数和模型回退可能改变实际调用。
+        </p>
+        <dl className="m-0 grid gap-x-5 sm:grid-cols-2">
+          {optionKeys.map((k) => {
+            const v = options[k],
+              field = fields[k];
+            if (v == null) return null;
+            const text =
+              field[2] === "choice"
+                ? (field[3][String(v)] ?? String(v))
+                : typeof v === "boolean"
+                  ? v
+                    ? "开启"
+                    : "关闭"
+                  : Array.isArray(v)
+                    ? v.join("、") || "不轮换"
+                    : String(v) || "默认";
+            return (
+              <div
+                key={k}
+                className="flex flex-wrap justify-between gap-1 border-b border-border py-2"
+              >
+                <dt>{field[1]}</dt>
+                <dd className="m-0">
+                  {text}{" "}
+                  <span className="text-xs text-muted-foreground">{sources[k] || "插件默认"}</span>
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </div>
+    </details>
+  );
+}
 
 interface TraceSummaryCardProps {
   trace: TraceRecord;
@@ -109,6 +187,7 @@ export function TraceSummaryCard({
           </dd>
         </div>
       </dl>
+      <ExecutionSettings trace={trace} />
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
           任务与消耗明细

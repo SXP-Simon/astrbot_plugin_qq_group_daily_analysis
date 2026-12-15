@@ -239,6 +239,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/group-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 管理群聊范围、分析计划和临时调试 */
+        post: operations["manageGroupPlans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/host-llm": {
         parameters: {
             query?: never;
@@ -931,6 +948,268 @@ export interface components {
             received: number;
             total: number;
             complete: boolean;
+        };
+        GroupBinding: {
+            /** @default  */
+            plan: string;
+            rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
+        };
+        GroupBook: {
+            scopes?: {
+                [key: string]: components["schemas"]["GroupScope"];
+            };
+            plans?: {
+                [key: string]: components["schemas"]["GroupPlan"];
+            };
+            bindings?: {
+                [key: string]: components["schemas"]["GroupBinding"];
+            };
+            profiles?: components["schemas"]["GroupProfile"][];
+        };
+        GroupOptions: {
+            /** @default null */
+            analysis_days: number | null;
+            /** @default null */
+            max_messages: number | null;
+            /** @default null */
+            min_messages_threshold: number | null;
+            /** @default null */
+            filter_bot_messages: boolean | null;
+            /** @default null */
+            llm_provider_id: string | null;
+            /** @default null */
+            topic_provider_id: string | null;
+            /** @default null */
+            user_title_provider_id: string | null;
+            /** @default null */
+            golden_quote_provider_id: string | null;
+            /** @default null */
+            quality_provider_id: string | null;
+            /** @default null */
+            drawing_prompt_provider_id: string | null;
+            /** @default null */
+            llm_retries: number | null;
+            /** @default null */
+            llm_backoff: number | null;
+            /** @default null */
+            llm_hard_timeout: number | null;
+            /** @default null */
+            enable_streaming_llm_call: boolean | null;
+            /** @default null */
+            topic_analysis_enabled: boolean | null;
+            /** @default null */
+            user_title_analysis_enabled: boolean | null;
+            /** @default null */
+            golden_quote_analysis_enabled: boolean | null;
+            /** @default null */
+            chat_quality_analysis_enabled: boolean | null;
+            /** @default null */
+            max_topics: number | null;
+            /** @default null */
+            max_user_titles: number | null;
+            /** @default null */
+            max_golden_quotes: number | null;
+            /** @default null */
+            keep_original_persona: boolean | null;
+            /** @default null */
+            use_plugin_specific_persona: boolean | null;
+            /** @default null */
+            plugin_specific_persona_id: string | null;
+            /** @default null */
+            incremental_topics_per_batch: number | null;
+            /** @default null */
+            incremental_quotes_per_batch: number | null;
+            /** @default null */
+            enable_auto_daily_comic: boolean | null;
+            /** @default null */
+            enable_user_card: boolean | null;
+            /** @default null */
+            enable_runtime_metrics: boolean | null;
+            /** @default null */
+            enable_analysis_reply: boolean | null;
+            /** @default null */
+            show_report_caption: boolean | null;
+            /** @default null */
+            qq_official_show_overview: boolean | null;
+            /** @default null */
+            telegram_send_image_as_file: boolean | null;
+            /** @default null */
+            output_format: ("image" | "text" | "html")[] | null;
+            /** @default null */
+            report_template: string | null;
+            /** @default null */
+            report_template_pool: string[] | null;
+            /** @default null */
+            report_language: ("auto" | "zh-Hans" | "zh-Hant" | "en" | "ja") | null;
+            /** @default null */
+            profile_display_mode: ("mbti" | "sbti" | "acgti") | null;
+            /** @default null */
+            profile_image_size_mode: ("contain" | "cover") | null;
+            /** @default null */
+            profile_image_opacity: number | null;
+            /** @default null */
+            incremental_fallback_enabled: boolean | null;
+            /** @default null */
+            llm_fallback_policy: ("default" | "primary" | "host" | "off") | null;
+            /** @default null */
+            topic_prompt_scheme: string | null;
+            /** @default null */
+            user_title_prompt_scheme: string | null;
+            /** @default null */
+            golden_quote_v2_prompt_scheme: string | null;
+            /** @default null */
+            quality_v2_prompt_scheme: string | null;
+            /** @default null */
+            quality_summary_prompt_scheme: string | null;
+            /** @default null */
+            comic_character_name: string | null;
+            /** @default null */
+            random_daily_comic_character: boolean | null;
+            /** @default null */
+            comic_style_name: string | null;
+            /** @default null */
+            comic_style_mode: ("fixed" | "sequential" | "daily_sequential" | "random" | "daily_random" | "shuffle") | null;
+            /** @default null */
+            comic_style_scope: ("global" | "group") | null;
+            /** @default null */
+            enable_group_file_upload: boolean | null;
+            /** @default null */
+            group_file_folder: string | null;
+            /** @default null */
+            enable_group_album_upload: boolean | null;
+            /** @default null */
+            group_album_name: string | null;
+            /** @default null */
+            group_album_strict_mode: boolean | null;
+            /** @default null */
+            enable_comic_album_upload: boolean | null;
+            /** @default null */
+            comic_album_name: string | null;
+            /** @default null */
+            html_only_url: boolean | null;
+        };
+        GroupPlan: {
+            name: string;
+            rule: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
+        };
+        GroupProfile: {
+            id: string;
+            name: string;
+            /** @default true */
+            enabled: boolean;
+            scopes: string[];
+            include?: ("basic" | "auto_analysis" | "incremental" | "daily_comic" | "history_extra_groups" | "history_only_groups" | "history_excluded_groups")[];
+            rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
+        };
+        GroupRule: {
+            /** @default null */
+            auto: boolean | null;
+            /** @default null */
+            times: string[] | null;
+            /** @default null */
+            mode: ("traditional" | "incremental") | null;
+            /** @default null */
+            batch: number | null;
+            /** @default null */
+            immediate: boolean | null;
+        };
+        GroupScope: {
+            name: string;
+            members: string[];
+            /** @default true */
+            enabled: boolean;
+        };
+        GroupPlanRequest: {
+            /** @enum {string} */
+            action: "load" | "status" | "save" | "preview" | "activate" | "restore" | "trial";
+            /** @default 0 */
+            revision: number;
+            /** @default null */
+            book: components["schemas"]["GroupBook"] | null;
+            /** @default  */
+            scope: string;
+            /**
+             * @default regular
+             * @enum {string}
+             */
+            kind: "regular" | "trial" | "slot" | "duration";
+            /** @default  */
+            at: string;
+            /** @default  */
+            until: string;
+            rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
+            /** @default false */
+            exclusive: boolean;
+            /** @default false */
+            pause: boolean;
+            /** @default false */
+            send: boolean;
+        };
+        GroupDecision: {
+            allowed: boolean;
+            /** @default null */
+            save_history: boolean | null;
+            auto: boolean;
+            times: string[];
+            /** @enum {string} */
+            mode: "traditional" | "incremental";
+            batch: number;
+            immediate: boolean;
+            /** @default false */
+            due: boolean;
+            /** @default false */
+            volume: boolean;
+            /** @default false */
+            paused: boolean;
+            sources?: {
+                [key: string]: string;
+            };
+            conflicts?: {
+                [key: string]: string[];
+            };
+            profiles?: string[];
+            options?: components["schemas"]["GroupOptions"];
+        };
+        GroupPreviewRow: {
+            sid: string;
+            name: string;
+            online: boolean;
+            running: boolean;
+            regular: components["schemas"]["GroupDecision"];
+            effective: components["schemas"]["GroupDecision"];
+            selected: boolean;
+        };
+        GroupState: {
+            /** @default 0 */
+            revision: number;
+            book?: components["schemas"]["GroupBook"];
+            /** @default null */
+            temporary: components["schemas"]["GroupTemporary"] | null;
+        };
+        GroupTemporary: {
+            name: string;
+            members: string[];
+            until: number;
+            /** @default  */
+            slot: string;
+            /** @default false */
+            exclusive: boolean;
+            /** @default false */
+            pause: boolean;
+            rule?: components["schemas"]["GroupRule"];
+            options?: components["schemas"]["GroupOptions"];
+        };
+        GroupPlanResponse: {
+            state: components["schemas"]["GroupState"];
+            now: string;
+            until: string;
+            rows: components["schemas"]["GroupPreviewRow"][];
+            queued: string[];
+            defaults?: components["schemas"]["GroupOptions"];
         };
         RecordLocator: {
             kind: string;
@@ -2153,6 +2432,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    manageGroupPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description 计划和逐群判定结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "ok";
+                        data: components["schemas"]["GroupPlanResponse"];
+                    };
+                };
             };
         };
     };

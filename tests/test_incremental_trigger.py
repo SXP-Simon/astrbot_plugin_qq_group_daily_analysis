@@ -71,18 +71,25 @@ class FakePlugin:
         self.data[key] = value
 
 
-async def wait_for_task_completion(coordinator, state_key):
-    """等待指定群的分析任务退出。
+async def wait_for_task_completion(
+    coordinator: IncrementalTriggerCoordinator, state_key: str
+) -> None:
+    """等待指定群的分析任务及接续批次完成计数写入。
 
     Args:
         coordinator: 增量触发协调器。
         state_key: 群状态键。
+
+    Raises:
+        AssertionError: 任务超时或退出后仍被登记为运行中。
     """
-    for _ in range(100):
-        if state_key not in coordinator._analysis_tasks:
-            return
-        await asyncio.sleep(0)
-    raise AssertionError("增量分析任务未按预期结束")
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 2
+    while task := coordinator._analysis_tasks.get(state_key):
+        # 移出名单会主动取消当前任务，等待结束时保留它的取消状态。
+        done, _ = await asyncio.wait({task}, timeout=deadline - loop.time())
+        assert done, "增量分析任务未按预期结束"
+        assert coordinator._analysis_tasks.get(state_key) is not task, "已结束的任务未清理"
 
 
 def test_message_count_threshold_triggers_once_and_consumes_count():
@@ -452,7 +459,7 @@ def test_incremental_schema_has_no_obsolete_batch_settings():
 
 
 def test_incremental_mode_only_registers_scheduled_report_jobs():
-    scheduler = object.__new__(AutoScheduler)
+    scheduler = AutoScheduler(Mock(), Mock(), Mock())
     scheduler.config_manager = SimpleNamespace(
         is_auto_analysis_enabled=Mock(return_value=True),
         get_incremental_enabled=Mock(return_value=True),
@@ -471,7 +478,7 @@ def test_incremental_mode_only_registers_scheduled_report_jobs():
 
 
 def test_empty_schedule_time_list_removes_existing_report_jobs():
-    scheduler = object.__new__(AutoScheduler)
+    scheduler = AutoScheduler(Mock(), Mock(), Mock())
     scheduler.config_manager = SimpleNamespace(
         is_auto_analysis_enabled=Mock(return_value=True),
         get_auto_analysis_time=Mock(return_value=[]),
@@ -491,3 +498,41 @@ def test_empty_schedule_time_list_removes_existing_report_jobs():
     cron_scheduler.remove_job.assert_called_once_with("existing-report-job")
     cron_scheduler.add_job.assert_not_called()
     assert scheduler.scheduler_job_ids == []
+
+
+def test_concurrent_counts_persist_before_return_and_during_slow_write():
+    """同批共用写入，慢写期间的新消息等下一批，不依赖关闭钩子。"""
+    async def scenario():
+        plugin = FakePlugin()
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        writes = []
+        async def write(key, value):
+            writes.append(value)
+            entered.set()
+            await release.wait()
+            plugin.data[key] = value
+
+        plugin.put_kv_data = write
+        config = FakeConfigManager()
+        config.get_incremental_min_messages = lambda: 300
+        coordinator = IncrementalTriggerCoordinator(config, plugin, Mock())
+        sid = "onebot-main:GroupMessage:123456"
+        batch = asyncio.gather(*(
+            coordinator.record_message("onebot-main", "123456", sid, str(i))
+            for i in range(280)
+        ))
+        await asyncio.wait_for(entered.wait(), 2)
+        last = asyncio.create_task(coordinator.record_message("onebot-main", "123456", sid, "last"))
+        await asyncio.sleep(0.03)
+        assert not batch.done() and not last.done()
+        release.set()
+        await asyncio.gather(batch, last)
+        assert [row["states"][sid]["count"] for row in writes] == [280, 281]
+        restarted = IncrementalTriggerCoordinator(config, plugin, Mock())
+        await restarted.start()
+        assert restarted._states[sid]["count"] == 281
+        await restarted.close()
+        await coordinator.close()
+
+    asyncio.run(scenario())

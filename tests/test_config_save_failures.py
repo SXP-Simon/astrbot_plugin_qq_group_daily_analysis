@@ -298,3 +298,28 @@ async def test_second_snapshot_is_rejected_while_first_save_refreshes_scheduler(
             result = await asyncio.wait_for(first, 1)
     assert result["data"]["revision"] != revision
     scheduler.incremental_trigger.refresh_target_states.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_legacy_group_fields_stay_out_of_editor(manager):
+    """配置页只读写分组字段，不能通过旧开关重新打开自动分析。"""
+    manager.config.update(
+        group_list=[], enable_auto_analysis=False,
+        auto_analysis={"enable_auto_analysis": False, "scheduled_group_list_mode": "whitelist"},
+    )
+    routes = ConfigRoutes(MagicMock(config_manager=manager))
+    data = (await routes.api_get_config())["data"]["data"]
+    assert all(group["type"] == "object" for group in data["schema"].values())
+    assert "enable_auto_analysis" not in data["schema"]["auto_analysis"]["items"]
+    assert "group_list" not in data["config"]
+    assert "enable_auto_analysis" not in data["config"]["auto_analysis"]
+    assert manager.config["auto_analysis"]["enable_auto_analysis"] is False
+    with patch("src.infrastructure.webui.routes.config_routes.request") as request:
+        request.json = AsyncMock(return_value={
+            "revision": data["revision"],
+            "config": {"enable_auto_analysis": True, "auto_analysis": {"enable_auto_analysis": True, "scheduled_group_list_mode": "whitelist"}},
+        })
+        result = await routes.api_save_config()
+    assert result["status_code"] == 200
+    assert not manager.config["enable_auto_analysis"]
+    assert not manager.config["auto_analysis"].get("enable_auto_analysis")

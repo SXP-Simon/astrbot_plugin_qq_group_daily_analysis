@@ -164,21 +164,22 @@ async def test_handler_finishes_when_work_swallows_cancel(
             delivered.append(item)
 
     consumer = asyncio.create_task(consume())
-    await asyncio.wait_for(service.started.wait(), timeout=2)
-    event.set_extra(STOP_EXTRA_KEY, True)
-    started_at = time.monotonic()
-    await asyncio.wait_for(consumer, timeout=3)
-    elapsed = time.monotonic() - started_at
+    try:
+        await asyncio.wait_for(service.started.wait(), timeout=2)
+        event.set_extra(STOP_EXTRA_KEY, True)
+        started_at = time.monotonic()
+        await asyncio.wait_for(consumer, timeout=3)
+        elapsed = time.monotonic() - started_at
 
-    # 子任务吞掉取消后，宽限期（0.2s）必须真的等满才继续收尾
-    assert elapsed >= 0.2
-    assert manager.finished
-    assert service.cancel_received.is_set()
-
-    service.release = True
-    if service.task is not None:
-        service.task.cancel()
-        await asyncio.gather(service.task, return_exceptions=True)
+        # 子任务吞掉取消后，宽限期（0.2s）必须真的等满才继续收尾
+        assert elapsed >= 0.2
+        assert manager.finished
+        assert service.cancel_received.is_set()
+    finally:
+        service.release = True
+        if service.task is not None:
+            service.task.cancel()
+            await asyncio.gather(service.task, return_exceptions=True)
 
 
 @pytest.mark.asyncio

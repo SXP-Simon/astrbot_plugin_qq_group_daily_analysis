@@ -89,6 +89,7 @@ def test_initialization_has_no_fixed_delay_and_preserves_platform_refresh():
         ),
         template_preview_router=SimpleNamespace(ensure_handlers_registered=AsyncMock()),
         auto_scheduler=SimpleNamespace(
+            plans=SimpleNamespace(load=AsyncMock()),
             schedule_jobs=Mock(),
             start_incremental_trigger=AsyncMock(),
         ),

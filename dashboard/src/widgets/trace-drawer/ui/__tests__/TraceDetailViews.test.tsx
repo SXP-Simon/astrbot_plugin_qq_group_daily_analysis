@@ -174,3 +174,14 @@ it.each(["ctrlKey", "metaKey"] as const)(
     expect(screen.getByText("新到达的记录")).toBeInTheDocument();
   },
 );
+
+it("仅在投递中断时展示人工核对说明", async () => {
+  vi.mocked(fetchTraceDetail).mockResolvedValueOnce({
+    ...trace,
+    status: "aborted",
+    error_stage: "DISPATCH_REPORT",
+    error_message: "发送文本报告时服务中断，请先查看群聊记录。",
+  });
+  render(<TraceDrawer traceId="example" open onClose={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("请先查看群聊记录");
+});

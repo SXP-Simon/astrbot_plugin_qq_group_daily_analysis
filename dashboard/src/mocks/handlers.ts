@@ -12,6 +12,7 @@ import { mockReportHtml, mockReportImage, mockReportImageBytes } from "./data/re
 import { configMockHandlers, mockPluginConfig, mockProviders, mockPersonas } from "./data/configs";
 import { mockPluginLogs } from "./data/logs";
 import { mockConfigBackups } from "./data/configBackups";
+import { groupPlansMock } from "./data/groupPlans";
 import { mockGroups } from "./data/groups";
 import { mockSSEService } from "./sseMock";
 import { TAG_STYLE_MAP } from "@/entities/log/model/types";
@@ -133,6 +134,7 @@ export const mockHandlers = {
     data: mockFontDownloadProgress(String(body?.download_id)),
   }),
   ...configMockHandlers,
+  "POST config/group-plans": groupPlansMock,
   ...managedFileMockHandlers,
   ...managedRecordMockHandlers,
   "POST config/test-t2i": () => ({

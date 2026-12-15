@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 from astrbot.api.provider import LLMResponse, Provider
 
 from ....shared.constants import AnalysisStage
+from ....shared.profile_context import current_profile
 from ....shared.report_language import apply_report_language
 from ....shared.trace_context import TraceContext
 from ....shared.type_guards import (
@@ -570,6 +571,14 @@ async def call_provider_with_retry(
     inherit_host_fallbacks = not config_manager.get_llm_provider_id() and not (
         trace_metadata.get("override_provider_id")
     )
+    snapshot = current_profile.get() or (trace.profile_snapshot if trace else None)
+    policy = (
+        snapshot.options.llm_fallback_policy if snapshot and snapshot.options else None
+    )
+    if policy in ("off", "primary"):
+        inherit_host_fallbacks = False
+    elif policy == "host" and not trace_metadata.get("override_provider_id"):
+        inherit_host_fallbacks = True
     observation_stage = str(trace_metadata.get("llm_stage") or "unknown")
     observation_group = str(
         trace_metadata.get("llm_group_id")
@@ -588,7 +597,8 @@ async def call_provider_with_retry(
             context, config_manager, provider_id_key, umo
         )
     if specific_provider_id:
-        attempt_queue.extend([(specific_provider_id, False)] * retries)
+        # 正数沿用历史尝试预算。关闭重试时仍允许首次调用，不追加回退请求。
+        attempt_queue.extend([(specific_provider_id, False)] * max(1, retries))
 
     if not attempt_queue:
         logger.error("无可用 Provider，无法调用 llm_generate")
@@ -945,7 +955,7 @@ async def call_provider_with_retry(
     # 记录上一次尝试的 Provider ID，用于判断是否发生切换
     previous_pid = None
     # 首选模型失败后才解析回退队列，临时指定模型不追加宿主回退列表。
-    needs_fallback = True
+    needs_fallback = retries > 0 and policy != "off"
     provider_attempt_num = 0
 
     queue_index = 0

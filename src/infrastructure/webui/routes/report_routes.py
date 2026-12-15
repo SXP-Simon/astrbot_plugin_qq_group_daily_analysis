@@ -665,6 +665,13 @@ class ReportRoutes:
                 return error_response(
                     "请选择平台实例或具体分析任务后重绘", status_code=400
                 )
+            target_platform = self.analysis_service.bot_manager.resolve_platform_id(
+                rerender_dto.get("platform_id")
+            )
+            if not self.analysis_service.is_target_allowed(
+                rerender_dto["group_id"], target_platform
+            ):
+                return error_response("报告所属群当前无分析权限", status_code=403)
             result = await self.analysis_service.rerender_report(
                 group_id=rerender_dto["group_id"],
                 date_str=rerender_dto["date_str"],
