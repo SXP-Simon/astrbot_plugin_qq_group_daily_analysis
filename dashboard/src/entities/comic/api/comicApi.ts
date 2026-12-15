@@ -17,6 +17,14 @@ const rotationEntry: z.ZodType<ComicRotationEntry> = z.object({
 });
 const successSchema = z.object({ success: z.literal(true) });
 
+type ComicModels =
+  paths["/config/comic-models"]["get"]["responses"][200]["content"]["application/json"]["data"];
+
+export async function fetchComicModels(): Promise<ComicModels> {
+  const response = await apiGet("config/comic-models");
+  return z.array(z.string()).parse(extractData(response));
+}
+
 export async function fetchComicRotation() {
   const response = await apiGet("config/comic-rotation");
   const result = z.object({ items: z.array(rotationEntry) }).safeParse(extractData(response));
