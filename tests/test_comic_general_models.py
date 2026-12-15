@@ -9,6 +9,7 @@ from test_comic_regressions import _comic_config_manager, _comic_service
 from src.infrastructure.config.config_manager import ConfigManager
 from src.infrastructure.config.config_validation import validate_config_for_save
 from src.infrastructure.drawing.external_drawing_adapter import ExternalDrawingAdapter
+from src.infrastructure.webui.routes import config_routes
 from src.infrastructure.webui.routes.config_routes import ConfigRoutes
 
 
@@ -122,13 +123,63 @@ async def test_comic_models_only_exports_ordered_identifiers():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("api", [
-    None, SimpleNamespace(), SimpleNamespace(list_models=AsyncMock(return_value={})),
-    SimpleNamespace(list_models=AsyncMock(side_effect=TimeoutError("私密数据"))),
-])
-async def test_comic_model_list_error_is_safe(api):
-    """服务不可用时返回统一提示，不透出上游异常。"""
+@pytest.mark.parametrize(
+    ("api", "reason"),
+    [
+        (None, "服务不可用"),
+        (SimpleNamespace(), "不支持查询模型"),
+        (SimpleNamespace(list_models=Mock(return_value=[])), "未返回异步任务"),
+        (SimpleNamespace(list_models=AsyncMock(return_value={})), "格式不正确"),
+        (SimpleNamespace(list_models=AsyncMock(side_effect=TimeoutError("私密数据"))), "查询超时"),
+        (SimpleNamespace(list_models=AsyncMock(side_effect=ValueError("私密数据"))), "ValueError"),
+    ],
+)
+async def test_comic_model_list_error_is_safe(api, reason, monkeypatch):
+    """日志区分失败原因，日志与页面均不透出上游异常正文。"""
+    warning = Mock()
+    monkeypatch.setattr(config_routes.logger, "warning", warning)
     context = SimpleNamespace(service=SimpleNamespace(require=AsyncMock(return_value=api)))
     response = await ConfigRoutes(None, context=context).api_comic_models()
     assert response["status_code"] == 503
     assert "私密数据" not in str(response)
+    warning.assert_called_once()
+    assert reason in warning.call_args.args[0]
+    assert "私密数据" not in str(warning.call_args)
+
+
+@pytest.mark.asyncio
+async def test_dynamic_drawing_service_checks_all_methods_before_submit(tmp_path):
+    """兼容宿主动态代理，缺少取消能力时不能提前提交任务。"""
+    output = tmp_path / "comic.png"
+    output.write_bytes(b"comic")
+    methods = {
+        "list_models": AsyncMock(return_value={"available_models": ["本地/漫画"]}),
+        "submit_generation_task": AsyncMock(return_value={"ok": True, "task_id": "id"}),
+        "wait_generation_result": AsyncMock(return_value={"ok": True, "paths": [output]}),
+    }
+
+    class Handle:
+        """按方法名动态解析，模拟 AstrBot 服务句柄。"""
+
+        def __getattr__(self, name):
+            if name not in methods:
+                raise AttributeError(name)
+            return methods[name]
+
+    adapter = ExternalDrawingAdapter(
+        SimpleNamespace(service=SimpleNamespace(require=AsyncMock(return_value=Handle())))
+    )
+    caller = {
+        "caller_type": "system",
+        "unified_msg_origin": "bot:GroupMessage:42",
+        "group_id": "42",
+        "sender_id": None,
+        "is_admin": False,
+    }
+    assert await adapter.list_general_models() == ["本地/漫画"]
+    assert await adapter.generate_general("分镜", None, caller, model="本地/漫画") is None
+    methods["submit_generation_task"].assert_not_called()
+    methods["cancel_generation_task"] = AsyncMock()
+    assert await adapter.generate_general("分镜", None, caller, model="本地/漫画") == b"comic"
+    methods["submit_generation_task"].assert_awaited_once()
+    assert methods["submit_generation_task"].await_args.kwargs["model"] == "本地/漫画"

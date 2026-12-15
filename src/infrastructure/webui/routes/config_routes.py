@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 from pathlib import Path, PureWindowsPath
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from astrbot.api.provider import Provider
 from astrbot.api.star import StarTools
@@ -40,7 +40,10 @@ from ...config.rendering_config import (
     ScreenshotOptions,
     parse_rendering_strategies,
 )
-from ...drawing.external_drawing_adapter import ExternalDrawingAdapter
+from ...drawing.external_drawing_adapter import (
+    ExternalDrawingAdapter,
+    GeneralModelListError,
+)
 from ...reporting.cdn_probe import probe_template_cdn
 from ...reporting.custom_t2i_client import render_custom_t2i, validate_t2i_image
 from ...reporting.html_renderer import bind_group_html_renderer
@@ -230,6 +233,13 @@ def _normalize_comic_references_for_save(
         character["reference_images"] = cleaned
 
 
+class ComicModelsResponse(TypedDict):
+    """漫画专用模型查询成功响应，只公开可选标识。"""
+
+    status: Literal["ok"]
+    data: list[str]
+
+
 class HostLlmProviderDTO(TypedDict):
     """供只读展示使用的模型信息，不包含密钥或完整 Provider 配置。"""
 
@@ -279,11 +289,19 @@ class ConfigRoutes:
         """
         try:
             models = await ExternalDrawingAdapter(self.context).list_general_models()
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc, GeneralModelListError):
+                reason = str(exc)
+            elif isinstance(exc, TimeoutError):
+                reason = "查询超时"
+            else:
+                reason = type(exc).__name__
+            logger.warning(f"[Comic] 读取通用生图模型列表失败：{reason}")
             return error_response(
                 "无法读取模型列表，请检查通用生图版本和启用状态。", status_code=503
             )
-        return json_response({"status": "ok", "data": models})
+        response: ComicModelsResponse = {"status": "ok", "data": models}
+        return json_response(response)
 
     async def api_typst_fonts(self) -> WebApiResponse:
         """读取插件 data 目录中可用的 Typst 字体状态。
