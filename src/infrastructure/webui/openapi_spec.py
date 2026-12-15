@@ -80,6 +80,33 @@ def generate_openapi_spec() -> dict[str, object]:
                     },
                 }
             },
+            "/config/comic-models": {
+                "get": {
+                    "summary": "只读查询通用生图可用的供应商/模型标识",
+                    "operationId": "getComicModels",
+                    "responses": {
+                        "200": {
+                            "description": "按通用生图配置顺序返回模型标识",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "required": ["status", "data"],
+                                        "properties": {
+                                            "status": {"const": "ok"},
+                                            "data": {
+                                                "type": "array",
+                                                "items": {"type": "string"},
+                                            },
+                                        },
+                                    }
+                                }
+                            },
+                        },
+                        "503": {"description": "通用生图模型列表暂不可用"},
+                    },
+                },
+            },
             "/config/host-llm": {
                 "get": {
                     "summary": "只读查询宿主默认或群会话的模型配置",

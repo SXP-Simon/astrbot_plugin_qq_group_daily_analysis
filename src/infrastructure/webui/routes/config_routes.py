@@ -40,6 +40,7 @@ from ...config.rendering_config import (
     ScreenshotOptions,
     parse_rendering_strategies,
 )
+from ...drawing.external_drawing_adapter import ExternalDrawingAdapter
 from ...reporting.cdn_probe import probe_template_cdn
 from ...reporting.custom_t2i_client import render_custom_t2i, validate_t2i_image
 from ...reporting.html_renderer import bind_group_html_renderer
@@ -269,6 +270,20 @@ class ConfigRoutes:
         self.auto_scheduler = auto_scheduler
         self._typst_font_lock = asyncio.Lock()
         self.downloads = downloads or DownloadControl()
+
+    async def api_comic_models(self) -> WebApiResponse:
+        """查询漫画可选的通用生图模型。
+
+        Returns:
+            模型标识列表，服务暂不可用时返回 503。
+        """
+        try:
+            models = await ExternalDrawingAdapter(self.context).list_general_models()
+        except Exception:
+            return error_response(
+                "无法读取模型列表，请检查通用生图版本和启用状态。", status_code=503
+            )
+        return json_response({"status": "ok", "data": models})
 
     async def api_typst_fonts(self) -> WebApiResponse:
         """读取插件 data 目录中可用的 Typst 字体状态。
