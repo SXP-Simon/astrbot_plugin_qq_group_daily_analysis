@@ -11,6 +11,7 @@ import {
   IconCloudUpload,
   IconMessage,
   IconGauge,
+  IconFileText,
   type Icon,
 } from "@tabler/icons-react";
 
@@ -18,6 +19,7 @@ import {
 const categoryIcons: Record<string, Icon> = {
   basic: IconAdjustmentsHorizontal,
   platform: IconRobot,
+  report: IconFileText,
   t2i_rendering: IconPhoto,
   auto_analysis: IconCalendarClock,
   llm: IconBrain,
