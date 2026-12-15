@@ -56,11 +56,50 @@
                 "min": 10000,
                 "max": 100000
             },
+            "history_save_mode": {
+                "type": "string",
+                "description": "群消息保存范围",
+                "options": ["allowed", "all", "extra", "whitelist", "blacklist", "none"],
+                "labels": [
+                    "只保存允许分析的群",
+                    "保存所有群",
+                    "允许分析的群和额外指定的群",
+                    "只保存指定的群",
+                    "保存除指定群以外的群",
+                    "不保存任何群"
+                ],
+                "default": "allowed",
+                "hint": "决定插件把哪些群的新消息存到本地，不改变谁能分析。适用于 Telegram、QQ 官方机器人和 Satori 等平台。例如仅 A 群出日报，B 群只留记录，选「允许分析的群和额外指定的群」并添加 B 群。停存不会删除已有记录，漏掉的消息不会自动补回。"
+            },
+            "history_extra_groups": {
+                "type": "list",
+                "description": "额外保存的群",
+                "default": [],
+                "items": { "type": "string" },
+                "condition": { "history_save_mode": "extra" },
+                "hint": "这些群即使不能分析，也会保存新消息。留空时只保存允许分析的群。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+            },
+            "history_only_groups": {
+                "type": "list",
+                "description": "只保存这些群",
+                "default": [],
+                "items": { "type": "string" },
+                "condition": { "history_save_mode": "whitelist" },
+                "hint": "留空时所有群都不保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+            },
+            "history_excluded_groups": {
+                "type": "list",
+                "description": "不保存这些群",
+                "default": [],
+                "items": { "type": "string" },
+                "condition": { "history_save_mode": "blacklist" },
+                "hint": "其余启用插件的群都会保存新消息。留空时全部保存。建议填写 /sid 返回的完整会话标识，单填群号会匹配不同机器人下的同号群。"
+            },
             "persist_only_allowed_groups": {
                 "type": "bool",
-                "description": "只为允许分析的群保存新消息",
-                "default": false,
-                "hint": "在 Telegram、QQ 官方机器人和 Satori 等平台，开启后，插件不再把白名单外或黑名单内的群消息存到本地。关闭后，插件也会保存这些群的新消息，但这些群仍不能手动分析或自动生成日报。已保存的记录会保留，漏掉的消息不会自动补回。"
+                "description": "旧版群消息保存开关（仅用于迁移）",
+                "default": true,
+                "invisible": true
             },
             "min_messages_threshold": {
                 "type": "int",

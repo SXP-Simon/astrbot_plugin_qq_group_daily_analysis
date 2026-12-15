@@ -255,6 +255,20 @@ class ConfigMigrator:
         modified = self._migrate_group_settings(previous_config or {})
         self._migration_valid = True
 
+        # 旧版关闭开关意为保存全部。消费后重置隐藏键，避免下次启动覆盖用户新选择。
+        basic = self.cm.get_group("basic")
+        legacy = basic.get("persist_only_allowed_groups", True)
+        if legacy is False or str(legacy).strip().lower() in {
+            "false",
+            "0",
+            "off",
+            "no",
+        }:
+            if basic.get("history_save_mode", "allowed") == "allowed":
+                basic["history_save_mode"] = "all"
+            basic["persist_only_allowed_groups"] = True
+            modified = True
+
         val = self.cm.get_group("basic").get("output_format")
         if isinstance(val, str):
             val = [val]

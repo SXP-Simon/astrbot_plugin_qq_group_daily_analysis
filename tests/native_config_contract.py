@@ -57,6 +57,27 @@ class NativeConfigurationContract(unittest.TestCase):
         )
         return manager
 
+    def test_history_scope_upgrade_and_restart(self):
+        """验证新装默认范围，旧版明确关闭后继续全存，自选名单重启不变。"""
+        manager = self.load({})
+        self.assertEqual(manager.config["basic"]["history_save_mode"], "allowed")
+        self.assertTrue(manager.config["basic"]["persist_only_allowed_groups"])
+        self.path.write_text(
+            json.dumps({"basic": {"persist_only_allowed_groups": False}}),
+            encoding="utf-8",
+        )
+        manager.config = AstrBotConfig(config_path=str(self.path), schema=deepcopy(self.schema))
+        manager._migrator.run_all_migrations()
+        self.assertEqual(manager.config["basic"]["history_save_mode"], "all")
+        manager.config["basic"].update(
+            history_save_mode="whitelist", history_only_groups=["tg:GroupMessage:1"]
+        )
+        manager.save_config()
+        manager.config = AstrBotConfig(config_path=str(self.path), schema=deepcopy(self.schema))
+        manager._migrator.run_all_migrations()
+        self.assertTrue(manager.should_save_group_history("tg:GroupMessage:1", "1"))
+        self.assertFalse(manager.should_save_group_history("qq:GroupMessage:1", "1"))
+
     def test_flat_group_settings_survive_host_cleanup_and_restart(self):
         """用真实宿主验证平铺键不会在迁移前消失，二次启动尊重后来的修改。"""
         manager = self.load({})

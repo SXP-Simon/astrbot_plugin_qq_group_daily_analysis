@@ -447,16 +447,46 @@ class ConfigManager:
             val = 10000
         return max(10000, min(100000, val))
 
-    def get_persist_only_allowed_groups(self) -> bool:
-        """获取是否仅对已启用分析的群进行消息持久化。
+    def should_save_group_history(self, sid: str, group_id: str) -> bool:
+        """判断是否把新消息写入插件本地历史，独立于分析和投递授权。
+
+        Args:
+            sid: 事件的完整会话标识。
+            group_id: 平台原始群标识。
 
         Returns:
-            bool: 是否开启仅持久化白名单/允许群，默认 False（全量缓存入库）。
+            当前群是否在保存范围内。自定义名单只精确匹配，不拆分群号。
         """
-        raw = self.get_group("basic").get("persist_only_allowed_groups", False)
-        if isinstance(raw, str):
-            return raw.strip().lower() in ("true", "1", "yes", "on")
-        return bool(raw)
+        basic = self.get_group("basic")
+        mode = basic.get("history_save_mode", "allowed")
+        if mode == "allowed":
+            return self.is_group_allowed(sid)
+        if mode == "all":
+            return True
+        if mode == "none":
+            return False
+        if mode == "extra":
+            if self.is_group_allowed(sid):
+                return True
+            key = "history_extra_groups"
+        elif mode == "whitelist":
+            key = "history_only_groups"
+        elif mode == "blacklist":
+            key = "history_excluded_groups"
+        else:
+            return False
+        members = basic.get(key, [])
+        if not is_object_list(members):
+            return False
+        # 群号跨实例生效，完整标识仅匹配指定会话或机器人的整个群。
+        targets = {sid, group_id}
+        platform, sep, _ = sid.partition(":")
+        if sep:
+            targets.add(f"{platform}:GroupMessage:{group_id}")
+        matched = any(
+            isinstance(item, str) and item.strip() in targets for item in members
+        )
+        return not matched if mode == "blacklist" else matched
 
     def get_analysis_days(self) -> int:
         """获取分析天数"""
