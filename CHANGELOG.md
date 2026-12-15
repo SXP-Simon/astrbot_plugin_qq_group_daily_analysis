@@ -1,8 +1,9 @@
 # 更新日志 (CHANGELOG)
 
-## [未发布]
+## [v6.2.1] - 群漫画支持单独选模型，修复配置文件重复写入
 
-* 群漫画可以单独选择通用生图的供应商和模型。在「配置 → 每日群漫画」选择「通用生图」后，搜索或填写 `供应商/模型` 即可。手动、联动和定时漫画共用这项设置，留空时仍跟随会话或全局默认模型。指定模型需要通用生图 v2.2.0 及以上版本。 [#323](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/issues/323)
+* 在「配置 → 每日群漫画」选择「通用生图」后，可搜索或填写 `供应商/模型`。手动、联动和定时漫画共用这项设置，留空时仍跟随会话或全局默认模型。指定模型需要通用生图 v2.2.0 及以上和 AstrBot 4.30.4 及以上。 [#323](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/issues/323) · [操作截图](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/324#issuecomment-7736037516)
+* WebUI 上传的配置文件和保存配置时提取的内嵌参考图，现在只写入 AstrBot 分配的插件数据目录 `data/plugin_data/astrbot_plugin_qq_group_daily_analysis/files/`。原有的 `files/…` 相对路径继续可用，无需修改配置。
 
 ## [v6.2.0] - 按群配置分析计划与报告，支持临时调试和 Telegram 原图发送
 
