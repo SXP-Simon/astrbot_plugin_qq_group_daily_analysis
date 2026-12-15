@@ -6,6 +6,8 @@ import pytest
 from src.application.services.message_processing_service import (
     MessageProcessingService,
 )
+from src.infrastructure.config.config_manager import ConfigManager
+from src.infrastructure.config.config_migrator import ConfigMigrator
 
 
 class FakeHistoryManager:
@@ -499,8 +501,7 @@ def test_message_processing_service_uses_configured_history_max_messages():
     history_manager = RecordingHistoryManager()
     config_manager = SimpleNamespace(
         get_local_history_max_messages=lambda: 25000,
-        get_persist_only_allowed_groups=lambda: False,
-        is_group_allowed=lambda _umo: True,
+        should_save_group_history=lambda _umo, _group: True,
     )
     service = MessageProcessingService(
         SimpleNamespace(message_history_manager=history_manager),
@@ -522,12 +523,11 @@ def test_message_processing_service_uses_configured_history_max_messages():
 
 
 def test_message_processing_service_skips_unallowed_group_when_persist_only_enabled():
-    """验证开启 persist_only_allowed_groups 时，未通过权限校验的群消息被跳过入库。"""
+    """验证未命中保存范围时跳过入库。"""
     history_manager = RecordingHistoryManager()
     config_manager = SimpleNamespace(
         get_local_history_max_messages=lambda: 10000,
-        get_persist_only_allowed_groups=lambda: True,
-        is_group_allowed=lambda umo: "allowed" in umo,
+        should_save_group_history=lambda _umo, group: group == "-100_allowed",
     )
     service = MessageProcessingService(
         SimpleNamespace(message_history_manager=history_manager),
@@ -557,13 +557,12 @@ def test_message_processing_service_skips_unallowed_group_when_persist_only_enab
     assert len(history_manager.calls) == 1
 
 
-def test_message_processing_service_persists_all_groups_by_default():
-    """验证默认关闭 persist_only_allowed_groups 时，即便群不在白名单也正常入库缓存。"""
+def test_message_processing_service_persists_all_groups_when_selected():
+    """验证选择全部保存时，即便群不在分析白名单也正常入库。"""
     history_manager = RecordingHistoryManager()
     config_manager = SimpleNamespace(
         get_local_history_max_messages=lambda: 10000,
-        get_persist_only_allowed_groups=lambda: False,
-        is_group_allowed=lambda _umo: False,
+        should_save_group_history=lambda _umo, _group: True,
     )
     service = MessageProcessingService(
         SimpleNamespace(message_history_manager=history_manager),
@@ -581,3 +580,80 @@ def test_message_processing_service_persists_all_groups_by_default():
 
     assert asyncio.run(service.process_message(event)) is True
     assert len(history_manager.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("allowed", {"A"}),
+        ("extra", {"A", "B"}),
+        ("all", {"A", "B", "C"}),
+        ("whitelist", {"B"}),
+        ("blacklist", {"A", "C"}),
+        ("none", set()),
+    ],
+)
+def test_group_history_scope_is_independent_of_analysis(mode, expected):
+    """只允许 A 分析，另外两群按选定的本地保存规则处理。"""
+    manager = object.__new__(ConfigManager)
+    manager.config = {
+        "basic": {
+            "group_list_mode": "whitelist",
+            "group_list": ["A"],
+            "history_save_mode": mode,
+            "history_extra_groups": ["tg:GroupMessage:B"],
+            "history_only_groups": ["B"],
+            "history_excluded_groups": ["B"],
+        }
+    }
+    history = RecordingHistoryManager()
+    service = MessageProcessingService(
+        SimpleNamespace(message_history_manager=history),
+        FakeGroupRegistry(),
+        config_manager=manager,
+    )
+    for group in ("A", "B", "C"):
+        event = FakePlatformEvent(platform_id="tg", group_id=group, message_id=group)
+        assert asyncio.run(service.process_message(event)) == (group in expected)
+        assert manager.is_group_allowed(f"tg:GroupMessage:{group}") == (group == "A")
+    assert len(history.calls) == len(expected)
+
+
+def test_history_scope_exact_match_and_empty_lists():
+    """完整标识隔离同号群，裸群号跨实例，切换模式不复用其他名单。"""
+    manager = object.__new__(ConfigManager)
+    basic = {"group_list_mode": "whitelist", "group_list": []}
+    manager.config = {"basic": basic}
+    check = manager.should_save_group_history
+    assert not check("tg:GroupMessage:123", "123")
+    basic["history_save_mode"] = "whitelist"
+    assert not check("tg:GroupMessage:123", "123")
+    basic["history_only_groups"] = [" tg:GroupMessage:123 ", "oc_a"]
+    assert check("tg:GroupMessage:123", "123")
+    assert not check("tg2:GroupMessage:123", "123")
+    assert not check("tg:GroupMessage:oc_b", "oc_b")
+    basic["history_save_mode"] = "blacklist"
+    assert check("tg:GroupMessage:123", "123")
+    basic["history_excluded_groups"] = ["123"]
+    assert not check("tg2:GroupMessage:123", "123")
+    basic["history_save_mode"] = "extra"
+    assert not check("tg:GroupMessage:123", "123")
+
+
+@pytest.mark.parametrize(("legacy", "expected"), [(True, "allowed"), (False, "all")])
+def test_history_legacy_choice_is_consumed_once(legacy, expected):
+    """旧开关仅迁移一次，管理员之后切回跟随名单不会被覆盖。"""
+
+    class Config(dict):
+        def save_config(self):
+            """模拟宿主写回配置。"""
+
+    manager = object.__new__(ConfigManager)
+    basic = {"persist_only_allowed_groups": legacy, "history_save_mode": "allowed"}
+    manager.config = Config(basic=basic)
+    migration = ConfigMigrator(manager)
+    migration.migrate_legacy_configs()
+    assert basic["history_save_mode"] == expected
+    basic["history_save_mode"] = "allowed"
+    migration.migrate_legacy_configs()
+    assert basic["history_save_mode"] == "allowed"
