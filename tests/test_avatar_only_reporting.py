@@ -99,6 +99,19 @@ def test_standard_text_report_keeps_existing_identity_format():
     assert f'1. "测试内容" —— {openid}' in report
 
 
+def test_text_and_markdown_skip_empty_modules():
+    """配置组只开话题时，两种文字格式都不输出空白称号和金句标题。"""
+    generator = build_generator_without_io()
+    result = {
+        "statistics": GroupStatistics(12, 35, 2, "12:00", [], 0),
+        "topics": [SimpleNamespace(topic="周末", contributors=[], contributor_ids=[], detail="聚餐")],
+        "user_titles": [],
+    }
+    for report in (generator.generate_text_report(result), generate_qq_markdown(generator, result)):
+        assert "热门话题" in report and "聚餐" in report
+        assert "群圣经" not in report and "群友称号" not in report
+
+
 def test_standard_text_report_api_has_no_qq_platform_switches():
     parameters = inspect.signature(ReportGenerator.generate_text_report).parameters
 
