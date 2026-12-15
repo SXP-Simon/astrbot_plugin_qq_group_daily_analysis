@@ -17,8 +17,8 @@ export function planImpacts(rows: Row[], limited: boolean, defaults?: Options): 
     if (before.allowed !== after.allowed) {
       notes.push(
         after.allowed
-          ? "恢复基础权限，可手动分析。" + (limited ? "此前未保存的消息不会自动补回。" : "")
-          : "失去基础权限，不能再发起手动或自动分析。" + (limited ? historyGap : keepHistory),
+          ? "这个群现在可以手动发起分析。" + (limited ? "此前未保存的消息不会自动补回。" : "")
+          : "这个群不能再手动发起分析，也不会自动生成日报。" + (limited ? historyGap : keepHistory),
       );
     }
     const oldTimes = before.allowed && before.auto ? [...before.times].sort() : [];

@@ -62,7 +62,9 @@ it("配置组补充黑名单时只提示受影响的会话，预览不会提前�
     const changes = planImpacts(preview.data.rows, true);
     expect(changes).toHaveLength(1);
     expect(changes[0].notes.join()).toContain("不会自动补回");
-    expect(planImpacts(preview.data.rows, false)[0].notes.join()).toContain("继续写入");
+    expect(planImpacts(preview.data.rows, false)[0].notes.join()).toContain(
+      "仍会把新消息保存在本地",
+    );
     const again = groupPlansMock({ action: "load" });
     expect("data" in again && again.data.rows.every((r) => r.effective.allowed)).toBe(true);
   } finally {

@@ -31,7 +31,7 @@ export function bindRange(book: Book, members: string[], plan: string): Book {
 export function describe(row: Row, kind: Command["kind"]) {
   const d = row.effective;
   if (!row.online) return "未发现会话";
-  if (!d.allowed) return "未通过基础权限";
+  if (!d.allowed) return "群聊名单禁止分析";
   if (kind === "trial") return row.selected ? "立即试跑" : "不参与试跑";
   if (kind === "duration" && row.selected)
     return d.mode === "incremental" ? "临时增量" : "临时全量";
