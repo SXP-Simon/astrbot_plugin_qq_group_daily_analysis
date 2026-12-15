@@ -45,8 +45,9 @@ class GroupPlans:
     def install(self, state: State) -> None:
         """在同一个事件循环步内切换调度、名单和执行配置。"""
         self.state = state
-        self.profiles = state.book.active_profiles()
-        self.config.group_profiles = self.profiles
+        self.profiles = state.book.active_profiles(analysis_only=True)
+        self.config.group_profiles = state.book.active_profiles()
+        self.config.group_profiles_unavailable = False
 
     async def load(self) -> None:
         """从插件 KV 恢复，不重新计算截止时间。"""
@@ -63,9 +64,11 @@ class GroupPlans:
                     raise ValueError("群计划存储格式不受支持")
             except Exception as exc:
                 # 不把无法读取的旧数据当成新安装，也不在日志输出配置正文。
-                self.load_error = "群计划读取失败，已暂停自动分析并保留原数据，请检查插件存储后重新加载插件"
+                self.config.group_profiles_unavailable = True
+                self.load_error = "群计划读取失败，已暂停自动分析并保留原数据。若按排除名单保存消息，也将暂停写入。请检查插件存储后重新加载插件"
                 logger.error(f"{self.load_error}（{type(exc).__name__}）")
             else:
+                self.config.group_profiles_unavailable = False
                 self.load_error = ""
             self.loaded = True
 
