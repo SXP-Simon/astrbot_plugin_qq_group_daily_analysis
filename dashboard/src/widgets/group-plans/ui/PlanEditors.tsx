@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconCopy, IconDeviceFloppy, IconPlus } from "@tabler/icons-react";
+import { IconClock, IconCopy, IconDeviceFloppy, IconPlus } from "@tabler/icons-react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
@@ -279,6 +279,8 @@ export function PlanEditor({
     (single ? book.bindings[sid] : book.plans[id])?.rule ??
       (single || id ? inherit : { ...inherit, auto: true }),
   );
+  const row = single ? rows.find((r) => r.sid === sid) : undefined;
+  const saved = row?.regular;
   const [scope, setScope] = useState("");
   const members = book.scopes[scope]?.members ?? [];
   const bound = Object.values(book.bindings).filter((b) => id && b.plan === id).length;
@@ -302,12 +304,12 @@ export function PlanEditor({
     }
   };
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <p className="m-0 leading-6 text-muted-foreground">
-        {single
-          ? "只改本群需要的项目，其余跟随所选计划。选回「跟随」并保存可恢复继承。下方「当前值」为保存前的设置。"
-          : "多个群可共用一份计划。保存后，已绑定的群会同步更新，各群单独设置的项目会保留。"}
-      </p>
+    <div className="flex min-h-full min-w-0 flex-col gap-5">
+      {!single && (
+        <p className="m-0 leading-6 text-muted-foreground">
+          为多个群统一安排报告时间。修改共享计划会同步更新已绑定的群，单群设置会保留。
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         {single && (
           <label className="grid min-w-0 gap-1.5">
@@ -364,13 +366,50 @@ export function PlanEditor({
           </label>
         )}
       </div>
-      <RuleFields
-        value={rule}
-        onChange={setRule}
-        hasPlan={single && !!id}
-        current={single ? rows.find((r) => r.sid === sid)?.effective : undefined}
-      />
-      <AdditionalOptions resources={resources} options={options} onChange={setOptions} />
+      {row && saved && (
+        <section
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-muted/60 px-4 py-4 rounded-xl"
+          aria-label="本群已保存的常规设置"
+        >
+          <GroupLabel name={row.name} sid={sid} />
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 text-base font-medium">
+              <IconClock className="size-4 shrink-0 text-primary-ink" />
+              <span className="break-words">
+                {!saved.allowed
+                  ? "群名单禁止分析"
+                  : !saved.auto
+                    ? "仅手动分析"
+                    : saved.times.join("、") || "未设定时报告"}
+              </span>
+            </div>
+            <div className="text-[13px] leading-5 text-muted-foreground">
+              已保存 · {saved.mode === "incremental" ? "增量" : "全量"}
+              {saved.volume &&
+                " · 每 " + saved.batch + " 条分析一次" + (saved.immediate ? "，完成即发群" : "")}
+              {saved.allowed &&
+                saved.auto &&
+                saved.sources?.times &&
+                " · 时间来自" + saved.sources.times}
+            </div>
+          </div>
+        </section>
+      )}
+      <div>
+        {single && (
+          <p className="mb-3 mt-0 leading-6 text-muted-foreground">
+            只改需要的项目，选回「跟随」可恢复继承。
+          </p>
+        )}
+        <RuleFields
+          key={single ? sid : id}
+          value={rule}
+          onChange={setRule}
+          hasPlan={single && !!id}
+          current={saved}
+        />
+        <AdditionalOptions resources={resources} options={options} onChange={setOptions} />
+      </div>
       {!single && (
         <div className="grid gap-1.5">
           <RangeSelect book={book} optional value={scope} set={setScope} />
@@ -389,20 +428,20 @@ export function PlanEditor({
           ))}
         </div>
       )}
-      <ImpactPreview vm={vm} book={next} disabled={single ? !sid : !name.trim()} />
-      <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:-mx-6 sm:px-6">
-        <span
-          aria-live="polite"
-          className="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground"
-        >
-          {single
+      <ImpactPreview
+        vm={vm}
+        book={next}
+        disabled={single ? !sid : !name.trim()}
+        note={
+          single
             ? "仅修改本群，不影响其他群。"
             : bound + added === 0
               ? "尚未绑定群聊，保存后不会启动任务。"
               : added
                 ? "当前已绑定 " + bound + " 个群，保存后共 " + (bound + added) + " 个群使用此计划。"
-                : "保存会更新已绑定的 " + bound + " 个群。"}
-        </span>
+                : "保存会更新已绑定的 " + bound + " 个群。"
+        }
+      >
         <Button disabled={single ? !sid : !name.trim()} onClick={save}>
           <IconDeviceFloppy />
           {single
@@ -413,7 +452,7 @@ export function PlanEditor({
                 ? "保存并绑定"
                 : "保存计划"}
         </Button>
-      </div>
+      </ImpactPreview>
     </div>
   );
 }

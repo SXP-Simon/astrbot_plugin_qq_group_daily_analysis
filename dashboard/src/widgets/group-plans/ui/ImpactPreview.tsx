@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { describeOptions, fields, optionKeys } from "@/widgets/group-plans/model/profiles";
@@ -105,7 +105,21 @@ export function DecisionDetails({
     </details>
   );
 }
-export function ImpactPreview({ vm, book, disabled }: { vm: VM; book: Book; disabled: boolean }) {
+export function ImpactPreview({
+  vm,
+  book,
+  disabled,
+  note,
+  children,
+}: {
+  vm: VM;
+  book: Book;
+  disabled: boolean;
+  note?: ReactNode;
+  children?: ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [shown, show] = useState(false);
   const [at, setAt] = useState(() => vm.now().slice(0, 10) + "T21:30");
   const [checked, setChecked] = useState("");
   const signature = JSON.stringify([at, book]);
@@ -113,74 +127,112 @@ export function ImpactPreview({ vm, book, disabled }: { vm: VM; book: Book; disa
   const changes = results?.rows.filter(
     (r) => JSON.stringify(r.regular) !== JSON.stringify(r.effective),
   );
+  const preview = (
+    <Button
+      variant="outline"
+      disabled={disabled || vm.busy || !at}
+      onClick={async () => {
+        if (await vm.submit({ action: "preview", kind: "regular", book, at })) {
+          setChecked(signature);
+          show(true);
+          requestAnimationFrame(() => panel.current?.scrollIntoView?.({ block: "nearest" }));
+        }
+      }}
+    >
+      预览保存影响
+    </Button>
+  );
   return (
-    <div className="space-y-2 border-t border-border pt-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-          核对时刻
-          <Input
-            className="w-auto max-w-full"
-            type="datetime-local"
-            value={at}
-            onChange={(e) => setAt(e.target.value)}
-          />
-        </label>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={disabled || vm.busy || !at}
-          onClick={async () => {
-            if (await vm.submit({ action: "preview", kind: "regular", book, at }))
-              setChecked(signature);
-          }}
-        >
-          预览保存影响
-        </Button>
-      </div>
-      <p className="m-0 text-[13px] leading-5 text-muted-foreground">
-        按服务器时间比较保存前后。只预览，不保存或发送消息。
-      </p>
-      {changes && (
-        <div aria-live="polite" className="divide-y divide-border">
-          <p className="m-0 py-2 font-medium">
-            {changes.length
-              ? "该时刻有 " + changes.length + " 个群的设置变化"
-              : "该时刻没有生效变化，可换一个触发时间核对。"}
+    <>
+      {(!children || shown) && (
+        <div ref={panel} className="space-y-3 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+              核对时刻
+              <Input
+                className="w-auto max-w-full"
+                type="datetime-local"
+                value={at}
+                onChange={(e) => setAt(e.target.value)}
+              />
+            </label>
+            {children ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (!at) setAt(vm.now().slice(0, 10) + "T21:30");
+                  show(false);
+                }}
+              >
+                收起预览
+              </Button>
+            ) : (
+              preview
+            )}
+          </div>
+          <p className="m-0 text-[13px] leading-5 text-muted-foreground">
+            按服务器时间比较保存前后。只预览，不保存或发送消息。
+            {!changes && shown && "请重新预览以查看最新设置。"}
           </p>
-          {changes.map((r) => (
-            <div key={r.sid} className="py-2">
-              <div className="break-all">
-                {r.name} <span className="text-xs text-muted-foreground">{r.sid}</span>
-              </div>
-              <div className="mt-1 text-sm text-muted-foreground">
-                {schedule(r.regular) === schedule(r.effective) ? (
-                  "触发时间不变 · " + schedule(r.effective)
-                ) : (
-                  <>
-                    {schedule(r.regular)} →{" "}
-                    <span className="text-secondary-ink">{schedule(r.effective)}</span>
-                  </>
-                )}
-              </div>
-              <div className="mt-1 text-sm text-secondary-ink">
-                {r.regular.save_history !== r.effective.save_history && (
-                  <div>{r.effective.save_history ? "开始保存新消息" : "停止保存新消息"}</div>
-                )}
-                {optionKeys
-                  .filter(
-                    (k) =>
-                      JSON.stringify(r.regular.options?.[k]) !==
-                      JSON.stringify(r.effective.options?.[k]),
-                  )
-                  .map((k) => fields[k][1])
-                  .join("、") ||
-                  (r.regular.save_history === r.effective.save_history && "参与范围或配置来源变化")}
-              </div>
-              <DecisionDetails row={r} defaults={results?.defaults} compare />
+          {changes && (
+            <div aria-live="polite" className="divide-y divide-border">
+              <p className="m-0 py-2 font-medium">
+                {changes.length
+                  ? "该时刻有 " + changes.length + " 个群的设置变化"
+                  : "该时刻没有生效变化，可换一个触发时间核对。"}
+              </p>
+              {changes.map((r) => (
+                <div key={r.sid} className="py-2">
+                  <div className="break-all">
+                    {r.name} <span className="text-xs text-muted-foreground">{r.sid}</span>
+                  </div>
+                  <div className="mt-1 text-sm text-muted-foreground">
+                    {schedule(r.regular) === schedule(r.effective) ? (
+                      "触发时间不变 · " + schedule(r.effective)
+                    ) : (
+                      <>
+                        {schedule(r.regular)} →{" "}
+                        <span className="text-secondary-ink">{schedule(r.effective)}</span>
+                      </>
+                    )}
+                  </div>
+                  <div className="mt-1 text-sm text-secondary-ink">
+                    {r.regular.save_history !== r.effective.save_history && (
+                      <div>{r.effective.save_history ? "开始保存新消息" : "停止保存新消息"}</div>
+                    )}
+                    {optionKeys
+                      .filter(
+                        (k) =>
+                          JSON.stringify(r.regular.options?.[k]) !==
+                          JSON.stringify(r.effective.options?.[k]),
+                      )
+                      .map((k) => fields[k][1])
+                      .join("、") ||
+                      (r.regular.save_history === r.effective.save_history &&
+                        "参与范围或配置来源变化")}
+                  </div>
+                  <DecisionDetails row={r} defaults={results?.defaults} compare />
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
-    </div>
+      {children && (
+        <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-3 sm:-mx-7 sm:px-7">
+          <span
+            aria-live="polite"
+            className="min-w-32 flex-1 text-[13px] leading-5 text-muted-foreground"
+          >
+            {note}
+          </span>
+          <div className="ml-auto flex flex-wrap gap-2 max-sm:[&_button]:px-3">
+            {preview}
+            {children}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

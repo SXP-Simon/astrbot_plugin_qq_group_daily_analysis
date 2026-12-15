@@ -3,6 +3,7 @@ import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
 import { useEffect, useState, useImperativeHandle, type Ref } from "react";
 import {
   IconCalendarClock,
+  IconHelpCircle,
   IconLayersLinked,
   IconChevronRight,
   IconRefresh,
@@ -156,7 +157,14 @@ function Preview({ vm, resources }: { vm: VM; resources: ProfileProps }) {
               每 10 条立即报告
             </Button>
           </div>
-          <RuleFields temporary value={rule} onChange={edit} />
+          <RuleFields
+            temporary
+            value={rule}
+            onChange={(next) => {
+              change();
+              edit(next);
+            }}
+          />
           <div className="flex flex-wrap gap-4">
             {(
               [
@@ -347,8 +355,18 @@ export function GroupPlansPanel({
     if (savedBook) onBook?.(savedBook);
   }, [savedBook, onBook]);
   const [tab, setTab] = useState(0);
+  const [guide, setGuide] = useState(false);
+  function goTo(index: number) {
+    setGuide(false);
+    askClose(false);
+    setTab(index);
+    vm.setPreview(undefined);
+    vm.setNotice("");
+    vm.setError("");
+  }
   const [focusHistory, setFocusHistory] = useState(false);
   function openProfiles(history: boolean) {
+    setGuide(false);
     setFocusHistory(history);
     setTab(4);
     vm.setOpen(true);
@@ -376,12 +394,32 @@ export function GroupPlansPanel({
           <h3 className="m-0 flex items-center gap-2 text-base font-medium">
             <IconCalendarClock className="size-5 text-primary-ink" />
             群聊范围与分析计划
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-1 px-2 text-primary-ink"
+              onClick={() => {
+                setFocusHistory(false);
+                setTab(0);
+                setGuide(true);
+                vm.setOpen(true);
+                void vm.submit({ action: "load" });
+              }}
+            >
+              <IconHelpCircle />
+              从这里开始
+            </Button>
           </h3>
           <p className="m-0 max-w-prose text-sm leading-6 text-muted-foreground">
             {category === "auto_analysis"
               ? "给不同群安排报告时间，或临时试跑。同群同一时刻的配置组合并为一份日报。"
               : categories[category as Category]?.[1]}
           </p>
+          {vm.data && !profiles.length && (
+            <p className="m-0 text-sm text-muted-foreground">
+              升级后可沿用原有设置。需要按群调整时再新建配置组。
+            </p>
+          )}
           {profiles.length > 0 && (
             <p className="m-0 text-sm text-secondary-ink">
               已启用 {profiles.filter((p) => p.enabled).length} / {profiles.length} 个配置组
@@ -392,6 +430,7 @@ export function GroupPlansPanel({
           <Button
             variant="outline"
             onClick={() => {
+              setGuide(false);
               setFocusHistory(false);
               setTab(0);
               vm.setOpen(true);
@@ -415,16 +454,19 @@ export function GroupPlansPanel({
             return;
           }
           if (!vm.busy) {
+            setGuide(false);
             vm.setOpen(v);
             vm.setPreview(undefined);
           }
         }}
       >
-        <DialogContent className="flex max-h-[90dvh] max-w-4xl flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100%-1rem)]">
-          <div className="flex shrink-0 flex-col gap-2 border-b border-border p-4 sm:px-6 sm:pt-5">
-            <DialogTitle className="flex items-center gap-2">
-              <IconCalendarClock className="size-5 text-primary-ink" />
-              群聊范围与分析计划
+        <DialogContent className="flex h-[min(92dvh,52rem)] max-h-[96dvh] max-w-5xl flex-col gap-0 overflow-hidden p-0 max-sm:h-[96dvh] max-sm:w-[calc(100%-1rem)] [&>button[aria-label=关闭]]:top-4 sm:[&>button[aria-label=关闭]]:top-5">
+          <div className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3 sm:px-7 sm:py-4">
+            <div className="flex items-center gap-1 pr-9">
+              <DialogTitle className="flex min-w-0 items-center gap-2 pr-0 text-base sm:text-lg">
+                <IconCalendarClock className="size-5 text-primary-ink" />
+                群聊范围与分析计划
+              </DialogTitle>
               <Button
                 size="icon"
                 variant="ghost"
@@ -434,8 +476,18 @@ export function GroupPlansPanel({
               >
                 <IconRefresh />
               </Button>
-            </DialogTitle>
-            <DialogDescription>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto px-2 text-primary-ink"
+                aria-expanded={guide}
+                onClick={() => setGuide(!guide)}
+              >
+                <IconHelpCircle />
+                <span className="max-sm:sr-only">{guide ? "返回编辑" : "使用指引"}</span>
+              </Button>
+            </div>
+            <DialogDescription className={cn(!dirty && !vm.draftProfiles && "sr-only")}>
               {vm.draftProfiles
                 ? tab === 4
                   ? "配置组未保存。可先预览草稿对群聊的影响。"
@@ -452,6 +504,7 @@ export function GroupPlansPanel({
                   size="sm"
                   onClick={() => {
                     askClose(false);
+                    setGuide(false);
                     setTab(4);
                   }}
                 >
@@ -463,6 +516,7 @@ export function GroupPlansPanel({
                   disabled={vm.busy}
                   onClick={() => {
                     askClose(false);
+                    setGuide(false);
                     vm.setOpen(false);
                     vm.setPreview(undefined);
                   }}
@@ -471,35 +525,73 @@ export function GroupPlansPanel({
                 </Button>
               </div>
             )}
-            <div className="grid grid-cols-6 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-5">
-              {tabs.map(([label, Icon], index) => (
-                <Button
-                  disabled={vm.busy}
-                  key={label}
-                  className={cn(
-                    "px-1 max-sm:text-xs max-sm:[&>svg]:hidden",
-                    index < 3 ? "max-sm:col-span-2" : "max-sm:col-span-3",
-                  )}
-                  aria-pressed={index === tab}
-                  variant={tab === index ? "default" : "ghost"}
-                  onClick={() => {
-                    askClose(false);
-                    setTab(index);
-                    vm.setPreview(undefined);
-                    vm.setNotice("");
-                    vm.setError("");
-                  }}
-                >
-                  <Icon />
-                  {label}
-                </Button>
-              ))}
-            </div>
+            {!guide && (
+              <div className="grid grid-cols-6 gap-1 rounded-2xl bg-muted p-1 sm:grid-cols-5">
+                {tabs.map(([label, Icon], index) => (
+                  <Button
+                    disabled={vm.busy}
+                    key={label}
+                    className={cn(
+                      "px-1 max-sm:text-xs max-sm:[&>svg]:hidden",
+                      index < 3 ? "max-sm:col-span-2" : "max-sm:col-span-3",
+                    )}
+                    aria-pressed={index === tab}
+                    variant={tab === index ? "default" : "ghost"}
+                    onClick={() => goTo(index)}
+                  >
+                    <Icon />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
+          {guide && (
+            <section className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8">
+              <h3 className="m-0 text-lg font-medium">想调整什么？</h3>
+              <p className="mb-5 mt-2 text-sm leading-6 text-muted-foreground">
+                升级后，原来的群名单和时间表继续生效。无需重新建组。这里的设置单独保存，时间以服务器为准。
+              </p>
+              {(
+                [
+                  [2, "只改一个群", "例如把技术群的日报改到晚上九点，其他群照旧。"],
+                  [0, "把几个群放在一起", "按名称搜索群聊，保存成一个可重复使用的范围。"],
+                  [1, "给多个群统一排期", "选择共享计划，设置报告时间，再绑定群聊范围。"],
+                  [
+                    4,
+                    "给不同群用不同模型或功能",
+                    "选好范围后，只改需要的项目。范围增减成员时，配置组会跟着更新。",
+                  ],
+                  [3, "先看看谁会收到报告", "按时间预览不会调用模型或发群。试跑会消耗模型额度。"],
+                ] as const
+              ).map(([index, title, help]) => {
+                const [label, Icon] = tabs[index];
+                return (
+                  <button
+                    type="button"
+                    key={label}
+                    className="flex w-full cursor-pointer items-center gap-3 border-0 border-t border-solid border-border bg-transparent px-1 py-4 text-left text-foreground hover:bg-muted"
+                    onClick={() => goTo(index)}
+                  >
+                    <Icon className="size-5 shrink-0 text-primary-ink" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-base font-medium">{title}</span>
+                      <span className="mt-1 block text-sm leading-6 text-muted-foreground">
+                        {help}
+                      </span>
+                    </span>
+                    <span className="text-sm text-primary-ink">{label}</span>
+                    <IconChevronRight className="size-4 shrink-0" />
+                  </button>
+                );
+              })}
+            </section>
+          )}
           <div
+            hidden={guide}
             key={tab}
             className={cn(
-              "relative min-h-0 overflow-y-auto px-4 pt-4 text-sm sm:px-6 sm:pt-6",
+              "relative min-h-0 flex-1 overflow-y-auto px-4 pt-5 text-sm sm:px-7 sm:pt-6",
               tab === 1 || tab === 2 || tab === 4 ? "scroll-pb-24" : "pb-4 sm:pb-6",
             )}
             aria-busy={vm.busy}
@@ -508,7 +600,11 @@ export function GroupPlansPanel({
               <LoadingState overlay={vm.generation > 0}>正在更新群计划…</LoadingState>
             )}
             {vm.data && vm.generation > 0 && (
-              <fieldset key={vm.generation} className="m-0 min-w-0 border-0 p-0" disabled={vm.busy}>
+              <fieldset
+                key={vm.generation}
+                className="m-0 min-h-full min-w-0 border-0 p-0"
+                disabled={vm.busy}
+              >
                 {tab === 0 ? (
                   <ScopeEditor vm={vm} lists={lists} />
                 ) : tab === 4 ? (

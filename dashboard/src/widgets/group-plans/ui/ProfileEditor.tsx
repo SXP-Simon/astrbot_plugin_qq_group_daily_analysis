@@ -1,6 +1,9 @@
 import { historyModes, historyScope, type HistoryMode } from "@/entities/config/model/historyScope";
 import { useState, useRef, useEffect } from "react";
 import {
+  IconChevronDown,
+  IconSearch,
+  IconUsersGroup,
   IconArrowUp,
   IconArrowDown,
   IconCopy,
@@ -9,6 +12,7 @@ import {
   IconDeviceFloppy,
 } from "@tabler/icons-react";
 import type { AvailableProvider, AvailablePersona } from "@/entities/config/api/configApi";
+import { Switch } from "@/shared/ui/switch";
 import { Button } from "@/shared/ui/button";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { Input } from "@/shared/ui/input";
@@ -120,14 +124,14 @@ export function ProfileEditor({
       </div>
     );
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-full flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-40 flex-1">
-          <h3 className="m-0 text-base font-medium">
-            已启用 {items.filter((p) => p.enabled).length} 组
-          </h3>
-          <p className="m-0 mt-1 leading-5 text-muted-foreground">
-            序号越小越优先。未填项继续继承，同一时刻开启的模块会合并。
+          <h3 className="m-0 text-lg font-medium">按群聊范围配置</h3>
+          <p className="m-0 mt-1.5 text-sm leading-6 text-muted-foreground">
+            {vm.book.profiles?.length
+              ? "选组后按需修改。设置冲突时，前面的组优先。"
+              : "原有配置继续生效。想让几个群共用设置，先给组起名，再选择范围。"}
           </p>
         </div>
         <Button
@@ -144,227 +148,279 @@ export function ProfileEditor({
           新建配置组
         </Button>
       </div>
-      {items.length > 1 && (
-        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 sm:flex">
-          <Input
-            className="col-span-full min-w-0 flex-1"
-            type="search"
-            aria-label="搜索配置组"
-            placeholder="搜索组名或群聊范围"
-            value={query}
-            onChange={(e) => {
-              search(e.target.value);
-              remove(false);
-            }}
-          />
-          <span className="text-xs text-muted-foreground">
-            {matches.length ? matches.length + " 组" : "无匹配组"}
-          </span>
-          {[true, false].map((enabled) => (
-            <Button
-              key={String(enabled)}
-              variant="outline"
-              size="sm"
-              disabled={!matches.some(({ p }) => p.enabled !== enabled)}
-              onClick={() =>
-                setItems(
-                  items.map((p, i) => (matches.some((x) => x.i === i) ? { ...p, enabled } : p)),
-                )
-              }
-            >
-              {enabled ? "启用" : "停用"}
-              {query.trim() ? "匹配项" : "全部"}
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="grid items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
-        {item && (
-          <div ref={groupPicker} className="flex min-w-0 items-center gap-3 md:hidden">
-            <NativeSelect
-              aria-label="切换配置组"
-              value={index}
-              onChange={(e) => {
-                select(Number(e.target.value));
-                remove(false);
-              }}
-            >
-              {matches.map(({ p, i }) => (
-                <option key={p.id} value={i}>
-                  {i + 1} · {p.name || "未命名"}
-                  {p.enabled ? "" : "（已停用）"}
-                </option>
-              ))}
-            </NativeSelect>
-            <label className="flex min-h-10 shrink-0 items-center gap-2">
-              <input
-                type="checkbox"
+      <div className="grid items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+        <div className="min-w-0 space-y-3">
+          {items.length > 1 && (
+            <details className="group/search">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm text-primary-ink [&::-webkit-details-marker]:hidden">
+                <IconSearch className="size-4" />
+                搜索与批量操作
+                <IconChevronDown className="ml-auto size-4 group-open/search:rotate-180" />
+              </summary>
+              <div className="flex flex-wrap items-center gap-2 py-2">
+                <Input
+                  className="w-full min-w-0"
+                  type="search"
+                  aria-label="搜索配置组"
+                  placeholder="搜索组名或群聊范围"
+                  value={query}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    remove(false);
+                  }}
+                />
+                {query && (
+                  <span className="w-full text-xs text-muted-foreground">
+                    {matches.length
+                      ? matches.length + " 个匹配组，清空搜索可查看全部"
+                      : "未找到配置组，请修改搜索条件"}
+                  </span>
+                )}
+                {[true, false].map((enabled) => (
+                  <Button
+                    key={String(enabled)}
+                    variant="outline"
+                    size="sm"
+                    disabled={!matches.some(({ p }) => p.enabled !== enabled)}
+                    onClick={() =>
+                      setItems(
+                        items.map((p, i) =>
+                          matches.some((x) => x.i === i) ? { ...p, enabled } : p,
+                        ),
+                      )
+                    }
+                  >
+                    {enabled ? "启用" : "停用"}
+                    {query.trim() ? "匹配项" : "全部"}
+                  </Button>
+                ))}
+              </div>
+            </details>
+          )}
+          {query && (
+            <div className="flex items-center gap-2 break-all text-sm">
+              筛选 · {query}
+              <Button size="sm" variant="ghost" onClick={() => search("")}>
+                清除
+              </Button>
+            </div>
+          )}
+          {item && (
+            <div ref={groupPicker} className="flex min-w-0 items-center gap-3 lg:hidden">
+              <NativeSelect
+                aria-label="切换配置组"
+                value={index}
+                onChange={(e) => {
+                  select(Number(e.target.value));
+                  remove(false);
+                }}
+              >
+                {matches.map(({ p, i }) => (
+                  <option key={p.id} value={i}>
+                    {i + 1} · {p.name || "未命名"}
+                    {p.enabled ? "" : "（已停用）"}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="shrink-0 text-sm text-muted-foreground">
+                {item.enabled ? "已启用" : "已停用"}
+              </span>
+              <Switch
                 aria-label="启用当前配置组"
                 checked={item.enabled}
-                onChange={() => edit({ enabled: !item.enabled })}
+                onCheckedChange={(enabled) => edit({ enabled })}
               />
-              启用
-            </label>
-          </div>
-        )}
-        <div className="hidden gap-1.5 md:grid md:sticky md:top-1">
-          {matches.map(({ p, i }) => (
-            <div
-              key={p.id}
-              className={cn(
-                "flex items-center gap-1 rounded-xl border pr-1",
-                i === index ? "border-primary bg-primary-soft" : "border-border",
-              )}
-            >
-              <button
-                type="button"
-                aria-pressed={i === index}
+            </div>
+          )}
+          <div className="hidden gap-1 lg:grid">
+            {matches.map(({ p, i }) => (
+              <div
+                key={p.id}
                 className={cn(
-                  "flex min-h-11 min-w-0 flex-1 cursor-pointer border-0 bg-transparent font-[inherit] text-inherit items-center gap-2 rounded-lg px-3 py-2 text-left break-all",
-                  i === index && "text-primary-ink",
+                  "flex min-w-0 items-center gap-1 rounded-xl border pr-2",
+                  i === index
+                    ? "border-primary-line bg-primary-soft"
+                    : "border-transparent hover:bg-muted",
                 )}
-                onClick={() => {
-                  select(i);
-                  remove(false);
-                }}
               >
-                <span className="tabular-nums text-xs">{i + 1}</span>
-                {p.name || "未命名"}
-              </button>
-              <label className="flex min-h-10 cursor-pointer items-center gap-1 px-2 text-xs">
-                <input
-                  type="checkbox"
-                  aria-label={"启用" + (p.name || "未命名")}
-                  checked={p.enabled}
-                  onChange={() => edit({ enabled: !p.enabled }, i)}
-                />
-                {p.enabled ? "启用" : "停用"}
-              </label>
-            </div>
-          ))}
-        </div>
-        {item && (
-          <div className="min-w-0 space-y-4">
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="grid min-w-36 flex-1 gap-1.5 max-sm:basis-full">
-                配置组名称
-                <Input
-                  value={item.name}
-                  maxLength={64}
-                  placeholder="例如，技术群晚报"
-                  onChange={(e) => edit({ name: e.target.value })}
-                />
-              </label>
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label="复制配置组"
-                title="复制为停用的配置组"
-                onClick={() => {
-                  const clone = {
-                    ...structuredClone(item),
-                    id: newProfile().id,
-                    enabled: false,
-                    name: item.name.slice(0, 48) + " 副本",
-                  };
-                  let n = 2;
-                  while (items.some((p) => p.name === clone.name))
-                    clone.name = item.name.slice(0, 48) + " 副本 " + n++;
-                  search("");
-                  setItems([...items, clone]);
-                  select(items.length);
-                  remove(false);
-                }}
-              >
-                <IconCopy />
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label="提高优先级"
-                title="提高优先级"
-                disabled={index === 0}
-                onClick={() => move(index - 1)}
-              >
-                <IconArrowUp />
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label="降低优先级"
-                title="降低优先级"
-                disabled={index === items.length - 1}
-                onClick={() => move(index + 1)}
-              >
-                <IconArrowDown />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label="删除配置组"
-                onClick={() => remove(!removing)}
-              >
-                <IconTrash />
-              </Button>
-            </div>
-            {removing && (
-              <div className="flex flex-wrap items-center gap-2">
-                保存后将移除本组。
-                <Button
-                  size="sm"
-                  variant="outline"
+                <button
+                  type="button"
+                  aria-pressed={i === index}
+                  className={cn(
+                    "flex min-h-11 min-w-0 flex-1 cursor-pointer border-0 bg-transparent font-[inherit] text-inherit items-center gap-2 rounded-lg px-3 py-2 text-left break-all",
+                    i === index && "text-primary-ink",
+                  )}
                   onClick={() => {
-                    setItems(items.filter((p) => p !== item));
-                    select(0);
+                    select(i);
                     remove(false);
                   }}
                 >
-                  确认移除
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => remove(false)}>
-                  取消
-                </Button>
+                  <span className="tabular-nums text-xs">{i + 1}</span>
+                  {p.name || "未命名"}
+                </button>
+                <Switch
+                  aria-label={"启用" + (p.name || "未命名")}
+                  checked={p.enabled}
+                  onCheckedChange={(enabled) => edit({ enabled }, i)}
+                />
               </div>
-            )}
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                群聊范围（可多选）
-                <span className="text-muted-foreground">
-                  {item.enabled ? "覆盖 " + members.size + " 个群" : "已停用，保存后不参与匹配"}
+            ))}
+          </div>
+        </div>
+        {item && (
+          <div className="min-w-0 space-y-5">
+            <details
+              key={item.id}
+              className="group/scope border-b border-border pb-4"
+              open={!vm.book.profiles?.some((p) => p.id === item.id)}
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+                <IconUsersGroup className="size-5 shrink-0 text-primary-ink" />
+                <span className="min-w-0 flex-1">
+                  <span className="hidden break-all text-base font-medium lg:block">
+                    {item.name || "新配置组"}
+                    {!item.enabled && " · 已停用"}
+                  </span>
+                  <span className="block break-words text-sm leading-5 lg:mt-1 lg:text-[13px] lg:text-muted-foreground">
+                    {item.scopes.length
+                      ? item.scopes.map((id) => vm.book.scopes[id]?.name).join("、") +
+                        " · " +
+                        members.size +
+                        " 个群"
+                      : "请先选择群聊范围"}
+                  </span>
                 </span>
-              </div>
-              <div className="mt-1 flex flex-wrap gap-x-5">
-                {scopes.map(([id, scope]) => (
-                  <label
-                    key={id}
-                    className="flex min-h-10 cursor-pointer items-center gap-2 break-all"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={item.scopes.includes(id)}
-                      onChange={(e) =>
-                        edit({
-                          scopes: e.target.checked
-                            ? [...item.scopes, id]
-                            : item.scopes.filter((k) => k !== id),
-                        })
-                      }
+                <span className="shrink-0 text-sm text-primary-ink">名称与范围</span>
+                <IconChevronDown className="size-4 shrink-0 group-open/scope:rotate-180" />
+              </summary>
+              <div className="space-y-4 pt-4">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="grid min-w-36 flex-1 gap-1.5 max-sm:basis-full">
+                    配置组名称
+                    <Input
+                      value={item.name}
+                      maxLength={64}
+                      placeholder="例如，技术群晚报"
+                      onChange={(e) => edit({ name: e.target.value })}
                     />
-                    {scope.name}
-                    <span className="text-xs text-muted-foreground">
-                      {scope.enabled ? scope.members.length + " 群" : "已停用"}
-                    </span>
                   </label>
-                ))}
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="复制配置组"
+                    title="复制为停用的配置组"
+                    onClick={() => {
+                      const clone = {
+                        ...structuredClone(item),
+                        id: newProfile().id,
+                        enabled: false,
+                        name: item.name.slice(0, 48) + " 副本",
+                      };
+                      let n = 2;
+                      while (items.some((p) => p.name === clone.name))
+                        clone.name = item.name.slice(0, 48) + " 副本 " + n++;
+                      search("");
+                      setItems([...items, clone]);
+                      select(items.length);
+                      remove(false);
+                    }}
+                  >
+                    <IconCopy />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="提高优先级"
+                    title="提高优先级"
+                    disabled={index === 0}
+                    onClick={() => move(index - 1)}
+                  >
+                    <IconArrowUp />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="降低优先级"
+                    title="降低优先级"
+                    disabled={index === items.length - 1}
+                    onClick={() => move(index + 1)}
+                  >
+                    <IconArrowDown />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label="删除配置组"
+                    onClick={() => remove(!removing)}
+                  >
+                    <IconTrash />
+                  </Button>
+                </div>
+                {removing && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    保存后将移除本组。
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setItems(items.filter((p) => p !== item));
+                        select(0);
+                        remove(false);
+                      }}
+                    >
+                      确认移除
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => remove(false)}>
+                      取消
+                    </Button>
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    群聊范围（可多选）
+                    <span className="text-muted-foreground">
+                      {item.enabled ? "覆盖 " + members.size + " 个群" : "已停用，保存后不参与匹配"}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {scopes.map(([id, scope]) => (
+                      <label
+                        key={id}
+                        className={cn(
+                          "flex min-h-10 cursor-pointer items-center gap-2 break-all rounded-lg border px-3",
+                          item.scopes.includes(id)
+                            ? "border-primary-line bg-primary-soft text-primary-ink"
+                            : "border-border",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.scopes.includes(id)}
+                          onChange={(e) =>
+                            edit({
+                              scopes: e.target.checked
+                                ? [...item.scopes, id]
+                                : item.scopes.filter((k) => k !== id),
+                            })
+                          }
+                        />
+                        {scope.name}
+                        <span className="text-xs text-muted-foreground">
+                          {scope.enabled ? scope.members.length + " 群" : "已停用"}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
+            </details>
             <OptionSection section={section} show={show} options={options} profile />
             {(Object.keys(lists) as (keyof typeof lists)[])
               .filter((k) => k === section)
               .map((k) => {
                 const mode = modes[k];
                 return (
-                  <div key={k} className="space-y-1 rounded-xl border border-border px-3 py-2">
+                  <div key={k} className="space-y-1">
                     <label className="flex min-h-8 cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
@@ -387,15 +443,12 @@ export function ProfileEditor({
                 );
               })}
             {section === "basic" && (
-              <div
-                ref={historyPanel}
-                className="space-y-1 rounded-xl border border-border px-3 py-3"
-              >
+              <div ref={historyPanel} className="space-y-2 border-t border-border pt-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <span className="font-medium">群消息保存范围</span>
                   <span className="text-sm text-secondary-ink">当前 · {history.label}</span>
                 </div>
-                <div className="flex items-center justify-between gap-2 md:hidden">
+                <div className="flex items-center justify-between gap-2 lg:hidden">
                   <span className="min-w-0 break-all">配置组 · {item.name || "未命名"}</span>
                   <Button
                     type="button"
@@ -488,6 +541,7 @@ export function ProfileEditor({
             )}
             {section === "auto_analysis" && (
               <RuleFields
+                key={"rules-" + item.id}
                 profile
                 value={item.rule ?? inherit}
                 onChange={(rule) => edit({ rule })}
@@ -502,11 +556,21 @@ export function ProfileEditor({
           </div>
         )}
       </div>
-      <ImpactPreview vm={vm} disabled={!!error} book={{ ...vm.book, profiles: items }} />
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card py-3">
-        <span className="min-w-32 flex-1 text-[13px] text-muted-foreground">
-          {error || (vm.draftProfiles ? "保存后应用到相关群聊。" : "修改仅在保存后生效。")}
-        </span>
+      <ImpactPreview
+        vm={vm}
+        disabled={!!error}
+        book={{ ...vm.book, profiles: items }}
+        note={
+          error ||
+          (vm.draftProfiles
+            ? "保存后应用到相关群聊。"
+            : "已启用 " +
+              items.filter((p) => p.enabled).length +
+              " / " +
+              items.length +
+              " 个配置组")
+        }
+      >
         <Button
           disabled={!!error || vm.busy}
           onClick={async () => {
@@ -519,7 +583,7 @@ export function ProfileEditor({
           <IconDeviceFloppy />
           保存配置组
         </Button>
-      </div>
+      </ImpactPreview>
     </div>
   );
 }

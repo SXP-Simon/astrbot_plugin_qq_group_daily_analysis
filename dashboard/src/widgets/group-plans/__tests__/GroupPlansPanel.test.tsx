@@ -49,6 +49,8 @@ it("区分共享和单群的继承来源，说明清空时间与仅手动的区�
   fireEvent.click(screen.getByRole("button", { name: "管理计划" }));
   await screen.findByRole("button", { name: "保存范围" });
   fireEvent.click(screen.getByRole("button", { name: "分析计划" }));
+  fireEvent.click(screen.getByText("参与和分析方式"));
+  fireEvent.click(screen.getByText("增量与发群"));
   expect(screen.getByRole("combobox", { name: "参与方式" })).toHaveAccessibleDescription(
     /仅手动.*定时报告.*消息量/,
   );
@@ -60,11 +62,15 @@ it("区分共享和单群的继承来源，说明清空时间与仅手动的区�
   });
   expect(screen.getByText(/当前已绑定 2 个群，保存后共 3 个群/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "单群设置" }));
-  const time = screen.getByRole("textbox", { name: "报告时间" });
+  expect(screen.getByRole("region", { name: "本群已保存的常规设置" })).toHaveTextContent(
+    /21:30.*技术日报/,
+  );
+  fireEvent.click(screen.getByText("报告时间"));
+  const time = screen.getByLabelText("自定义报告时间");
   expect(time).toHaveAccessibleDescription(/21:30.*技术日报/);
-  fireEvent.click(screen.getByRole("checkbox", { name: "跟随共享计划" }));
-  fireEvent.change(time, { target: { value: "" } });
-  expect(time).toHaveAccessibleDescription(/留空只停定时报告/);
+  fireEvent.click(screen.getByRole("button", { name: "不定时" }));
+  expect(time).toHaveAccessibleDescription(/只停定时报告/);
+  fireEvent.click(screen.getByText("参与和分析方式"));
   fireEvent.change(screen.getByRole("combobox", { name: "共享计划" }), { target: { value: "" } });
   expect(screen.getByRole("combobox", { name: "分析方式" })).toHaveDisplayValue("跟随插件默认");
 });
@@ -89,8 +95,9 @@ it("从 LLM 设置进入，编辑多个组并保存顺序及独立开关", async
     const model = await screen.findByRole("combobox", { name: "金句模型" });
     expect(model).toHaveValue("id:deepseek-chat");
     fireEvent.change(model, { target: { value: "id:openai" } });
+    fireEvent.click(screen.getByText("名称与范围"));
     fireEvent.click(screen.getByRole("button", { name: "降低优先级" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "启用测试群晚报" }));
+    fireEvent.click(screen.getByRole("switch", { name: "启用测试群晚报" }));
     fireEvent.click(screen.getByRole("button", { name: "预览与调试" }));
     expect(screen.getByText(/预览只使用已保存/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "配置组" }));
@@ -99,7 +106,7 @@ it("从 LLM 设置进入，编辑多个组并保存顺序及独立开关", async
     expect(screen.getByText(/无 → 23:00/)).toBeVisible();
     expect(loadBook()?.profiles?.[2].enabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
-    expect(await screen.findByRole("checkbox", { name: "启用测试群晚报" })).toBeChecked();
+    expect(await screen.findByRole("switch", { name: "启用测试群晚报" })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "保存配置组" }));
     fireEvent.click(await screen.findByRole("button", { name: "确认并保存" }));
     await screen.findByText(/已独立保存/);
@@ -130,9 +137,11 @@ it("同群同刻预览仅列出一次，分别显示两个模块的模型和来�
 it("克隆默认停用，按范围筛选后仅批量修改匹配项", async () => {
   render(<GroupPlansPanel category="basic" lists={{}} dirty={false} />);
   fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+  fireEvent.click(await screen.findByText("名称与范围"));
   fireEvent.click(await screen.findByRole("button", { name: "复制配置组" }));
   expect(screen.getByLabelText("配置组名称")).toHaveValue("金句日报 副本");
   expect(screen.getByLabelText("启用当前配置组")).not.toBeChecked();
+  fireEvent.click(screen.getByText("搜索与批量操作"));
   fireEvent.change(screen.getByLabelText("搜索配置组"), { target: { value: "开发交流群" } });
   fireEvent.click(screen.getByRole("button", { name: "启用匹配项" }));
   expect(screen.getByLabelText("启用当前配置组")).toBeChecked();
@@ -195,4 +204,68 @@ it("基础设置复用当前组的已有范围，各保存模式单独勾选", a
     }),
   );
   await screen.findByText(/该时刻/);
+});
+
+it("升级指引可直达单群设置，点选时间后预览草稿，不改共享计划", async () => {
+  const original = loadBook();
+  render(<GroupPlansPanel lists={{}} dirty={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "从这里开始" }));
+  expect(await screen.findByText(/无需重新建组/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /只改一个群/ }));
+  const label = await screen.findByText("报告时间");
+  expect(label.closest("details")).not.toHaveAttribute("open");
+  fireEvent.click(label);
+  fireEvent.click(screen.getByRole("button", { name: "09:00" }));
+  fireEvent.change(screen.getByLabelText("自定义报告时间"), { target: { value: "20:15" } });
+  fireEvent.click(screen.getByRole("button", { name: "添加时间" }));
+  fireEvent.click(screen.getByRole("button", { name: "使用指引" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回编辑" }));
+  expect(screen.getByRole("button", { name: "移除 20:15" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "预览保存影响" }));
+  expect(apiPost).toHaveBeenLastCalledWith(
+    "config/group-plans",
+    expect.objectContaining({
+      action: "preview",
+      book: expect.objectContaining({
+        plans: original?.plans,
+        bindings: expect.objectContaining({
+          [Object.keys(original?.bindings ?? {})[0]]: expect.objectContaining({
+            rule: expect.objectContaining({ times: ["09:00", "20:15"] }),
+          }),
+        }),
+      }),
+    }),
+  );
+  await screen.findByText(/该时刻/);
+  expect(loadBook()).toEqual(original);
+  fireEvent.click(screen.getByRole("button", { name: "移除 20:15" }));
+  fireEvent.click(screen.getByRole("button", { name: "跟随共享计划" }));
+  expect(screen.queryByRole("button", { name: "移除 09:00" })).toBeNull();
+});
+
+it("没有保存范围时引导创建，打开指引和选项不提交", async () => {
+  const original = loadBook();
+  try {
+    groupPlansMock({ action: "save", book: { scopes: {}, bindings: {}, plans: {}, profiles: [] } });
+    render(<GroupPlansPanel lists={{}} dirty={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+    fireEvent.click(await screen.findByRole("button", { name: "创建群聊范围" }));
+    expect(await screen.findByRole("button", { name: "保存范围" })).toBeDisabled();
+    expect(loadBook()?.profiles).toEqual([]);
+  } finally {
+    groupPlansMock({ action: "save", book: original });
+  }
+});
+
+it("展开已有组后新建配置组，只显示新组的名称和范围", async () => {
+  const original = loadBook();
+  render(<GroupPlansPanel category="auto_analysis" lists={{}} dirty={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+  fireEvent.click(await screen.findByText("名称与范围"));
+  fireEvent.click(screen.getByRole("button", { name: "新建配置组" }));
+  const name = screen.getByLabelText("配置组名称");
+  expect(name).toBeVisible();
+  fireEvent.change(name, { target: { value: "周末日报" } });
+  expect(screen.getByLabelText("配置组名称")).toHaveValue("周末日报");
+  expect(loadBook()).toEqual(original);
 });
