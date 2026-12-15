@@ -329,3 +329,29 @@ def test_fallback_does_not_mask_failed_report_delivery():
         assert result["report_sent"] is False
 
     asyncio.run(scenario())
+
+
+def test_delivery_records_intent_before_network_and_clears_on_ack(monkeypatch):
+    """调用平台前必须已写下未决状态，确认后用成功格式替换。"""
+    async def scenario():
+        trace = TraceContext(group_id="123", platform="one")
+        snapshots = []
+        async def persist(self):
+            snapshots.append(dict(self.metadata))
+        monkeypatch.setattr(TraceContext, "current", lambda: trace)
+        monkeypatch.setattr(TraceContext, "persist_snapshot_async", persist)
+        config, sender, generator = Mock(), Mock(), Mock()
+        config.get_output_format.return_value = ["text"]
+        adapter = sender.bot_manager.get_adapter.return_value
+        adapter.get_platform_name.return_value = "aiocqhttp"
+        async def send(group_id, text):
+            assert snapshots[-1]["pending_report_format"] == "text"
+            return True
+        adapter.send_text_report = AsyncMock(side_effect=send)
+        dispatcher = ReportDispatcher(config, generator, sender)
+        assert await dispatcher.dispatch("123", {}, "one")
+        adapter.send_text_report.assert_awaited_once()
+        assert "pending_report_format" not in snapshots[-1]
+        assert snapshots[-1]["confirmed_report_formats"] == ["text"]
+
+    asyncio.run(scenario())

@@ -80,6 +80,33 @@ class ReportDispatcher:
             adapter and adapter.get_platform_name() in self._SHARED_MARKDOWN_PLATFORMS
         )
 
+    @staticmethod
+    async def _begin_delivery(group_id: str, platform_id: str | None, fmt: str) -> None:
+        """在调用平台前持久化未决标记，渲染阶段和站内预览不写入。
+
+        Args:
+            group_id: 目标群。
+            platform_id: 目标机器人实例。
+            fmt: 本次尝试发送的格式。
+
+        Raises:
+            Exception: 标记无法保存时中止本次发送，避免重启盲目重投。
+        """
+        trace = TraceContext.current()
+        if (
+            not trace
+            or trace.status != "running"
+            or trace.group_id != group_id
+            or trace.platform != platform_id
+        ):
+            return
+        trace.metadata["pending_report_format"] = fmt
+        try:
+            await trace.persist_snapshot_async()
+        except Exception:
+            trace.metadata.pop("pending_report_format", None)
+            raise
+
     async def dispatch(
         self,
         group_id: str,
@@ -138,7 +165,13 @@ class ReportDispatcher:
                     exc_info=True,
                 )
                 continue
+            if trace and not ok and trace.metadata.pop("pending_report_format", None):
+                try:
+                    await trace.persist_snapshot_async()
+                except Exception:
+                    logger.warning(f"[{trace_id}] 未能记录报告投递失败", exc_info=True)
             if ok and trace:
+                trace.metadata.pop("pending_report_format", None)
                 # 按格式保存发送确认，避免重启后重发已经成功的部分。
                 confirmed.add(fmt)
                 trace.metadata["confirmed_report_formats"] = sorted(confirmed)
@@ -149,7 +182,7 @@ class ReportDispatcher:
                     await trace.persist_snapshot_async()
                 except Exception:
                     logger.warning(
-                        f"[{trace_id}] {fmt} 已发出，但未能保存投递确认，重启可能重复发送",
+                        f"[{trace_id}] {fmt} 已发出，但未能保存投递确认，请核对群聊记录",
                         exc_info=True,
                     )
 
@@ -333,6 +366,7 @@ class ReportDispatcher:
                 elif os.path.exists(image_url):
                     raw_image_kb = round(os.path.getsize(image_url) / 1024, 2)
 
+                await self._begin_delivery(group_id, platform_id, "image")
                 dispatch_start_ts = time.perf_counter()
                 try:
                     sent = await self.message_sender.send_image_smart(
@@ -519,6 +553,7 @@ class ReportDispatcher:
                 is_only_url = self.config_manager.get_html_only_url()
                 base_url = self.config_manager.get_html_base_url()
 
+                await self._begin_delivery(group_id, platform_id, "html")
                 if is_only_url:
                     if base_url and base_url.strip():
                         # 获取配置的目录
@@ -643,6 +678,7 @@ class ReportDispatcher:
             else nullcontext()
         ) as dispatch_span:
             sent = False
+            await self._begin_delivery(group_id, platform_id, "text")
             try:
                 if adapter:
                     if is_qq_official:
