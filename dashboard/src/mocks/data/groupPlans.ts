@@ -1,3 +1,4 @@
+import { historyScope, savesMessages } from "@/entities/config/model/historyScope";
 import { emptyOptions as defaults } from "@/shared/api/groupOptions";
 import type { components } from "@/shared/api/generated/schema";
 import { mockPluginConfig } from "./configs";
@@ -147,7 +148,7 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       const conflicts: Record<string, string[]> = {};
       const sources: Record<string, string> = {};
       const member = active?.members.includes(sid);
-      const groups = (book?.profiles ?? []).filter(
+      const matches = (book?.profiles ?? []).filter(
         (p) =>
           p.enabled &&
           p.scopes.some((id) => {
@@ -155,7 +156,18 @@ export function groupPlansMock(body?: Record<string, unknown>) {
             return range?.enabled && range.members.includes(sid);
           }),
       );
+      const groups = matches.filter(
+        (p) =>
+          !p.include?.length ||
+          p.include.some((key) => !key.startsWith("history_")) ||
+          Object.values({ ...p.rule, ...p.options }).some((v) => v != null),
+      );
       const config = mockPluginConfig.config;
+      const { mode: historyMode, groups: historyList, key } = historyScope(config.basic);
+      const inHistoryList =
+        historyList.includes(sid) ||
+        historyList.includes(sid.split(":").slice(2).join(":")) ||
+        (!!key && matches.some((p) => p.include?.includes(key)));
       function listed(
         section: "basic" | "auto_analysis" | "incremental",
         key: string,
@@ -290,6 +302,7 @@ export function groupPlansMock(body?: Record<string, unknown>) {
       const paused = !!(live && !member && (slot || (active?.exclusive && !active.slot)));
       return {
         allowed,
+        save_history: savesMessages(historyMode, allowed, inHistoryList),
         profiles: selected.map((p) => p.name),
         options,
         conflicts,
