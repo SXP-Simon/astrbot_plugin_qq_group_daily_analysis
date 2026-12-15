@@ -1,5 +1,9 @@
 # 更新日志 (CHANGELOG)
 
+## [未发布]
+
+* 群漫画可以单独选择通用生图的供应商和模型。在「配置 → 每日群漫画」选择「通用生图」后，搜索或填写 `供应商/模型` 即可。手动、联动和定时漫画共用这项设置，留空时仍跟随会话或全局默认模型。指定模型需要通用生图 v2.2.0 及以上版本。 [#323](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/issues/323)
+
 ## [v6.2.0] - 按群配置分析计划与报告，支持临时调试和 Telegram 原图发送
 
 **升级后可以继续使用原来的群名单和报告时间，无需重新建组。** 想给个别群改时间、为不同群选模型，或只测试一轮时，打开插件 WebUI「配置 → 定时分析设置 → 从这里开始」。相关需求见 [#321](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/issues/321)，操作示例和截图见 [#322](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/322)。

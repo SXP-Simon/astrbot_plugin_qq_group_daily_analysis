@@ -247,6 +247,8 @@ _✨ 一个基于 AstrBot 的智能群聊分析插件，支持 **QQ 官方机器
 5. 通过 `drawing_backend` 选择绘图后端。使用外部插件时，需在对应插件中配置绘图服务。外部绘图失败时，`drawing_external_fallback` 默认允许回退到内置后端，关闭后会停止本次漫画生成。
    - `builtin`（默认）使用本插件的内置绘图客户端。
    - `general_plugin` 调用[通用生图](https://github.com/Railgun19457/astrbot_plugin_image_generation)。通用生图 v2.2.0 起需要 AstrBot 4.30.4 或更高版本，插件会自动使用 [`image-generation` 服务](https://github.com/Railgun19457/astrbot_plugin_image_generation/blob/master/docs/public-api.md)。旧版通用生图通过 `public_api` 接入，需支持提交、等待和取消任务。
+     - 要让漫画固定使用某个模型，在插件 WebUI「配置 → 每日群漫画」选择「通用生图」，然后在「漫画专用生图模型」中搜索选择或填写完整的 `供应商/模型`，例如 `ComfyUI/MOSS-Comic`。保存后，手动 `/群漫画`、`/群分析` 联动漫画和定时漫画都使用该模型，不改变日常生图的会话或全局设置。清空 `drawing_general_model` 可恢复跟随会话或全局默认模型。
+     - 指定模型需要通用生图 v2.2.0 及以上版本。列表读取失败时仍可手填，更新供应商后可点击刷新。若指定模型已删除或仅有旧版接口，插件会记录警告，按 `drawing_external_fallback` 决定是否尝试内置绘图，不会向通用生图的默认模型重新提交。
      - 手动 `/群漫画` 和 `/群分析` 联动漫画沿用原会话、发送者和管理员身份。平台未提供发送者 ID 时只使用会话额度。定时漫画以系统身份使用群会话，不占个人额度。
      - 停止或等待超时（600 秒）时，插件按任务 ID 和原会话请求通用生图取消任务。取消、等待中断、审核或限额拒绝后不会再回退到内置绘图。已发往绘图供应商的请求仍可能计费。
    - `big_banana` 调用[大香蕉](https://github.com/sukafon/astrbot_plugin_big_banana)的绘图管线。
