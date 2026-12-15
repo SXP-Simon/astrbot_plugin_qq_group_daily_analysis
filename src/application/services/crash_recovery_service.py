@@ -120,6 +120,28 @@ class CrashRecoveryService:
                 recovered_count += 1
                 logger.info(f"[CrashRecovery] 任务 {trace_id} 已投递，仅补记完成状态")
                 continue
+            pending = (
+                extra.get("pending_report_format") if is_string_mapping(extra) else None
+            )
+            if isinstance(pending, str) and pending in ("image", "html", "text"):
+                # 平台可能已经接收，缺少回执时不能当作未发送，也不能标记成功。
+                label = {"image": "图片", "html": "HTML", "text": "文本"}[pending]
+                message = (
+                    f"发送{label}报告时服务中断，无法确认群里是否已收到。"
+                    "本次任务已停止自动补发。请先查看群聊记录，再决定是否补发缺少的报告。"
+                )
+                await asyncio.to_thread(
+                    self._transition_trace,
+                    trace_id,
+                    TaskEvent.ABORT,
+                    error_stage=AnalysisStage.DISPATCH_REPORT.value,
+                    error_message=message,
+                )
+                aborted_count += 1
+                logger.warning(
+                    f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) {message}"
+                )
+                continue
             started_at = trace_dict.get("started_at")
             started_at_ts = (
                 float(started_at) if isinstance(started_at, (int, float)) else None

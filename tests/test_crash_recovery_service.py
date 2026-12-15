@@ -301,3 +301,26 @@ def test_sqlite_store_boot_id_filtering_and_migration(tmp_path):
 
     assert trace_dead is not None
     assert trace_dead["status"] == "aborted"  # 死亡进程任务被正确回收
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fmt", ["text", "image", "html"])
+async def test_pending_delivery_requires_manual_check(
+    mock_trace_store, mock_checkpoint_store, mock_analysis_service, mock_dispatcher, fmt
+):
+    """未决投递既不自动重发也不标成功，说明需要核对群记录。"""
+    mock_trace_store.get_crashed_traces_on_startup.return_value = [
+        {"trace_id": "uncertain", "group_id": "123", "platform": "one",
+         "trigger_type": "auto", "extra": {"pending_report_format": fmt}}
+    ]
+    service = CrashRecoveryService(
+        mock_trace_store, mock_checkpoint_store, mock_analysis_service, mock_dispatcher
+    )
+    result = await service.recover_crashed_tasks()
+    assert result == {"recovered": 0, "archived": 0, "aborted": 1}
+    mock_analysis_service.resume_analysis.assert_not_awaited()
+    mock_dispatcher.dispatch.assert_not_awaited()
+    call = mock_trace_store.transition_trace_status.call_args.kwargs
+    assert call["event"] == TaskEvent.ABORT
+    assert call["error_stage"] == "DISPATCH_REPORT"
+    assert "请先查看群聊记录" in call["error_message"]
