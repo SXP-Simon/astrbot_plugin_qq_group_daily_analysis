@@ -1116,6 +1116,7 @@ def _comic_config_manager(**overrides):
         "get_comic_character_storyboard_prompt": Mock(return_value=""),
         "get_drawing_reference_images": Mock(return_value=[]),
         "get_drawing_backend": Mock(return_value="big_banana"),
+        "get_drawing_general_model": Mock(return_value=""),
         "get_drawing_external_fallback": Mock(return_value=True),
         "get_drawing_provider_configs": Mock(return_value=[{"name": "x"}]),
         "get_drawing_output_exception_retry_keywords": Mock(return_value=[]),
