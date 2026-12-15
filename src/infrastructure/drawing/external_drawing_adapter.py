@@ -13,6 +13,7 @@ from .character_reference import format_character_prompt
 
 if TYPE_CHECKING:
     from astrbot.api.star import Context
+    from astrbot.core.star.plugin_service import PluginServiceRegistry
 
 
 class DrawingCaller(TypedDict):
@@ -46,11 +47,62 @@ class ExternalDrawingAdapter:
     def __init__(self, context: Context | None) -> None:
         self.context = context
 
+    async def _general_service(self) -> object | None:
+        """按需获取通用生图服务，避免插件重载后复用失效句柄。
+
+        Returns:
+            宿主提供的动态服务句柄，旧版宿主或服务未注册时返回 None。
+        """
+        registry: PluginServiceRegistry | None = getattr(self.context, "service", None)
+        if registry is None:
+            return None
+        try:
+            return await registry.require(
+                "railgun19457/astrbot_plugin_image_generation",
+                "image-generation",
+                timeout=0,
+            )
+        except RuntimeError as exc:
+            logger.debug(f"[Comic] 通用生图服务不可用: {exc}")
+            return None
+
+    async def list_general_models(self) -> list[str]:
+        """只读取通用生图公开的模型标识，不查询或修改会话模型。
+
+        Returns:
+            按供应商配置顺序去重的模型标识。
+
+        Raises:
+            RuntimeError: 服务不可用或返回的模型列表格式不正确。
+            TimeoutError: 服务未及时响应。
+        """
+        async with asyncio.timeout(5):
+            api = await self._general_service()
+            list_models = getattr(api, "list_models", None)
+            if not callable(list_models):
+                raise RuntimeError("通用生图服务不支持查询模型")
+            pending = list_models()
+            if not is_object_awaitable(pending):
+                raise RuntimeError("通用生图查询接口未返回异步任务")
+            result = await pending
+        models = _field(result, "available_models")
+        if not is_object_list(models):
+            raise RuntimeError("通用生图返回的模型列表格式不正确")
+        return list(
+            dict.fromkeys(
+                item.strip()
+                for item in models
+                if isinstance(item, str) and item.strip()
+            )
+        )
+
     async def generate_general(
         self,
         scene_prompt: str,
         images_data: list[tuple[bytes, str]] | None,
         caller: DrawingCaller,
+        *,
+        model: str = "",
     ) -> bytes | None:
         """通过「通用生图」插件的公共 API 生成漫画。
 
@@ -60,6 +112,7 @@ class ExternalDrawingAdapter:
             scene_prompt: 已生成的漫画场景提示词。
             images_data: 可选的参考图字节及 MIME 类型。
             caller: 触发时记录的身份，取消任务时沿用同一会话。
+            model: 本次漫画指定的供应商/模型标识，留空时不传给通用生图。
 
         Returns:
             生成图片的二进制数据；可回退的失败返回 None。
@@ -71,20 +124,15 @@ class ExternalDrawingAdapter:
         if self.context is None:
             logger.debug("[Comic] 未注入插件 Context，跳过通用生图后端。")
             return None
-        registry = getattr(self.context, "service", None)
-        api = None
-        if registry is not None:
-            try:
-                api = await registry.require(
-                    "railgun19457/astrbot_plugin_image_generation",
-                    "image-generation",
-                    timeout=0,
-                )
-            except RuntimeError as exc:
-                logger.debug(f"[Comic] 通用生图服务不可用，检查旧版接口: {exc}")
+        api = await self._general_service()
 
         # 仅在获取不到服务时查找旧版接口，避免服务已接单后重复提交。
         if api is None:
+            if model:
+                logger.warning(
+                    f"[Comic] 无法指定漫画模型 {model}，请启用通用生图 v2.2.0 及以上版本或清空漫画专用生图模型。"
+                )
+                return None
             try:
                 meta = self.context.get_registered_star(
                     "astrbot_plugin_image_generation"
@@ -113,16 +161,23 @@ class ExternalDrawingAdapter:
         if worker and worker.cancelling():
             raise asyncio.CancelledError
         try:
-            submit = api.submit_generation_task
-            wait = api.wait_generation_result
-            cancel = api.cancel_generation_task
-            result: object = await submit(
+            submit = getattr(api, "submit_generation_task", None)
+            wait = getattr(api, "wait_generation_result", None)
+            cancel = getattr(api, "cancel_generation_task", None)
+            if not callable(submit) or not callable(wait) or not callable(cancel):
+                logger.warning("[Comic] 通用生图缺少提交、等待或取消任务的接口。")
+                return None
+            submission = submit(
                 prompt=format_character_prompt(scene_prompt, len(images_data or [])),
                 source="群分析插件",
                 aspect_ratio="16:9",
                 reference_image_data=references,
+                **({"model": model} if model else {}),
                 **caller,
             )
+            if not is_object_awaitable(submission):
+                raise TypeError("通用生图提交接口未返回异步任务")
+            result = await submission
         except Exception as exc:
             logger.error(f"[Comic] 通用生图提交失败: {exc}")
             return None
@@ -135,7 +190,10 @@ class ExternalDrawingAdapter:
                 if worker and worker.cancelling():
                     raise asyncio.CancelledError
                 async with asyncio.timeout(600) as deadline:
-                    result = await wait(task_id, timeout_seconds=600)
+                    pending = wait(task_id, timeout_seconds=600)
+                    if not is_object_awaitable(pending):
+                        raise TypeError("通用生图等待接口未返回异步任务")
+                    result = await pending
                 if worker and worker.cancelling():
                     raise asyncio.CancelledError
                 if deadline.expired() or _field(result, "code") == "timeout":
@@ -168,6 +226,11 @@ class ExternalDrawingAdapter:
             message = _field(result, "message") or _field(result, "error")
             if code in ("rate_limited", "prompt_blocked", "rejected", "cancelled"):
                 raise RuntimeError(f"通用生图任务中止 [{code}]: {message}")
+            if code == "model_not_found" and model:
+                logger.warning(
+                    f"[Comic] 通用生图找不到漫画专用模型 {model}，请检查供应商和模型名称。"
+                )
+                return None
             hint = (
                 "（请在通用生图插件中配置 API Key）"
                 if code == "api_key_missing"
