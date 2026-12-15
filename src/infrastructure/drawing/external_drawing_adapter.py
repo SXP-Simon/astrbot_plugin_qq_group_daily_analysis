@@ -5,13 +5,23 @@ from __future__ import annotations
 import asyncio
 import base64
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import (
+    TYPE_CHECKING,
+    Literal,
+    NotRequired,
+    Protocol,
+    TypedDict,
+    TypeGuard,
+    Unpack,
+)
 
 from ...shared.type_guards import is_object_awaitable, is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .character_reference import format_character_prompt
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from astrbot.api.star import Context
     from astrbot.core.star.plugin_service import PluginServiceRegistry
 
@@ -24,6 +34,63 @@ class DrawingCaller(TypedDict):
     sender_id: str | None
     is_admin: bool
     caller_type: Literal["user", "system", "legacy"]
+
+
+class _ReferenceImage(TypedDict):
+    """通用生图服务接收的可序列化参考图。"""
+
+    data_base64: str
+    mime_type: str
+
+
+class _DrawingRequest(DrawingCaller):
+    """新服务使用编码参考图，旧接口接收原始字节且要求省略模型参数。"""
+
+    prompt: str
+    source: str
+    aspect_ratio: str
+    reference_image_data: list[_ReferenceImage] | list[tuple[bytes, str]] | None
+    model: NotRequired[str]
+
+
+class _DrawingTasks(Protocol):
+    """通用生图新旧接口的任务方法，响应在适配器内逐项校验。"""
+
+    async def submit_generation_task(
+        self, **kwargs: Unpack[_DrawingRequest]
+    ) -> object: ...
+
+    async def wait_generation_result(
+        self, task_id: str, *, timeout_seconds: int
+    ) -> object: ...
+
+    def cancel_generation_task(
+        self, task_id: str, *, unified_msg_origin: str
+    ) -> object: ...
+
+
+def _supports_drawing_tasks(api: object) -> TypeGuard[_DrawingTasks]:
+    """检查服务代理动态暴露的方法，避免静态属性查找误判。
+
+    Args:
+        api: AstrBot 动态服务句柄或旧版公共接口。
+
+    Returns:
+        提交前确认等待、取消和提交方法均可调用。
+    """
+    # Python 3.12 的运行时协议检查不会触发宿主服务句柄的 __getattr__。
+    return all(
+        callable(getattr(api, method, None))
+        for method in (
+            "submit_generation_task",
+            "wait_generation_result",
+            "cancel_generation_task",
+        )
+    )
+
+
+class GeneralModelListError(RuntimeError):
+    """只携带本地诊断信息的模型查询异常，避免记录上游响应正文。"""
 
 
 def _field(response: object, name: str) -> object:
@@ -63,7 +130,7 @@ class ExternalDrawingAdapter:
                 timeout=0,
             )
         except RuntimeError as exc:
-            logger.debug(f"[Comic] 通用生图服务不可用: {exc}")
+            logger.debug(f"[Comic] 通用生图服务不可用: {type(exc).__name__}")
             return None
 
     async def list_general_models(self) -> list[str]:
@@ -73,21 +140,25 @@ class ExternalDrawingAdapter:
             按供应商配置顺序去重的模型标识。
 
         Raises:
-            RuntimeError: 服务不可用或返回的模型列表格式不正确。
+            GeneralModelListError: 服务不可用或返回的模型列表格式不正确。
             TimeoutError: 服务未及时响应。
         """
         async with asyncio.timeout(5):
             api = await self._general_service()
-            list_models = getattr(api, "list_models", None)
+            if api is None:
+                raise GeneralModelListError("通用生图服务不可用")
+            list_models: Callable[[], Awaitable[object]] | None = getattr(
+                api, "list_models", None
+            )
             if not callable(list_models):
-                raise RuntimeError("通用生图服务不支持查询模型")
+                raise GeneralModelListError("通用生图服务不支持查询模型")
             pending = list_models()
             if not is_object_awaitable(pending):
-                raise RuntimeError("通用生图查询接口未返回异步任务")
+                raise GeneralModelListError("通用生图查询接口未返回异步任务")
             result = await pending
         models = _field(result, "available_models")
         if not is_object_list(models):
-            raise RuntimeError("通用生图返回的模型列表格式不正确")
+            raise GeneralModelListError("通用生图返回的模型列表格式不正确")
         return list(
             dict.fromkeys(
                 item.strip()
@@ -127,6 +198,7 @@ class ExternalDrawingAdapter:
         api = await self._general_service()
 
         # 仅在获取不到服务时查找旧版接口，避免服务已接单后重复提交。
+        references: list[_ReferenceImage] | list[tuple[bytes, str]] | None
         if api is None:
             if model:
                 logger.warning(
@@ -161,20 +233,19 @@ class ExternalDrawingAdapter:
         if worker and worker.cancelling():
             raise asyncio.CancelledError
         try:
-            submit = getattr(api, "submit_generation_task", None)
-            wait = getattr(api, "wait_generation_result", None)
-            cancel = getattr(api, "cancel_generation_task", None)
-            if not callable(submit) or not callable(wait) or not callable(cancel):
+            if not _supports_drawing_tasks(api):
                 logger.warning("[Comic] 通用生图缺少提交、等待或取消任务的接口。")
                 return None
-            submission = submit(
-                prompt=format_character_prompt(scene_prompt, len(images_data or [])),
-                source="群分析插件",
-                aspect_ratio="16:9",
-                reference_image_data=references,
-                **({"model": model} if model else {}),
+            request: _DrawingRequest = {
                 **caller,
-            )
+                "prompt": format_character_prompt(scene_prompt, len(images_data or [])),
+                "source": "群分析插件",
+                "aspect_ratio": "16:9",
+                "reference_image_data": references,
+            }
+            if model:
+                request["model"] = model
+            submission = api.submit_generation_task(**request)
             if not is_object_awaitable(submission):
                 raise TypeError("通用生图提交接口未返回异步任务")
             result = await submission
@@ -190,7 +261,7 @@ class ExternalDrawingAdapter:
                 if worker and worker.cancelling():
                     raise asyncio.CancelledError
                 async with asyncio.timeout(600) as deadline:
-                    pending = wait(task_id, timeout_seconds=600)
+                    pending = api.wait_generation_result(task_id, timeout_seconds=600)
                     if not is_object_awaitable(pending):
                         raise TypeError("通用生图等待接口未返回异步任务")
                     result = await pending
@@ -201,7 +272,7 @@ class ExternalDrawingAdapter:
             except (asyncio.CancelledError, Exception) as exc:
                 try:
                     async with asyncio.timeout(5):
-                        ack: object = cancel(
+                        ack = api.cancel_generation_task(
                             task_id, unified_msg_origin=caller["unified_msg_origin"]
                         )
                         if is_object_awaitable(ack):
