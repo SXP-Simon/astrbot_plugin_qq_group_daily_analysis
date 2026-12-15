@@ -1,9 +1,10 @@
+import { historyScope, type HistoryBook } from "@/entities/config/model/historyScope";
 import { HistoryExample } from "./HistoryExample";
 import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
 import { configImpacts, type SaveImpact } from "@/entities/config/model/saveImpact";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { ConfigCategoryIcon } from "@/entities/config/ui/ConfigCategoryIcon";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import {
   IconAlertCircle,
@@ -30,6 +31,9 @@ interface ConfigPageProps {
 }
 
 export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
+  const openHistory = useRef<() => void>(null);
+  const [book, setBook] = useState<HistoryBook>();
+  const history = historyScope(vm.formData.basic, book);
   const [impacts, setImpacts] = useState<SaveImpact[]>([]);
   const [confirmReload, setConfirmReload] = useState(false);
   const visibleCategories = vm.categories.filter(
@@ -72,7 +76,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           <Button
             disabled={!vm.isDirty || vm.loading || !vm.configLoaded || vm.saving}
             onClick={() => {
-              const changes = configImpacts(vm.originalConfig, vm.formData);
+              const changes = configImpacts(vm.originalConfig, vm.formData, book);
               if (changes.length) setImpacts(changes);
               else void vm.handleSave();
             }}
@@ -240,6 +244,9 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           ].includes(vm.activeCategory) &&
             vm.configLoaded && (
               <GroupPlansPanel
+                onBook={setBook}
+                historyRef={openHistory}
+                draftHistoryMode={history.mode}
                 config={vm.originalConfig}
                 templates={vm.schema?.basic?.items?.report_template?.options?.map(String)}
                 category={vm.activeCategory}
@@ -331,7 +338,31 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                         vm.handleFieldChange(vm.activeCategory, field.key, value)
                       }
                     />
-                    {field.key === "history_save_mode" && <HistoryExample value={field.value} />}
+                    {field.key === "history_save_mode" && (
+                      <>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0 break-words text-sm leading-6 text-secondary-ink">
+                            {history.sources.length > 0
+                              ? "配置组覆盖 " +
+                                history.profileCount +
+                                " 个群 · " +
+                                history.sources.join("、")
+                              : history.key
+                                ? "可复用已有群聊范围，与手填名单合并。"
+                                : "可提前为自定义模式选好配置组。"}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openHistory.current?.()}
+                          >
+                            复用群聊范围
+                          </Button>
+                        </div>
+                        <HistoryExample value={field.value} />
+                      </>
+                    )}
                   </div>
                 );
               })}
