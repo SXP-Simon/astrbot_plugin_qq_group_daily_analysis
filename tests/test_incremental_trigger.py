@@ -491,3 +491,41 @@ def test_empty_schedule_time_list_removes_existing_report_jobs():
     cron_scheduler.remove_job.assert_called_once_with("existing-report-job")
     cron_scheduler.add_job.assert_not_called()
     assert scheduler.scheduler_job_ids == []
+
+
+def test_concurrent_counts_persist_before_return_and_during_slow_write():
+    """同批共用写入，慢写期间的新消息等下一批，不依赖关闭钩子。"""
+    async def scenario():
+        plugin = FakePlugin()
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        writes = []
+        async def write(key, value):
+            writes.append(value)
+            entered.set()
+            await release.wait()
+            plugin.data[key] = value
+
+        plugin.put_kv_data = write
+        config = FakeConfigManager()
+        config.get_incremental_min_messages = lambda: 300
+        coordinator = IncrementalTriggerCoordinator(config, plugin, Mock())
+        sid = "onebot-main:GroupMessage:123456"
+        batch = asyncio.gather(*(
+            coordinator.record_message("onebot-main", "123456", sid, str(i))
+            for i in range(280)
+        ))
+        await asyncio.wait_for(entered.wait(), 2)
+        last = asyncio.create_task(coordinator.record_message("onebot-main", "123456", sid, "last"))
+        await asyncio.sleep(0.03)
+        assert not batch.done() and not last.done()
+        release.set()
+        await asyncio.gather(batch, last)
+        assert [row["states"][sid]["count"] for row in writes] == [280, 281]
+        restarted = IncrementalTriggerCoordinator(config, plugin, Mock())
+        await restarted.start()
+        assert restarted._states[sid]["count"] == 281
+        await restarted.close()
+        await coordinator.close()
+
+    asyncio.run(scenario())

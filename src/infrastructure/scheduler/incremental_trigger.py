@@ -38,7 +38,7 @@ class IncrementalTriggerCoordinator:
 
     _KV_KEY = "incremental_trigger_states_v1"
     _SEEN_EVENT_LIMIT = 8192
-    _FLUSH_DELAY_SECONDS = 5
+    _FLUSH_DELAY_SECONDS = 0.01
     _SEMAPHORE_WARN_SECONDS = 15.0
 
     config_manager: ConfigManager
@@ -81,6 +81,7 @@ class IncrementalTriggerCoordinator:
         self._loaded = False
         self._load_lock = asyncio.Lock()
         self._state_lock = asyncio.Lock()
+        self._write_lock = asyncio.Lock()
         self._seen_event_ids: OrderedDict[str, None] = OrderedDict()
         self._analysis_tasks: dict[str, asyncio.Task[None]] = {}
         self.plans: GroupPlans | None = None
@@ -182,7 +183,7 @@ class IncrementalTriggerCoordinator:
         for task in tasks_to_cancel:
             task.cancel()
         if removed_count:
-            self._schedule_flush()
+            await self._commit_counts()
         if is_initial_snapshot:
             logger.debug(
                 "增量名单初始快照已建立：清理待处理群=%s，当前活跃群任务=%s",
@@ -250,48 +251,55 @@ class IncrementalTriggerCoordinator:
                 state_details or "无",
             )
 
-    def _schedule_flush(self) -> None:
-        """合并短时间内的计数更新，避免每条消息都写 KV。"""
-        if self._closed or (self._flush_task and not self._flush_task.done()):
-            return
-        self._flush_task = asyncio.create_task(
-            self._delayed_flush(), name="incremental_counter_flush"
-        )
+    async def _commit_counts(self) -> None:
+        """等待包含本次变动的快照，单个事件取消不打断其他群的写入。"""
+        if self._flush_task is None or self._flush_task.done():
+            self._flush_task = asyncio.create_task(
+                self._delayed_flush(), name="incremental_counter_flush"
+            )
+        await asyncio.shield(self._flush_task)
 
     async def _delayed_flush(self) -> None:
-        """短暂合并连续计数写入后持久化状态。"""
+        """合并并发到达的更新，存储短暂失败时重试最新快照。"""
+        await asyncio.sleep(self._FLUSH_DELAY_SECONDS)
         try:
-            await asyncio.sleep(self._FLUSH_DELAY_SECONDS)
             await self.flush()
-        except asyncio.CancelledError:
-            raise
         except Exception as exc:
-            logger.warning(f"持久化增量消息计数失败：{exc}")
+            logger.warning(f"增量计数写入失败，将重试：{exc}")
+            await asyncio.sleep(0.1)
+            try:
+                await self.flush()
+            except Exception:
+                logger.exception("增量计数尚未写入，暂留内存，下次更新或关闭时再次保存")
 
     async def flush(self) -> None:
-        """立即持久化当前计数状态。"""
+        """按写入顺序取最新快照，避免较慢的旧写入覆盖新计数。"""
         if self.plans and self.plans.load_error:
             return
         await self._ensure_loaded()
-        async with self._state_lock:
-            states: dict[str, PendingGroupCount] = {
-                key: {
-                    "platform_id": state["platform_id"],
-                    "group_id": state["group_id"],
-                    "count": state["count"],
+        async with self._write_lock:
+            # 取快照后到达的消息必须等下一批，不能共用正在写入的旧快照。
+            if self._flush_task is asyncio.current_task():
+                self._flush_task = None
+            async with self._state_lock:
+                states: dict[str, PendingGroupCount] = {
+                    key: {
+                        "platform_id": state["platform_id"],
+                        "group_id": state["group_id"],
+                        "count": state["count"],
+                    }
+                    for key, state in self._states.items()
+                    if state["count"] > 0
                 }
-                for key, state in self._states.items()
-                if state["count"] > 0
-            }
-        await self.plugin.put_kv_data(
-            self._KV_KEY,
-            {"version": 1, "updated_at": time.time(), "states": states},
-        )
-        logger.debug(
-            "增量计数状态已持久化: 群数=%s, 待处理消息=%s",
-            len(states),
-            sum(state["count"] for state in states.values()),
-        )
+            await self.plugin.put_kv_data(
+                self._KV_KEY,
+                {"version": 1, "updated_at": time.time(), "states": states},
+            )
+            logger.debug(
+                "增量计数状态已持久化: 群数=%s, 待处理消息=%s",
+                len(states),
+                sum(state["count"] for state in states.values()),
+            )
 
     async def record_message(
         self,
@@ -360,8 +368,8 @@ class IncrementalTriggerCoordinator:
             threshold = self.threshold(state_key)
             should_trigger = pending_count >= threshold
 
-        self._schedule_flush()
-        if should_trigger:
+        await self._commit_counts()
+        if should_trigger and state["count"] >= threshold:
             self._schedule_analysis(state_key)
         logger.debug(
             "增量消息 Hook 已记录: platform=%s, group=%s, pending=%s, "
@@ -534,7 +542,7 @@ class IncrementalTriggerCoordinator:
                 time.monotonic() - started_at,
             )
 
-            self._schedule_flush()
+            await self._commit_counts()
             if (
                 result.get("success")
                 and consumed > 0
@@ -610,7 +618,6 @@ class IncrementalTriggerCoordinator:
         """停止后台任务并持久化尚未消费的计数。"""
         self._closed = True
         if self._flush_task and not self._flush_task.done():
-            self._flush_task.cancel()
             await asyncio.gather(self._flush_task, return_exceptions=True)
         tasks = list(self._analysis_tasks.values())
         for task in tasks:
