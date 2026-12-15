@@ -21,7 +21,8 @@ type ComicModels =
   paths["/config/comic-models"]["get"]["responses"][200]["content"]["application/json"]["data"];
 
 export async function fetchComicModels(): Promise<ComicModels> {
-  const response = await apiGet("config/comic-models");
+  // 后端查询最多等待 5 秒，另给宿主网桥留出传输时间。
+  const response = await apiGet("config/comic-models", undefined, 10_000);
   return z.array(z.string()).parse(extractData(response));
 }
 
