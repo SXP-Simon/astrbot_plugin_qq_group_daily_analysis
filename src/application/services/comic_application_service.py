@@ -26,9 +26,9 @@ if TYPE_CHECKING:
     from astrbot.api.star import Context
 
     from ...domain.repositories.analysis_repository import IAnalysisProvider
+    from ...domain.repositories.config_repository import IConfigProvider
     from ...domain.value_objects import SummaryTopic
     from ...domain.value_objects.group_session import GroupSession
-    from ...infrastructure.config.config_manager import ConfigManager
 
 
 CHARACTER_REFERENCE_STORYBOARD_INSTRUCTION = (
@@ -48,7 +48,7 @@ class ComicApplicationService:
 
     llm_analyzer: IAnalysisProvider
     drawing_client: DrawingClient
-    config_manager: ConfigManager
+    config_manager: IConfigProvider
     plugin_data_dir: Path
     external_drawing: ExternalDrawingAdapter
 
@@ -56,7 +56,7 @@ class ComicApplicationService:
         self,
         llm_analyzer: IAnalysisProvider,
         drawing_client: DrawingClient,
-        config_manager: ConfigManager,
+        config_manager: IConfigProvider,
         plugin_data_dir: Path,
         context: Context | None = None,
         external_drawing: ExternalDrawingAdapter | None = None,
