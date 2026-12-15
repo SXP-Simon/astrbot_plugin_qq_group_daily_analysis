@@ -369,9 +369,12 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
       .map(([fieldKey, item]) => {
         const draft = formData[displayedCategory];
         const value = draft?.[fieldKey] === undefined ? item.default : draft[fieldKey];
-        const hint = fieldKey.endsWith("group_list_mode")
-          ? groupListHint(fieldKey, value, draft?.[fieldKey.replace(/_mode$/, "")])
-          : undefined;
+        const hint =
+          fieldKey === "persist_only_allowed_groups"
+            ? "只影响 Telegram、QQ 官方机器人和 Satori 等平台的本地历史。开启后，基础权限外的群不再缓存新消息，重新放行也无法自动补回。关闭时，宿主启用插件的群即使不能分析也会缓存。只想停发日报，请在单群设置中选择「仅手动」。"
+            : fieldKey.endsWith("group_list_mode")
+              ? groupListHint(fieldKey, value, draft?.[fieldKey.replace(/_mode$/, "")])
+              : undefined;
         return { key: fieldKey, schema: hint ? { ...item, hint } : item, value };
       });
   }, [schema, displayedCategory, formData, searchQuery]);

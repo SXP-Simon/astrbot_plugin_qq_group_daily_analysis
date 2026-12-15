@@ -183,3 +183,29 @@ it("重新读取失败保留草稿但禁用编辑和保存，重试读取后恢�
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(field).toBeEnabled();
 });
+
+it("更改基础权限时先说明漏存风险，返回修改保留草稿，确认才写入", async () => {
+  vi.mocked(fetchPluginConfig).mockResolvedValue({
+    config: { basic: { group_list_mode: "none", persist_only_allowed_groups: true } },
+    schema: {
+      basic: {
+        type: "object",
+        description: "基础设置",
+        items: { group_list_mode: { type: "string", description: "群聊权限模式" } },
+      },
+    },
+  });
+  vi.mocked(savePluginConfig).mockResolvedValue({ success: true, message: "已保存" });
+  render(<Page />);
+  const input = await screen.findByRole("textbox", { name: "群聊权限模式" });
+  fireEvent.change(input, { target: { value: "whitelist" } });
+  const save = screen.getByRole("button", { name: "保存配置" });
+  fireEvent.click(save);
+  expect(screen.getByText(/不会自动补回/)).toBeVisible();
+  expect(savePluginConfig).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
+  expect(input).toHaveValue("whitelist");
+  fireEvent.click(save);
+  fireEvent.click(screen.getByRole("button", { name: "确认并保存" }));
+  await waitFor(() => expect(savePluginConfig).toHaveBeenCalledTimes(1));
+});

@@ -1,3 +1,5 @@
+import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
+import { configImpacts, type SaveImpact } from "@/entities/config/model/saveImpact";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { ConfigCategoryIcon } from "@/entities/config/ui/ConfigCategoryIcon";
 import { useState } from "react";
@@ -27,6 +29,7 @@ interface ConfigPageProps {
 }
 
 export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
+  const [impacts, setImpacts] = useState<SaveImpact[]>([]);
   const [confirmReload, setConfirmReload] = useState(false);
   const visibleCategories = vm.categories.filter(
     (category) => category.matchCount === undefined || category.matchCount > 0,
@@ -67,7 +70,11 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           </Button>
           <Button
             disabled={!vm.isDirty || vm.loading || !vm.configLoaded || vm.saving}
-            onClick={() => void vm.handleSave()}
+            onClick={() => {
+              const changes = configImpacts(vm.originalConfig, vm.formData);
+              if (changes.length) setImpacts(changes);
+              else void vm.handleSave();
+            }}
           >
             {vm.saving ? (
               <IconLoader2 aria-hidden="true" className="animate-spin" />
@@ -78,6 +85,13 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
           </Button>
         </div>
       </div>
+      <SaveImpactDialog
+        items={impacts}
+        onDecision={(ok) => {
+          setImpacts([]);
+          if (ok) void vm.handleSave();
+        }}
+      />
       {vm.loadError && (
         <p role="alert" className="m-0 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
           {vm.loadError} 请重新读取后再保存；已有编辑内容暂时保留。
@@ -231,10 +245,10 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                 providers={vm.providers}
                 personas={vm.personas}
                 modes={{
-                  basic: vm.formData.basic?.group_list_mode,
-                  auto_analysis: vm.formData.auto_analysis?.scheduled_group_list_mode,
-                  incremental: vm.formData.incremental?.incremental_group_list_mode,
-                  daily_comic: vm.formData.daily_comic?.comic_group_list_mode,
+                  basic: vm.originalConfig.basic?.group_list_mode,
+                  auto_analysis: vm.originalConfig.auto_analysis?.scheduled_group_list_mode,
+                  incremental: vm.originalConfig.incremental?.incremental_group_list_mode,
+                  daily_comic: vm.originalConfig.daily_comic?.comic_group_list_mode,
                 }}
                 dirty={vm.isDirty}
                 lists={{
