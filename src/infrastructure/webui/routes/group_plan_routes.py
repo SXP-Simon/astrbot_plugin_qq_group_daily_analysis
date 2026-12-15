@@ -236,7 +236,7 @@ class GroupPlanRoutes:
                     set(names)
                     | set(candidate.book.bindings)
                     | set(state.book.bindings)
-                    | set(plans.profiles)
+                    | set(plans.config.group_profiles or {})
                 )
                 for item in candidate.book.scopes.values():
                     sids.update(item.members)
@@ -244,29 +244,38 @@ class GroupPlanRoutes:
                     sids.update(active.members)
                 for sid in sorted(sids):
                     pid, _, gid = sid.split(":", 2)
+                    regular = plans.resolve(
+                        sid,
+                        at,
+                        regular=True,
+                        state=state,
+                        for_volume=check_rules,
+                    )
+                    effective = preview_plans.resolve(
+                        sid,
+                        at,
+                        state=candidate,
+                        regular=check_rules,
+                        for_volume=check_rules,
+                        trial=cmd.options
+                        if cmd.kind == "trial" and sid in selected
+                        else None,
+                    )
+                    # 保存范围与定时触发无关，仅在展示时分别计算现状与草稿。
+                    regular.save_history = plans.config.should_save_group_history(
+                        sid, gid
+                    )
+                    effective.save_history = (
+                        preview_plans.config.should_save_group_history(sid, gid)
+                    )
                     rows.append(
                         PreviewRow(
                             sid=sid,
                             name=names.get(sid, gid),
                             online=sid in names,
                             running=(pid, gid) in running,
-                            regular=plans.resolve(
-                                sid,
-                                at,
-                                regular=True,
-                                state=state,
-                                for_volume=check_rules,
-                            ),
-                            effective=preview_plans.resolve(
-                                sid,
-                                at,
-                                state=candidate,
-                                regular=check_rules,
-                                for_volume=check_rules,
-                                trial=cmd.options
-                                if cmd.kind == "trial" and sid in selected
-                                else None,
-                            ),
+                            regular=regular,
+                            effective=effective,
                             selected=sid in selected,
                         )
                     )

@@ -3903,7 +3903,10 @@
                 "basic",
                 "auto_analysis",
                 "incremental",
-                "daily_comic"
+                "daily_comic",
+                "history_extra_groups",
+                "history_only_groups",
+                "history_excluded_groups"
               ],
               "type": "string"
             },
@@ -4103,6 +4106,17 @@
         "properties": {
           "allowed": {
             "type": "boolean"
+          },
+          "save_history": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "auto": {
             "type": "boolean"

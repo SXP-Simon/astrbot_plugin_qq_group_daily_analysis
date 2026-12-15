@@ -1100,7 +1100,7 @@ export interface components {
             /** @default true */
             enabled: boolean;
             scopes: string[];
-            include?: ("basic" | "auto_analysis" | "incremental" | "daily_comic")[];
+            include?: ("basic" | "auto_analysis" | "incremental" | "daily_comic" | "history_extra_groups" | "history_only_groups" | "history_excluded_groups")[];
             rule?: components["schemas"]["GroupRule"];
             options?: components["schemas"]["GroupOptions"];
         };
@@ -1151,6 +1151,8 @@ export interface components {
         };
         GroupDecision: {
             allowed: boolean;
+            /** @default null */
+            save_history: boolean | null;
             auto: boolean;
             times: string[];
             /** @enum {string} */

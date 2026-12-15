@@ -403,7 +403,15 @@ GROUP_SCHEMAS: dict[str, object] = {
             },
             "include": {
                 "items": {
-                    "enum": ["basic", "auto_analysis", "incremental", "daily_comic"],
+                    "enum": [
+                        "basic",
+                        "auto_analysis",
+                        "incremental",
+                        "daily_comic",
+                        "history_extra_groups",
+                        "history_only_groups",
+                        "history_excluded_groups",
+                    ],
                     "type": "string",
                 },
                 "type": "array",
@@ -511,6 +519,10 @@ GROUP_SCHEMAS: dict[str, object] = {
         "additionalProperties": False,
         "properties": {
             "allowed": {"type": "boolean"},
+            "save_history": {
+                "anyOf": [{"type": "boolean"}, {"type": "null"}],
+                "default": None,
+            },
             "auto": {"type": "boolean"},
             "times": {"items": {"type": "string"}, "type": "array"},
             "mode": {"enum": ["traditional", "incremental"], "type": "string"},

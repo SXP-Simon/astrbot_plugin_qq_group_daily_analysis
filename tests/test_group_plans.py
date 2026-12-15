@@ -33,6 +33,8 @@ C = "one:GroupMessage:456"
 def setup_scheduler():
     config = Mock()
     config.is_group_allowed.return_value = True
+    config.group_profiles = {}
+    config.should_save_group_history.return_value = True
     config.is_auto_analysis_enabled.return_value = True
     config.is_scheduled_group_allowed.side_effect = lambda sid: sid != C
     config.is_incremental_group_allowed.return_value = False
@@ -650,3 +652,78 @@ async def test_legacy_partial_options_survive_and_explicit_null_clears():
         assert saved.profiles[0].options.report_language == expected
         assert saved.plans["p"].options.html_only_url and saved.bindings[A].options.max_topics==8
         old["profiles"][0]["options"]["report_language"]=None
+
+
+
+@pytest.mark.parametrize(
+    ("mode", "key", "included"),
+    [
+        ("extra", "history_extra_groups", True),
+        ("whitelist", "history_only_groups", True),
+        ("blacklist", "history_excluded_groups", False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_history_profile_preview_and_restore(mode, key, included):
+    """未获分析权限的群也可独立预览，范围变动只影响对应名单。"""
+    scheduler, routes = setup_scheduler()
+    plans = scheduler.plans
+    cfg = ConfigManager.__new__(ConfigManager)
+    basic = {"group_list_mode": "whitelist", "history_save_mode": mode, key: [C]}
+    cfg.config = {"basic": basic}
+    plans.config = scheduler.config_manager = cfg
+    plans.install(State())
+    book = Book(
+        scopes={"a": Scope(name="技术", members=[A, C])},
+        profiles=[Profile(id="local", name="记录", scopes=["a"], include=[key])],
+    )
+    response = await routes.execute(PlanRequest(action="preview", book=book))
+    rows = {row.sid: row for row in response.rows}
+    assert not rows[A].effective.allowed and not rows[A].effective.due
+    assert rows[A].regular.save_history is not included
+    assert rows[A].effective.save_history is included
+    assert rows[B].effective.save_history is not included
+    assert rows[C].regular.save_history is rows[C].effective.save_history is included
+    check = cfg.should_save_group_history
+    assert check(A, "123") is not included
+    await plans.save(State(book=book))
+    plans.install(State())
+    await plans.load()
+    assert not plans.configured and not plans.profiles
+    assert check(A, "123") is included
+    assert check(A + ":topic", "123") is included
+    assert check(B, "123") is not included
+    assert not cfg.is_group_allowed(A)
+    for other, expected in [
+        ("allowed", False), ("all", True), ("none", False),
+        ("blacklist" if included else "whitelist", included),
+    ]:
+        basic["history_save_mode"] = other
+        assert check(A, "123") is expected
+    basic["history_save_mode"] = mode
+    book.scopes["a"].members = [B]
+    plans.install(State(book=book))
+    assert check(A, "123") is not included and check(B, "123") is included
+    book.scopes["a"].enabled = False
+    plans.install(State(book=book))
+    assert check(B, "123") is not included
+    book.scopes["a"].enabled = True
+    book.profiles[0].enabled = False
+    plans.install(State(book=book))
+    assert check(B, "123") is not included and check(C, "456") is included
+
+
+@pytest.mark.asyncio
+async def test_unreadable_history_exclusions_fail_closed():
+    """配置组加载失败时不把排除名单视为空名单。"""
+    scheduler, _ = setup_scheduler()
+    plans = scheduler.plans
+    cfg = ConfigManager.__new__(ConfigManager)
+    cfg.config = {"basic": {"history_save_mode": "blacklist"}}
+    plans.config = cfg
+    await scheduler.plugin_instance.put_kv_data(plans.KEY, "{")
+    await plans.load()
+    assert not cfg.should_save_group_history(A, "123")
+    await scheduler.plugin_instance.put_kv_data(plans.KEY, State().model_dump_json())
+    await plans.load()
+    assert cfg.should_save_group_history(A, "123")
