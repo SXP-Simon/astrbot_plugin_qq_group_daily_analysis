@@ -54,6 +54,10 @@ let mockRotation: ComicRotationEntry[] = [
   },
 ];
 export const configMockHandlers = {
+  "GET config/comic-models": () => ({
+    status: "ok",
+    data: ["ComfyUI/MOSS-Comic", "Krea/Krea2", "Google/Gemini"],
+  }),
   "GET config/comic-rotation": () => ({
     status: "ok",
     data: { items: structuredClone(mockRotation) },

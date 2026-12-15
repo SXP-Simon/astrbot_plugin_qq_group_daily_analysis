@@ -246,6 +246,14 @@ def _validate_field(
     elif kind in ("string", "text") and not isinstance(value, str):
         raise ValueError(f"{label}必须是文字")
     elif (
+        path == "daily_comic.drawing_general_model"
+        and isinstance(value, str)
+        and value.strip()
+    ):
+        provider, _, model = value.partition("/")
+        if not provider.strip() or not model.strip():
+            raise ValueError(f"{label}请填写「供应商/模型」或留空")
+    elif (
         kind == "text"
         and path.rsplit(".", 1)[-1] in ("prompt_override", "storyboard_prompt")
         and isinstance(value, str)

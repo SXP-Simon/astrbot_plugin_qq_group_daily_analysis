@@ -1364,6 +1364,13 @@
                 "default": "builtin",
                 "hint": "选择内置绘图即可使用本插件的绘图客户端。使用外部后端时，请先安装并启用 [通用生图](https://cloud.astrbot.app/plugin/railgun19457/astrbot_plugin_image_generation) 或 [大香蕉](https://cloud.astrbot.app/plugin/sukafon/astrbot_plugin_big_banana)，并在对应插件中配置绘图服务。外部绘图失败后是否回退，由下方开关决定。"
             },
+            "drawing_general_model": {
+                "description": "漫画专用生图模型",
+                "type": "string",
+                "default": "",
+                "condition": { "drawing_backend": "general_plugin" },
+                "hint": "填写通用生图中的「供应商/模型」，例如 ComfyUI/MOSS-Comic。留空时跟随当前会话或全局默认模型。指定模型需要通用生图 v2.2.0 及以上版本，仅影响群漫画。"
+            },
             "drawing_external_fallback": {
                 "description": "外部后端失败时回退内置后端",
                 "type": "bool",

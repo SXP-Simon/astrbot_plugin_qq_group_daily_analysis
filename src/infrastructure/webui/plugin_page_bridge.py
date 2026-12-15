@@ -147,6 +147,12 @@ class PluginPageWebUIBridge:
                 "重新获取漫画样图",
             ),
             (
+                f"/{PLUGIN_NAME}/config/comic-models",
+                self.config_routes.api_comic_models,
+                ["GET"],
+                "读取通用生图可用模型",
+            ),
+            (
                 f"/{PLUGIN_NAME}/config/comic-rotation",
                 self.comic_routes.api_rotation,
                 ["GET"],

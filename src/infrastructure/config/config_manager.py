@@ -1532,6 +1532,15 @@ class ConfigManager:
         group = self.get_group("daily_comic")
         return str(group.get("drawing_backend", "builtin")).strip() or "builtin"
 
+    def get_drawing_general_model(self) -> str:
+        """读取漫画专用的通用生图模型。
+
+        Returns:
+            去除首尾空白的供应商/模型标识，空字符串表示沿用默认模型。
+        """
+        model = self.get_group("daily_comic").get("drawing_general_model")
+        return model.strip() if isinstance(model, str) else ""
+
     def get_drawing_external_fallback(self) -> bool:
         """外部绘图后端失败时是否回退内置后端。"""
         return bool(

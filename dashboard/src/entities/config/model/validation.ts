@@ -220,6 +220,15 @@ export function buildFieldZodSchema(
             code: "custom",
             message: "时间格式不正确，请输入 24 小时制 HH:MM 格式（如 23:30）",
           });
+        if (fieldKey === "drawing_general_model" && value.trim()) {
+          const separator = value.indexOf("/");
+          if (
+            separator < 1 ||
+            !value.slice(0, separator).trim() ||
+            !value.slice(separator + 1).trim()
+          )
+            ctx.addIssue({ code: "custom", message: "请填写「供应商/模型」或留空" });
+        }
         if (value.trim() && (fieldKey === "prompt_override" || fieldKey === "storyboard_prompt")) {
           const { error, hasLegacyModifiers } = readComicStoryboard(value);
           if (error && !(hasLegacyModifiers && value === previous))
