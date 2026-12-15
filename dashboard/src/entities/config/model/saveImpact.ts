@@ -1,3 +1,5 @@
+import { historyScope } from "./historyScope";
+
 export type SaveImpact = { title: string; sid?: string; notes: string[] };
 type Config = Record<string, Record<string, unknown>>;
 
@@ -46,8 +48,11 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
   const changes: SaveImpact[] = [];
   const before = saved.basic ?? {},
     after = draft.basic ?? {};
-  const limited = after.persist_only_allowed_groups === true;
-  const wasLimited = before.persist_only_allowed_groups === true;
+  const prior = historyScope(before);
+  const nextScope = historyScope(after);
+  const { mode, groups } = nextScope;
+  const changedMode = prior.mode !== mode;
+  const followsAccess = !changedMode && (mode === "allowed" || mode === "extra");
   for (const [section, key, title, fallback] of [
     ["basic", "group_list", "群聊权限", "none"],
     ["auto_analysis", "scheduled_group_list", "默认自动分析范围", "whitelist"],
@@ -100,12 +105,15 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
               : "移出黑名单且未被其他规则排除的群能手动发起分析，也能按现有计划生成日报。",
           );
       }
-      if (narrows && limited && wasLimited)
+      if (narrows && followsAccess)
         notes.push(
-          localPlatforms + "插件会停止保存被排除群的新消息。已有记录保留，漏掉的消息不会自动补回。",
+          localPlatforms +
+            "插件会停止保存被排除群的新消息" +
+            (mode === "extra" ? "，但额外保存的群除外" : "") +
+            "。已有记录保留，漏掉的消息不会自动补回。",
         );
-      if (expands && wasLimited && limited)
-        notes.push("对现在可以分析的群，插件会从现在起保存新消息。之前漏掉的消息不会自动补回。");
+      if (expands && followsAccess)
+        notes.push("新允许分析的群会保存新消息。之前漏掉的消息不会自动补回。");
     } else {
       const range =
         to === "whitelist" ? "名单内的群" : to === "blacklist" ? "名单外的群" : "通过上级筛选的群";
@@ -122,17 +130,70 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
     });
   }
   const restricted = after.group_list_mode === "whitelist" || after.group_list_mode === "blacklist";
-  if (restricted && limited !== wasLimited) {
+  const added = groups.filter((g) => !prior.groups.includes(g));
+  const removed = prior.groups.filter((g) => !groups.includes(g));
+  const simpleSwitch =
+    changedMode && [mode, prior.mode].every((m) => m === "allowed" || m === "all");
+  if (simpleSwitch && restricted) {
     const scope = after.group_list_mode === "whitelist" ? "白名单外" : "黑名单内";
     changes.push({
-      title: (limited ? "停止保存" : "开始保存") + scope + "的群消息",
-      notes: limited
-        ? [historyGap]
-        : [
-            localPlatforms + "插件从现在起会把这些群的新消息存到本地。以前漏掉的消息不会自动补回。",
-            "这些群仍不能手动发起分析，也不会自动生成日报。",
-          ],
+      title: (mode === "allowed" ? "停止保存" : "开始保存") + scope + "的群消息",
+      notes:
+        mode === "allowed"
+          ? [historyGap]
+          : [
+              localPlatforms +
+                "插件从现在起会把这些群的新消息存到本地。以前漏掉的消息不会自动补回。",
+              "这些群仍不能手动发起分析，也不会自动生成日报。",
+            ],
     });
+  } else if (!simpleSwitch && (changedMode || added.length || removed.length)) {
+    const notes: string[] = [];
+    if (changedMode) {
+      notes.push(prior.label + " → " + nextScope.label);
+      if (groups.length)
+        notes.push(
+          (mode === "blacklist" ? "不保存" : mode === "extra" ? "额外保存" : "只保存") +
+            "　" +
+            groups.join("、"),
+        );
+    } else {
+      const include = mode !== "blacklist";
+      if (added.length)
+        notes.push(
+          (include ? (mode === "extra" ? "额外保存" : "开始保存") : "停止保存") +
+            "　" +
+            added.join("、"),
+        );
+      if (removed.length)
+        notes.push(
+          (include ? (mode === "extra" ? "改为跟随分析名单" : "停止保存") : "开始保存") +
+            "　" +
+            removed.join("、"),
+        );
+    }
+    if (!groups.length) {
+      if (mode === "whitelist") notes.push("名单为空，所有群都将停止保存新消息。");
+      if (mode === "blacklist") notes.push("排除名单为空，所有启用插件的群都会保存新消息。");
+      if (mode === "extra") notes.push("没有额外指定群，只保存允许分析的群。");
+    }
+    const mayStop = changedMode
+      ? prior.mode !== "none" &&
+        mode !== "all" &&
+        !(mode === "blacklist" && !groups.length) &&
+        !(mode === "extra" && prior.mode === "allowed")
+      : (mode === "blacklist" ? added : removed).length > 0;
+    if (mayStop)
+      notes.push(
+        "已存的消息会保留。停止保存后，新消息不会计入依赖本地记录的增量分析，后续日报可能缺少这段内容。漏掉的消息不会自动补回。",
+      );
+    if (
+      mode !== "none" &&
+      !(mode === "whitelist" && !groups.length) &&
+      (changedMode || (mode === "blacklist" ? removed : added).length)
+    )
+      notes.push("只改变新消息的保存范围。群里能否手动分析或自动生成日报仍由群聊名单决定。");
+    changes.push({ title: "本地群消息保存范围", notes });
   }
   const oldLimit = Number(before.local_history_max_messages ?? 10000);
   if (Number(after.local_history_max_messages) < oldLimit) {

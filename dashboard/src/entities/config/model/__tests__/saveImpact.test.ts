@@ -6,7 +6,7 @@ it("未启用名单筛选、仅重排条目或改名称时不弹窗", () => {
   expect(
     configImpacts(
       { basic },
-      { basic: { ...basic, group_list: ["2"], persist_only_allowed_groups: true } },
+      { basic: { ...basic, group_list: ["2"], history_save_mode: "allowed" } },
     ),
   ).toEqual([]);
   const filtered = { group_list_mode: "blacklist", group_list: ["1", "2"] };
@@ -18,8 +18,8 @@ it("未启用名单筛选、仅重排条目或改名称时不弹窗", () => {
   ).toEqual([]);
 });
 it("区分停止缓存、放宽缓存、减少保留量和立即发群", () => {
-  const basic = { group_list_mode: "whitelist", group_list: ["1"] };
-  const limited = { ...basic, persist_only_allowed_groups: true };
+  const basic = { group_list_mode: "whitelist", group_list: ["1"], history_save_mode: "all" };
+  const limited = { ...basic, history_save_mode: "allowed" };
   expect(configImpacts({ basic }, { basic: limited })[0].notes.join()).toContain("不会自动补回");
   expect(configImpacts({ basic: limited }, { basic })[0].notes.join()).toContain(
     "仍不能手动发起分析，也不会自动生成日报",
@@ -39,7 +39,7 @@ it("只提示本次变更的方向、条目及后果", () => {
   const basic = {
     group_list_mode: "whitelist",
     group_list: ["保留群"],
-    persist_only_allowed_groups: true,
+    history_save_mode: "allowed",
   };
   const more = { ...basic, group_list: ["保留群", "新增群"] };
   const added = configImpacts({ basic }, { basic: more });
@@ -49,10 +49,7 @@ it("只提示本次变更的方向、条目及后果", () => {
   const removed = configImpacts({ basic: more }, { basic });
   expect(removed[0].notes.join()).toContain("停止保存");
   expect(removed[0].notes.join()).not.toMatch(/开始保存|未满一批/);
-  const cache = configImpacts(
-    { basic },
-    { basic: { ...basic, persist_only_allowed_groups: false } },
-  );
+  const cache = configImpacts({ basic }, { basic: { ...basic, history_save_mode: "all" } });
   expect(cache).toHaveLength(1);
   expect(cache[0].title).toBe("开始保存白名单外的群消息");
   expect(cache[0].notes.join()).toContain("以前漏掉的消息不会自动补回");
@@ -62,8 +59,8 @@ it("只提示本次变更的方向、条目及后果", () => {
   expect(upload[0].notes.join()).not.toContain("群文件");
 });
 it("黑名单内的群只改变消息保存方式，不会获得日报", () => {
-  const basic = { group_list_mode: "blacklist", group_list: ["123"] };
-  const limited = { ...basic, persist_only_allowed_groups: true };
+  const basic = { group_list_mode: "blacklist", group_list: ["123"], history_save_mode: "all" };
+  const limited = { ...basic, history_save_mode: "allowed" };
   const [on] = configImpacts({ basic }, { basic: limited });
   expect(on.title).toBe("停止保存黑名单内的群消息");
   expect(on.notes.join()).toContain("已有记录保留");
@@ -80,4 +77,28 @@ it("上调增量参与范围不提示旧计数丢失，缩小时才提醒", () =
   };
   expect(configImpacts(a, b)[0].notes.join()).not.toContain("清零");
   expect(configImpacts(b, a)[0].notes.join()).toContain("清零");
+});
+
+it("更改保存名单只列出本次受影响的群，空名单分别解释", () => {
+  const basic = { history_save_mode: "whitelist", history_only_groups: ["A", "B"] };
+  const [change] = configImpacts(
+    { basic },
+    { basic: { ...basic, history_only_groups: ["A", "C"] } },
+  );
+  expect(change.notes.join()).toContain("停止保存　B");
+  expect(change.notes.join()).toContain("开始保存　C");
+  expect(change.notes.join()).not.toMatch(/A|计数清零/);
+  expect(configImpacts({ basic }, { basic: { ...basic, history_extra_groups: ["X"] } })).toEqual(
+    [],
+  );
+  const only = configImpacts({}, { basic: { history_save_mode: "whitelist" } });
+  expect(only[0].notes.join()).toContain("所有群都将停止保存");
+  const except = configImpacts({}, { basic: { history_save_mode: "blacklist" } });
+  expect(except[0].notes.join()).toContain("所有启用插件的群都会保存");
+});
+
+it("只改分析名单时，独立保存范围不出现停存提示", () => {
+  const basic = { history_save_mode: "all", group_list_mode: "whitelist", group_list: ["A", "B"] };
+  const changes = configImpacts({ basic }, { basic: { ...basic, group_list: ["A"] } });
+  expect(changes[0].notes.join()).not.toContain("停止保存");
 });
