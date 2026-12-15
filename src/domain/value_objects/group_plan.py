@@ -41,7 +41,15 @@ Provider = Annotated[str, Field(max_length=256)]
 TemplateName = Annotated[
     str, Field(pattern=r"^[^/\\:\x00-\x1f]+$", min_length=1, max_length=128)
 ]
-ListKind = Literal["basic", "auto_analysis", "incremental", "daily_comic"]
+ListKind = Literal[
+    "basic",
+    "auto_analysis",
+    "incremental",
+    "daily_comic",
+    "history_extra_groups",
+    "history_only_groups",
+    "history_excluded_groups",
+]
 Limit = Annotated[int, Field(ge=1, le=1000)]
 
 
@@ -214,10 +222,27 @@ class Book(PlanModel):
     bindings: dict[Session, Binding] = Field(default_factory=dict)
     profiles: list[Profile] = Field(default_factory=list[Profile])
 
-    def active_profiles(self) -> dict[str, list[Profile]]:
-        """构建会话索引，同一配置组通过多个范围选中同一个群时只计算一次。"""
+    def active_profiles(
+        self, *, analysis_only: bool = False
+    ) -> dict[str, list[Profile]]:
+        """构建会话索引，同一配置组通过多个范围选中同一个群时只计算一次。
+
+        Args:
+            analysis_only: 跳过只补充本地消息名单的组，避免改变定时和增量行为。
+
+        Returns:
+            按配置组优先级排列的会话索引。
+        """
         result: dict[str, list[Profile]] = {}
         for profile in self.profiles:
+            if (
+                analysis_only
+                and profile.include
+                and all(key.startswith("history_") for key in profile.include)
+                and not profile.rule.model_dump(exclude_none=True)
+                and not profile.options.model_dump(exclude_none=True)
+            ):
+                continue
             if profile.enabled:
                 members = {
                     sid
@@ -276,6 +301,7 @@ class State(PlanModel):
 
 class Decision(PlanModel):
     allowed: bool
+    save_history: bool | None = None
     auto: bool
     times: list[str]
     mode: Mode
