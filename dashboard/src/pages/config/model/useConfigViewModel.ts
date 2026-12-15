@@ -371,7 +371,7 @@ export function useConfigViewModel(onConfigSaved?: () => void | Promise<void>) {
         const value = draft?.[fieldKey] === undefined ? item.default : draft[fieldKey];
         const hint =
           fieldKey === "persist_only_allowed_groups"
-            ? "只影响 Telegram、QQ 官方机器人和 Satori 等平台的本地历史。开启后，基础权限外的群不再缓存新消息，重新放行也无法自动补回。关闭时，宿主启用插件的群即使不能分析也会缓存。只想停发日报，请在单群设置中选择「仅手动」。"
+            ? "只影响 Telegram、QQ 官方机器人和 Satori 等平台的本地聊天记录。开启后，插件不再保存白名单外或黑名单内的群消息。关闭后，插件也会保存这些群的新消息，但仍不会为它们生成日报。只想停发日报，请在单群设置中选择「仅手动」。"
             : fieldKey.endsWith("group_list_mode")
               ? groupListHint(fieldKey, value, draft?.[fieldKey.replace(/_mode$/, "")])
               : undefined;

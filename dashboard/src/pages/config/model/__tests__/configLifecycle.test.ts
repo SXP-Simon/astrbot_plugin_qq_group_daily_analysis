@@ -178,7 +178,7 @@ it("群权限按草稿解释空名单和继承，中文标签和原始选项都�
   act(() => result.current.handleFieldChange("basic", "group_list_mode", "whitelist"));
   expect(mode()?.schema.hint).toContain("白名单为空");
   act(() => result.current.handleFieldChange("basic", "group_list", ["123"]));
-  expect(mode()?.schema.hint).toContain("只有名单内");
+  expect(mode()?.schema.hint).toContain("只有白名单内的群能手动发起分析或按计划生成日报");
   for (const term of ["白名单", "whitelist"]) {
     act(() => result.current.setSearchQuery(term));
     expect(mode()?.value).toBe("whitelist");
@@ -187,7 +187,7 @@ it("群权限按草稿解释空名单和继承，中文标签和原始选项都�
 });
 
 it.each([
-  ["scheduled_group_list_mode", "inherit", [], "基础权限"],
+  ["scheduled_group_list_mode", "inherit", [], "基础设置中允许分析的群"],
   ["scheduled_group_list_mode", "whitelist", [], "默认没有群自动参与"],
   ["incremental_group_list_mode", "whitelist", [], "默认使用全量分析"],
   ["incremental_group_list_mode", "blacklist", ["123"], "其余群用增量"],
