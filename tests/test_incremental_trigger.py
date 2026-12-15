@@ -71,18 +71,25 @@ class FakePlugin:
         self.data[key] = value
 
 
-async def wait_for_task_completion(coordinator, state_key):
-    """等待指定群的分析任务退出。
+async def wait_for_task_completion(
+    coordinator: IncrementalTriggerCoordinator, state_key: str
+) -> None:
+    """等待指定群的分析任务及接续批次完成计数写入。
 
     Args:
         coordinator: 增量触发协调器。
         state_key: 群状态键。
+
+    Raises:
+        AssertionError: 任务超时或退出后仍被登记为运行中。
     """
-    for _ in range(100):
-        if state_key not in coordinator._analysis_tasks:
-            return
-        await asyncio.sleep(0)
-    raise AssertionError("增量分析任务未按预期结束")
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 2
+    while task := coordinator._analysis_tasks.get(state_key):
+        # 移出名单会主动取消当前任务，等待结束时保留它的取消状态。
+        done, _ = await asyncio.wait({task}, timeout=deadline - loop.time())
+        assert done, "增量分析任务未按预期结束"
+        assert coordinator._analysis_tasks.get(state_key) is not task, "已结束的任务未清理"
 
 
 def test_message_count_threshold_triggers_once_and_consumes_count():
