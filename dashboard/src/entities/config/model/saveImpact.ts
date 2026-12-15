@@ -1,4 +1,4 @@
-import { historyScope } from "./historyScope";
+import { historyScope, type HistoryBook } from "./historyScope";
 
 export type SaveImpact = { title: string; sid?: string; notes: string[] };
 type Config = Record<string, Record<string, unknown>>;
@@ -44,12 +44,12 @@ export function formatChange(oldValue: unknown, newValue: unknown) {
   return label(before) + " → " + label(after) + (after.length > 1 ? "。每种格式会分别发送。" : "");
 }
 
-export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
+export function configImpacts(saved: Config, draft: Config, book?: HistoryBook): SaveImpact[] {
   const changes: SaveImpact[] = [];
   const before = saved.basic ?? {},
     after = draft.basic ?? {};
-  const prior = historyScope(before);
-  const nextScope = historyScope(after);
+  const prior = historyScope(before, book);
+  const nextScope = historyScope(after, book);
   const { mode, groups } = nextScope;
   const changedMode = prior.mode !== mode;
   const followsAccess = !changedMode && (mode === "allowed" || mode === "extra");
@@ -151,6 +151,7 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
     const notes: string[] = [];
     if (changedMode) {
       notes.push(prior.label + " → " + nextScope.label);
+      if (nextScope.sources.length) notes.push("已计入配置组　" + nextScope.sources.join("、"));
       if (groups.length)
         notes.push(
           (mode === "blacklist" ? "不保存" : mode === "extra" ? "额外保存" : "只保存") +

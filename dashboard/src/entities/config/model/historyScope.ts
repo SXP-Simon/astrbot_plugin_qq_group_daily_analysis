@@ -1,3 +1,7 @@
+import type { components } from "@/shared/api/generated/schema";
+
+export type HistoryBook = components["schemas"]["GroupBook"];
+
 export const historyModes = {
   allowed: { label: "只保存允许分析的群", key: "" },
   all: { label: "保存所有群", key: "" },
@@ -15,7 +19,7 @@ export function historyMode(value: unknown): HistoryMode {
     : "allowed";
 }
 
-export function historyScope(basic: Record<string, unknown> = {}) {
+export function historyScope(basic: Record<string, unknown> = {}, book?: HistoryBook) {
   const mode = historyMode(basic.history_save_mode);
   const { key, label } = historyModes[mode];
   const raw = key && basic[key];
@@ -29,7 +33,21 @@ export function historyScope(basic: Record<string, unknown> = {}) {
         ),
       ].sort()
     : [];
-  return { mode, groups, label };
+  const sources: string[] = [];
+  const members = new Set<string>();
+  if (key) {
+    for (const profile of book?.profiles ?? []) {
+      if (!profile.enabled || !profile.include?.includes(key)) continue;
+      for (const id of profile.scopes) {
+        const scope = book?.scopes?.[id];
+        if (!scope?.enabled || !scope.members.length) continue;
+        for (const sid of scope.members) members.add(sid);
+        if (!sources.includes(profile.name)) sources.push(profile.name);
+      }
+    }
+  }
+  const merged = new Set([...groups, ...members]);
+  return { mode, groups: [...merged].sort(), label, key, sources, profileCount: members.size };
 }
 
 export function savesMessages(mode: HistoryMode, allowed: boolean, listed: boolean) {

@@ -102,3 +102,29 @@ it("只改分析名单时，独立保存范围不出现停存提示", () => {
   const changes = configImpacts({ basic }, { basic: { ...basic, group_list: ["A"] } });
   expect(changes[0].notes.join()).not.toContain("停止保存");
 });
+
+it("移除仍由配置组覆盖的手填会话不误报，切换模式列出启用组", () => {
+  const sid = "one:GroupMessage:1";
+  const book = {
+    scopes: { a: { name: "开发", enabled: true, members: [sid] } },
+    profiles: [
+      {
+        id: "p",
+        name: "技术日报",
+        scopes: ["a"],
+        enabled: true,
+        include: ["history_only_groups" as const],
+      },
+    ],
+  };
+  const basic = { history_save_mode: "whitelist" };
+  expect(
+    configImpacts({ basic: { ...basic, history_only_groups: [sid] } }, { basic }, book),
+  ).toEqual([]);
+  const notes = configImpacts({}, { basic }, book)[0].notes.join();
+  expect(notes).toContain("技术日报");
+  expect(notes).toContain(sid);
+  expect(notes).not.toContain("名单为空");
+  book.scopes.a.enabled = false;
+  expect(configImpacts({}, { basic }, book)[0].notes.join()).toContain("名单为空");
+});
