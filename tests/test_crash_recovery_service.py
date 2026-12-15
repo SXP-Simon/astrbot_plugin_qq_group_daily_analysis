@@ -58,9 +58,12 @@ async def test_recover_crashed_tasks_empty(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("sent", [True, False])
 async def test_recover_crashed_tasks_same_day_dispatches(
-    mock_trace_store, mock_checkpoint_store, mock_analysis_service, mock_dispatcher
+    mock_trace_store, mock_checkpoint_store, mock_analysis_service, mock_dispatcher, sent
 ):
+    """恢复分析后根据实际投递结果标记终态。"""
+    mock_dispatcher.dispatch.return_value = sent
     today = dt.datetime.now()
     started_at = today.timestamp()
     today_str = today.strftime("%Y-%m-%d")
@@ -92,7 +95,11 @@ async def test_recover_crashed_tasks_same_day_dispatches(
     )
     result = await service.recover_crashed_tasks()
 
-    assert result == {"recovered": 1, "archived": 0, "aborted": 0}
+    assert result == {"recovered": int(sent), "archived": 0, "aborted": int(not sent)}
+    transition = mock_trace_store.transition_trace_status.call_args.kwargs
+    assert transition["event"] == (TaskEvent.SUCCEED if sent else TaskEvent.FAIL)
+    if not sent:
+        assert transition["error_stage"] == AnalysisStage.DISPATCH_REPORT.value
     mock_analysis_service.resume_analysis.assert_awaited_once_with(
         trace_id="trace_today_1",
         group_id="123456",
@@ -109,6 +116,33 @@ async def test_recover_crashed_tasks_same_day_dispatches(
         },
         "aiocqhttp",
     )
+
+
+@pytest.mark.asyncio
+async def test_confirmed_delivery_finishes_without_replaying(
+    mock_trace_store, mock_checkpoint_store, mock_analysis_service, mock_dispatcher
+):
+    """发送确认已落盘时，即使快照已清理也只补记终态。"""
+    mock_trace_store.get_crashed_traces_on_startup.return_value = [
+        {
+            "trace_id": "delivered_before_exit",
+            "group_id": "123",
+            "platform": "one",
+            "trigger_type": "auto",
+            "extra": {
+                "confirmed_report_formats": ["text"],
+                "report_delivery_complete": True,
+            },
+        }
+    ]
+    service = CrashRecoveryService(
+        mock_trace_store, mock_checkpoint_store, mock_analysis_service, mock_dispatcher
+    )
+    result = await service.recover_crashed_tasks()
+    assert result == {"recovered": 1, "archived": 0, "aborted": 0}
+    mock_analysis_service.resume_analysis.assert_not_awaited()
+    mock_dispatcher.dispatch.assert_not_awaited()
+    assert mock_trace_store.transition_trace_status.call_args.kwargs["event"] == TaskEvent.SUCCEED
 
 
 @pytest.mark.asyncio

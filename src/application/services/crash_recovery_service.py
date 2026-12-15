@@ -18,6 +18,7 @@ from ...domain.value_objects.task_event import TaskEvent
 from ...domain.value_objects.task_status import TaskStatus
 from ...shared.constants import PROCESS_BOOT_ID, AnalysisStage
 from ...shared.trace_context import TraceContext
+from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .task_lifecycle_service import TaskLifecycleService
 
@@ -100,6 +101,25 @@ class CrashRecoveryService:
             group_id = str(trace_dict.get("group_id", "") or "")
             platform_id = str(trace_dict.get("platform", "") or "")
             trigger_type = str(trace_dict.get("trigger_type", "") or "manual")
+            extra = trace_dict.get("extra")
+            confirmed = (
+                extra.get("confirmed_report_formats")
+                if is_string_mapping(extra)
+                else None
+            )
+            if (
+                is_object_list(confirmed)
+                and confirmed
+                and is_string_mapping(extra)
+                and extra.get("report_delivery_complete") is True
+            ):
+                # 投递已全部确认，进程只差最后一次状态提交。无需恢复分析或重新发送。
+                await asyncio.to_thread(
+                    self._transition_trace, trace_id, TaskEvent.SUCCEED
+                )
+                recovered_count += 1
+                logger.info(f"[CrashRecovery] 任务 {trace_id} 已投递，仅补记完成状态")
+                continue
             started_at = trace_dict.get("started_at")
             started_at_ts = (
                 float(started_at) if isinstance(started_at, (int, float)) else None
@@ -167,6 +187,15 @@ class CrashRecoveryService:
 
                     is_same_day = task_date_str == today_date_str
 
+                    if is_object_list(confirmed) and confirmed:
+                        trace = TraceContext.get_or_create(
+                            trace_id=trace_id,
+                            group_id=group_id,
+                            platform=platform_id,
+                            trigger_type=trigger_type,
+                            auto_bind=True,
+                        )
+                        trace.metadata["confirmed_report_formats"] = confirmed
                     result = await self.analysis_service.resume_analysis(
                         trace_id=trace_id,
                         group_id=group_id,
@@ -186,11 +215,24 @@ class CrashRecoveryService:
                                 and self.report_dispatcher
                                 and isinstance(analysis_result, dict)
                             ):
-                                await self.report_dispatcher.dispatch(
+                                # 续跑默认标识为 resume，再次中断时仍应按原触发方式对账。
+                                if active := TraceContext.current():
+                                    active.trigger_type = trigger_type
+                                sent = await self.report_dispatcher.dispatch(
                                     group_id,
                                     cast("AnalysisResultPayload", analysis_result),
                                     actual_platform_id,
                                 )
+                                if not sent:
+                                    await asyncio.to_thread(
+                                        self._transition_trace,
+                                        trace_id,
+                                        TaskEvent.FAIL,
+                                        error_stage=AnalysisStage.DISPATCH_REPORT.value,
+                                        error_message="分析已恢复，但报告未能投递到群聊",
+                                    )
+                                    aborted_count += 1
+                                    continue
                                 logger.info(
                                     f"[CrashRecovery] 任务 {trace_id} (群 {group_id}) 当天自愈恢复成功并已投递群聊"
                                 )
@@ -239,7 +281,7 @@ class CrashRecoveryService:
                 aborted_count += 1
 
         logger.info(
-            f"[CrashRecovery] 开机对账完成：恢复并投递 {recovered_count} 条，静默归档 {archived_count} 条，回收/失败 {aborted_count} 条"
+            f"[CrashRecovery] 开机对账完成：已恢复 {recovered_count} 条，静默归档 {archived_count} 条，回收/失败 {aborted_count} 条"
         )
         return {
             "recovered": recovered_count,
