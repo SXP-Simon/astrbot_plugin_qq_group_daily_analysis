@@ -1,4 +1,7 @@
 import {
+  formatChange,
+  uploads,
+  uploadNames,
   historyGap,
   keepHistory,
   pendingCount,
@@ -14,7 +17,7 @@ export function planImpacts(rows: Row[], limited: boolean, defaults?: Options): 
     if (before.allowed !== after.allowed) {
       notes.push(
         after.allowed
-          ? "恢复基础权限，可手动分析。依赖本地历史的平台无法自动补回未缓存的消息。"
+          ? "恢复基础权限，可手动分析。" + (limited ? "此前未保存的消息不会自动补回。" : "")
           : "失去基础权限，不能再发起手动或自动分析。" + (limited ? historyGap : keepHistory),
       );
     }
@@ -30,39 +33,38 @@ export function planImpacts(rows: Row[], limited: boolean, defaults?: Options): 
           (newTimes.length ? "满足分析条件后会尝试向群里发送报告。" : ""),
       );
     }
-    if (before.volume && !after.volume) notes.push(pendingCount);
+    if (before.volume && !after.volume) notes.push("停止按消息量分批分析。" + pendingCount);
+    if (after.volume && (!before.volume || before.batch !== after.batch)) {
+      notes.push(
+        before.volume
+          ? "每批消息数　" + before.batch + " → " + after.batch + " 条。"
+          : "开始按消息量分析，每 " + after.batch + " 条一批。",
+      );
+    }
     if (
       after.volume &&
       (!before.volume ||
-        before.batch !== after.batch ||
         before.immediate !== after.immediate ||
-        (!newTimes.length && oldTimes.length))
+        (after.immediate && !newTimes.length && oldTimes.length))
     ) {
       notes.push(
-        "每累计 " +
-          after.batch +
-          " 条消息触发增量分析。" +
-          (after.immediate
-            ? "每批完成后会尝试立即发群，不受定时报告时间限制。"
-            : "只保存批次，不会每批发群。"),
+        after.immediate
+          ? "每批完成后会尝试立即发群，不受定时报告时间限制。"
+          : "每批只保存分析结果，不立即发群。",
       );
     }
     if (after.allowed) {
       const oldFormat = before.options?.output_format ?? defaults?.output_format;
       const newFormat = after.options?.output_format ?? defaults?.output_format;
-      if (JSON.stringify(oldFormat) !== JSON.stringify(newFormat))
-        notes.push("报告格式将改变。选择多种格式时，群里可能收到多条消息。");
-      const upload = [
-        "enable_group_file_upload",
-        "enable_group_album_upload",
-        "enable_comic_album_upload",
-      ] as const;
-      if (
-        upload.some(
-          (k) => !(before.options?.[k] ?? defaults?.[k]) && (after.options?.[k] ?? defaults?.[k]),
+      const formats = formatChange(oldFormat, newFormat);
+      if (formats) notes.push("报告格式　" + formats);
+      for (const key of uploads) {
+        if (
+          !(before.options?.[key] ?? defaults?.[key]) &&
+          (after.options?.[key] ?? defaults?.[key])
         )
-      )
-        notes.push("报告或漫画可能额外保存到群文件或群相册。");
+          notes.push("开启" + uploadNames[key] + "，群成员可查看副本。");
+      }
       if (
         !(before.options?.enable_auto_daily_comic ?? defaults?.enable_auto_daily_comic) &&
         (after.options?.enable_auto_daily_comic ?? defaults?.enable_auto_daily_comic)
