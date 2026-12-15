@@ -1,8 +1,25 @@
 # 更新日志 (CHANGELOG)
 
-## [未发布] - 按群配置分析计划、模型和报告，支持临时调试
+## [v6.2.0] - 按群配置分析计划与报告，支持临时调试和 Telegram 原图发送
 
 **升级后可以继续使用原来的群名单和报告时间，无需重新建组。** 想给个别群改时间、为不同群选模型，或只测试一轮时，打开插件 WebUI「配置 → 定时分析设置 → 从这里开始」。相关需求见 [#321](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/issues/321)，操作示例和截图见 [#322](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/322)。
+
+### Telegram 原图发送与 QQ 官方机器人设置
+
+* Telegram 群里的长图小字看不清时，可在「配置 → 平台专属设置」开启「Telegram · 图片以文件形式发送」。报告长图和群漫画会优先以文档发送原图，失败时回退为图片消息。开关默认关闭，升级后仍按原方式发送。 [#319](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/319)
+* QQ 官方机器人及 Webhook 的「启用群聊概览图」也移到「平台专属设置」，沿用已有选择。两个平台的开关独立生效。
+
+### 手动群漫画与通用生图
+
+* 修复手动执行 `/群漫画` 时，长时间等待模型或绘图导致任务被提前回收、模型超时被误报为「拉取聊天记录失败」的问题。任务详情会标出实际失败的阶段，便于区分模型、绘图和投递问题。 [#318](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/318)
+* 使用通用生图的用户可继续选择 `general_plugin`。通用生图 v2.2.0 起需要 AstrBot 4.30.4 或更高版本，插件优先调用 `image-generation` 服务，旧版仍可使用原接口。
+* 手动和定时绘图按各自的调用身份检查额度。停止任务或等待超时时，插件会请求取消对应的外部绘图任务。已提交给绘图供应商的请求仍可能计费。
+
+### 控制台与在线演示
+
+* 总览可对照今日累计分析次数与昨日全天数据，宽屏还显示近七天趋势。悬停或用键盘聚焦服务商时，消耗数据在环图中央显示。手机端可直接在执行阶段下方查看详情，刷新后保留收起状态。 [#316](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/316)
+* 分析记录弱化触发方式的颜色，突出执行状态。统计页增加平台图标，报告列表突出预览入口，群漫画使用独立的书页图标，方便与图片报告区分。存储空间概览卡片的描边和阴影与总览保持一致。 [#314](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/314) · [群漫画图标](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/commit/56ae7afa0b8771aa25bdc5660dd344fa225513c4) · [存储概览](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/commit/d5b3e021d7af52e007d6f607fdaa764d8817d02b)
+* [展示首页](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/) 可切换日报模板、查看完整报告和群漫画。图片优先从 CDN 加载，失败时依次尝试 GitHub 原图和本站副本。[在线控制台](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/) 补齐了常用群聊、增量批次和任务详情的演示数据。展示页与模拟数据不随插件安装。 [#316](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/316) · [#317](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/317)
 
 ### 给一个群改时间，或给一批群安排日报
 
