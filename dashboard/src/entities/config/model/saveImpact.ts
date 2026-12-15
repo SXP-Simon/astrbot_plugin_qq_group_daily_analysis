@@ -2,102 +2,179 @@ export type SaveImpact = { title: string; sid?: string; notes: string[] };
 type Config = Record<string, Record<string, unknown>>;
 
 export const historyGap =
-  "Telegram、QQ 官方机器人和 Satori 等依赖本地历史的平台会漏存这段消息。已有记录不会因此删除，重新放行后也不会自动补回，后续报告可能缺少内容。";
+  "Telegram、QQ 官方机器人和 Satori 等平台将停止保存这些群的新消息。已有记录保留，重新放行后不会自动补回这段消息。";
 export const keepHistory =
-  "宿主仍启用插件时，未获分析权限的群也可能继续写入本地历史。缓存消息不会授予分析权限。";
-export const pendingCount = "退出增量分析的群可能清空未满一批的计数，已存聊天记录不受影响。";
+  "在 Telegram、QQ 官方机器人和 Satori 等平台，只要插件仍启用，这些群的新消息就会继续写入本地历史，但不会授予分析权限。";
+export const pendingCount = "未满一批的计数可能清零，已保存的聊天记录保留。";
 
-function listKey(value: unknown) {
-  return JSON.stringify(
-    [
-      ...new Set(
-        Array.isArray(value)
-          ? value
-              .map(String)
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [],
-      ),
-    ].sort(),
-  );
+function entries(value: unknown) {
+  return [
+    ...new Set(
+      Array.isArray(value)
+        ? value
+            .map(String)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
+    ),
+  ].sort();
+}
+
+const modeNames: Record<string, string> = {
+  none: "不限制",
+  inherit: "跟随上级",
+  whitelist: "白名单",
+  blacklist: "黑名单",
+};
+export const uploadNames = {
+  enable_group_file_upload: "报告上传到群文件",
+  enable_group_album_upload: "报告上传到群相册",
+  enable_comic_album_upload: "漫画上传到群相册",
+} as const;
+export const uploads = Object.keys(uploadNames) as (keyof typeof uploadNames)[];
+
+export function formatChange(oldValue: unknown, newValue: unknown) {
+  const names: Record<string, string> = { image: "图片", text: "文本", html: "HTML" };
+  const before = entries(oldValue),
+    after = entries(newValue);
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  const label = (formats: string[]) => formats.map((f) => names[f] ?? f).join("、") || "未指定";
+  return label(before) + " → " + label(after) + (after.length > 1 ? "。每种格式会分别发送。" : "");
 }
 
 export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
   const changes: SaveImpact[] = [];
   const before = saved.basic ?? {},
     after = draft.basic ?? {};
-  function listChanged(section: string, key: string, fallback: string) {
+  const limited = after.persist_only_allowed_groups === true;
+  const wasLimited = before.persist_only_allowed_groups === true;
+  for (const [section, key, title, fallback] of [
+    ["basic", "group_list", "群聊权限", "none"],
+    ["auto_analysis", "scheduled_group_list", "默认自动分析范围", "whitelist"],
+    ["incremental", "incremental_group_list", "默认增量分析范围", "whitelist"],
+  ] as const) {
     const prev = saved[section] ?? {},
       next = draft[section] ?? {};
-    const mode = next[key + "_mode"] ?? fallback;
-    return (
-      (prev[key + "_mode"] ?? fallback) !== mode ||
-      ((mode === "whitelist" || mode === "blacklist") && listKey(prev[key]) !== listKey(next[key]))
-    );
-  }
-  const permission = listChanged("basic", "group_list", "none");
-  const limited = after.persist_only_allowed_groups === true;
-  const restricted = after.group_list_mode === "whitelist" || after.group_list_mode === "blacklist";
-  if (permission || (restricted && limited !== (before.persist_only_allowed_groups === true))) {
+    const from = String(prev[key + "_mode"] ?? fallback),
+      to = String(next[key + "_mode"] ?? fallback);
+    const old = entries(prev[key]),
+      current = entries(next[key]);
+    const added = current.filter((v) => !old.includes(v)),
+      removed = old.filter((v) => !current.includes(v));
+    const filtered = to === "whitelist" || to === "blacklist";
+    const switched = from !== to;
+    if (!switched && (!filtered || (!added.length && !removed.length))) continue;
     const notes: string[] = [];
-    if (after.group_list_mode === "whitelist" && listKey(after.group_list) === "[]")
-      notes.push("手填白名单为空。如果没有启用的配置组补充基础名单，所有群都将无法分析。");
-    if (permission && !notes.length)
-      notes.push("新放行的群可按现有计划自动分析和发群。被排除的群将不能发起手动或自动分析。");
-    if (restricted)
-      notes.push(limited ? "未通过基础权限的群将停止缓存新消息。" + historyGap : keepHistory);
+    if (filtered) {
+      if (added.length) notes.push("加入名单　" + added.join("、"));
+      if (removed.length) notes.push("移出名单　" + removed.join("、"));
+    }
+    const narrows = switched
+      ? filtered && (to === "whitelist" || current.length > 0 || from === "whitelist")
+      : (to === "whitelist" ? removed : added).length > 0;
+    const expands = switched
+      ? from !== "none" && from !== "inherit"
+      : (to === "whitelist" ? added : removed).length > 0;
+    if (section === "basic") {
+      if (switched || (!current.length && to === "whitelist")) {
+        if (to === "whitelist")
+          notes.push(
+            current.length
+              ? "只有白名单内的群可分析。"
+              : "手填白名单为空。若配置组也没有补充名单，所有群都将无法分析。",
+          );
+        else if (to === "blacklist") notes.push("黑名单内的群将不能使用分析。");
+        else notes.push("宿主已启用插件的群都可分析。");
+      } else {
+        if (narrows)
+          notes.push(
+            to === "whitelist"
+              ? "移出的群将无法分析，除非配置组仍将它们列入白名单。"
+              : "新加入黑名单的群将无法分析。",
+          );
+        if (expands)
+          notes.push(
+            to === "whitelist"
+              ? "新加入白名单的群可按现有计划分析。"
+              : "移出黑名单且未被其他规则排除的群可恢复分析。",
+          );
+      }
+      if (narrows && limited && wasLimited) notes.push("被排除的群将出现历史空档。" + historyGap);
+      if (expands && wasLimited && limited)
+        notes.push("重新放行的群会继续保存新消息，之前缺失的消息不会自动补回。");
+    } else {
+      const range =
+        to === "whitelist" ? "名单内的群" : to === "blacklist" ? "名单外的群" : "通过上级筛选的群";
+      if (section === "auto_analysis")
+        notes.push("跟随此设置时，" + range + "会自动参与分析，仍需通过基础权限。");
+      else {
+        notes.push("跟随此设置时，" + range + "按消息量分批分析。");
+        if (narrows) notes.push("切回全量的群，" + pendingCount);
+      }
+    }
     changes.push({
-      title: permission
-        ? "群聊权限与消息缓存"
-        : limited
-          ? "仅缓存允许分析的群"
-          : "扩大消息缓存范围",
+      title: title + " · " + (switched ? modeNames[from] + " → " : "") + modeNames[to],
       notes,
     });
   }
-  if (
-    Number(after.local_history_max_messages) < Number(before.local_history_max_messages ?? 10000)
-  ) {
+  const restricted = after.group_list_mode === "whitelist" || after.group_list_mode === "blacklist";
+  if (restricted && limited !== wasLimited) {
+    changes.push(
+      limited
+        ? { title: "停止缓存未通过基础权限的群", notes: [historyGap] }
+        : { title: "恢复缓存未通过基础权限的群", notes: [keepHistory] },
+    );
+  }
+  const oldLimit = Number(before.local_history_max_messages ?? 10000);
+  if (Number(after.local_history_max_messages) < oldLimit) {
     changes.push({
-      title: "缩短本地历史",
-      notes: [
-        "支持历史上限的宿主在后续写入时可能清理每群超过 " +
-          String(after.local_history_max_messages) +
-          " 条的旧消息。调高上限无法恢复已清理的记录。",
-      ],
+      title:
+        "每群历史上限 · " + oldLimit + " → " + String(after.local_history_max_messages) + " 条",
+      notes: ["支持此上限的宿主下次写入时可能清理最旧的消息。调高上限无法恢复。"],
     });
   }
-  const scheduled = listChanged("auto_analysis", "scheduled_group_list", "whitelist");
-  const incremental = listChanged("incremental", "incremental_group_list", "whitelist");
-  const notes: string[] = [];
-  if (scheduled) notes.push("定时名单会改变默认自动参与范围。计划或单群设置可单独指定参与方式。");
-  if (
-    listKey(saved.auto_analysis?.auto_analysis_time) !==
-    listKey(draft.auto_analysis?.auto_analysis_time)
-  )
-    notes.push("跟随默认时间的群将使用新时间。清空时间只停止定时报告，消息量触发仍可能运行。");
-  if (incremental) notes.push("增量名单会改变默认分析方式。进入增量的群将按消息量分批分析。");
+  const oldTimes = entries(saved.auto_analysis?.auto_analysis_time ?? ["23:00"]),
+    newTimes = entries(draft.auto_analysis?.auto_analysis_time ?? ["23:00"]);
+  if (oldTimes.join() !== newTimes.join())
+    changes.push({
+      title: "默认报告时间（服务器时间）",
+      notes: [
+        (oldTimes.join("、") || "无") + " → " + (newTimes.join("、") || "无"),
+        newTimes.length
+          ? "只有跟随默认时间的群使用新时间。"
+          : "跟随默认时间的群停止定时报告，消息量触发仍可运行。",
+      ],
+    });
   const next = draft.incremental ?? {},
     prev = saved.incremental ?? {};
   if (
     (next.incremental_report_immediately === true) !==
     (prev.incremental_report_immediately === true)
   )
-    notes.push(
+    changes.push(
       next.incremental_report_immediately
-        ? "跟随此项的增量群每完成一批就会尝试发群，无需等到报告时间。只想测试时，请使用「预览与调试」。"
-        : "跟随此项的增量群不再每批立即发群，定时报告仍按计划执行。",
+        ? {
+            title: "开启增量立即报告",
+            notes: ["跟随此设置的增量群每完成一批就会尝试发群，不等定时时间。"],
+          }
+        : { title: "关闭增量立即报告", notes: ["跟随此设置的群不再每批发群，定时报告保留。"] },
     );
-  if (permission || scheduled || incremental) notes.push(pendingCount);
   if (
     (prev.incremental_min_messages ?? 300) !== (next.incremental_min_messages ?? 300) &&
     next.incremental_report_immediately === true
   )
-    notes.push("调整每批消息数会改变立即报告的触发频率。");
-  if (notes.length) changes.push({ title: "自动分析与报告", notes });
-  const delivery: string[] = [];
-  if (listKey(before.output_format ?? ["image"]) !== listKey(after.output_format ?? ["image"]))
-    delivery.push("跟随默认格式的群将使用新格式。同一份报告选择多种格式时，群里可能收到多条消息。");
+    changes.push({
+      title: "立即报告的触发频率",
+      notes: [
+        "跟随默认批次的增量群从每 " +
+          String(prev.incremental_min_messages ?? 300) +
+          " 条改为每 " +
+          String(next.incremental_min_messages ?? 300) +
+          " 条触发。",
+      ],
+    });
+  const formats = formatChange(before.output_format ?? ["image"], after.output_format ?? ["image"]);
+  if (formats) changes.push({ title: "默认报告格式", notes: [formats] });
   if (
     draft.daily_comic?.enable_daily_comic === true &&
     draft.daily_comic?.enable_auto_daily_comic !== false &&
@@ -106,13 +183,15 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
       saved.daily_comic?.enable_auto_daily_comic !== false
     )
   )
-    delivery.push("允许自动漫画的群可能额外调用绘图服务并收到漫画。");
-  if (
-    ["enable_group_file_upload", "enable_group_album_upload", "enable_comic_album_upload"].some(
-      (k) => draft.qq_group_upload?.[k] === true && saved.qq_group_upload?.[k] !== true,
-    )
-  )
-    delivery.push("支持上传的平台可能将报告或漫画另存到群文件或群相册，群成员可查看。");
-  if (delivery.length) changes.push({ title: "群里可见的内容", notes: delivery });
+    changes.push({
+      title: "开启自动漫画",
+      notes: ["允许自动漫画的群可能额外调用绘图服务并收到漫画。"],
+    });
+  for (const key of uploads)
+    if (draft.qq_group_upload?.[key] === true && saved.qq_group_upload?.[key] !== true)
+      changes.push({
+        title: uploadNames[key],
+        notes: ["支持此功能的群会额外保留一份副本，群成员可查看。"],
+      });
   return changes;
 }

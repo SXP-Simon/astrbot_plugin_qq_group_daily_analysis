@@ -34,3 +34,39 @@ it("区分停止缓存、放宽缓存、减少保留量和立即发群", () => {
   expect(impact[0].notes.join()).toContain("无法恢复");
   expect(impact[1].notes.join()).toContain("每完成一批");
 });
+
+it("只提示本次变更的方向、条目及后果", () => {
+  const basic = {
+    group_list_mode: "whitelist",
+    group_list: ["保留群"],
+    persist_only_allowed_groups: true,
+  };
+  const more = { ...basic, group_list: ["保留群", "新增群"] };
+  const added = configImpacts({ basic }, { basic: more });
+  expect(added).toHaveLength(1);
+  expect(added[0].notes.join()).toContain("新增群");
+  expect(added[0].notes.join()).not.toMatch(/未满一批|保留群|停止保存/);
+  const removed = configImpacts({ basic: more }, { basic });
+  expect(removed[0].notes.join()).toContain("停止保存");
+  expect(removed[0].notes.join()).not.toMatch(/恢复缓存|未满一批/);
+  const cache = configImpacts(
+    { basic },
+    { basic: { ...basic, persist_only_allowed_groups: false } },
+  );
+  expect(cache).toHaveLength(1);
+  expect(cache[0].title).toContain("恢复缓存");
+  expect(cache[0].notes.join()).not.toMatch(/自动分析|清零|不会自动补回/);
+  const upload = configImpacts({}, { qq_group_upload: { enable_comic_album_upload: true } });
+  expect(upload[0].title).toBe("漫画上传到群相册");
+  expect(upload[0].notes.join()).not.toContain("群文件");
+});
+it("上调增量参与范围不提示旧计数丢失，缩小时才提醒", () => {
+  const a = {
+    incremental: { incremental_group_list_mode: "whitelist", incremental_group_list: [] },
+  };
+  const b = {
+    incremental: { incremental_group_list_mode: "whitelist", incremental_group_list: ["123"] },
+  };
+  expect(configImpacts(a, b)[0].notes.join()).not.toContain("清零");
+  expect(configImpacts(b, a)[0].notes.join()).toContain("清零");
+});

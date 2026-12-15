@@ -27,10 +27,8 @@ export function SaveImpactDialog({
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-6">
             {grouped
-              ? "以下 " +
-                items.length +
-                " 个会话的常规规则会变化。临时调试单独生效，已开始的任务不会因此撤回。"
-              : "请核对长期设置。群成员仍可正常聊天，以下变化只涉及插件的处理方式。"}
+              ? "以下 " + items.length + " 个会话的常规设置将变化。"
+              : "请核对以下 " + items.length + " 项变化。确认前不会保存。"}
           </DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto px-5 divide-y divide-border">
