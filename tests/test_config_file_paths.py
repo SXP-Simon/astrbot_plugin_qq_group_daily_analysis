@@ -16,9 +16,7 @@ def file_roots(tmp_path, monkeypatch):
     plugin = tmp_path / "plugin"
     data.mkdir()
     plugin.mkdir()
-    from astrbot.api.star import StarTools
-
-    monkeypatch.setattr(StarTools, "get_data_dir", lambda _: data)
+    monkeypatch.setattr(route_module.StarTools, "get_data_dir", lambda _: data)
     monkeypatch.setattr(
         route_module,
         "__file__",

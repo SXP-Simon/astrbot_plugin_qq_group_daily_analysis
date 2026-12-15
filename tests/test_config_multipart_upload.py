@@ -17,7 +17,9 @@ class UploadedFiles(dict):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("async_read", [True, False])
-async def test_multipart_skips_invalid_lists_and_empty_files(file_roots, monkeypatch, async_read):
+async def test_multipart_skips_invalid_lists_and_empty_files(
+    file_roots, monkeypatch, async_read, tmp_path
+):
     reader = AsyncMock if async_read else Mock
     files = UploadedFiles({
         "invalid": object(),
@@ -34,3 +36,5 @@ async def test_multipart_skips_invalid_lists_and_empty_files(file_roots, monkeyp
     assert len(paths) == 1
     assert (file_roots[0] / paths[0]).read_bytes() == b"image"
     assert not list(file_roots[0].rglob("*empty.png"))
+    assert not (file_roots[1] / "files").exists()
+    assert not (tmp_path / "data" / "plugin_data").exists()

@@ -3,7 +3,7 @@
 from src.infrastructure.webui.routes.config_routes import _normalize_comic_references_for_save
 
 
-def test_reference_normalization_preserves_unrelated_dynamic_config(tmp_path):
+def test_reference_normalization_preserves_unrelated_dynamic_config():
     unrelated = ["data:image/png;base64,invalid", {"reference_images": [" untouched "]}]
     nested = {"reference_images": [" nested "]}
     character = {
@@ -15,7 +15,7 @@ def test_reference_normalization_preserves_unrelated_dynamic_config(tmp_path):
         "extension": unrelated,
         "daily_comic": {"comic_characters": [character, "保留旧节点"]},
     }
-    _normalize_comic_references_for_save(config, tmp_path)
+    _normalize_comic_references_for_save(config)
     assert character["__template_key"] == "character"
     assert character["reference_images"] == ["https://example.com/ref.png", None]
     assert config["extension"] == unrelated
@@ -23,8 +23,8 @@ def test_reference_normalization_preserves_unrelated_dynamic_config(tmp_path):
     assert config["daily_comic"]["comic_characters"][1] == "保留旧节点"
 
 
-def test_reference_normalization_preserves_explicit_template_and_non_list_value(tmp_path):
+def test_reference_normalization_preserves_explicit_template_and_non_list_value():
     character = {"__template_key": "custom", "reference_images": "legacy-path"}
     config = {"daily_comic": {"comic_characters": [character]}}
-    _normalize_comic_references_for_save(config, tmp_path)
+    _normalize_comic_references_for_save(config)
     assert character == {"__template_key": "custom", "reference_images": "legacy-path"}
