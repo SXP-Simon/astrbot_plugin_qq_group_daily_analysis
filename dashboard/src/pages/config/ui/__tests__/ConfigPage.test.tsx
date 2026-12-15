@@ -186,7 +186,7 @@ it("重新读取失败保留草稿但禁用编辑和保存，重试读取后恢�
 
 it("更改基础权限时先说明漏存风险，返回修改保留草稿，确认才写入", async () => {
   vi.mocked(fetchPluginConfig).mockResolvedValue({
-    config: { basic: { group_list_mode: "none", persist_only_allowed_groups: true } },
+    config: { basic: { group_list_mode: "none", history_save_mode: "allowed" } },
     schema: {
       basic: {
         type: "object",

@@ -1,3 +1,4 @@
+import { HistoryExample } from "./HistoryExample";
 import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
 import { configImpacts, type SaveImpact } from "@/entities/config/model/saveImpact";
 import { LoadingState } from "@/shared/ui/loading-state";
@@ -330,6 +331,7 @@ export function ConfigPage({ viewModel: vm }: ConfigPageProps) {
                         vm.handleFieldChange(vm.activeCategory, field.key, value)
                       }
                     />
+                    {field.key === "history_save_mode" && <HistoryExample value={field.value} />}
                   </div>
                 );
               })}
