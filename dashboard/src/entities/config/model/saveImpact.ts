@@ -1,10 +1,10 @@
 export type SaveImpact = { title: string; sid?: string; notes: string[] };
 type Config = Record<string, Record<string, unknown>>;
 
+const localPlatforms = "在 Telegram、QQ 官方机器人和 Satori 等平台，";
 export const historyGap =
-  "Telegram、QQ 官方机器人和 Satori 等平台将停止保存这些群的新消息。已有记录保留，重新放行后不会自动补回这段消息。";
-export const keepHistory =
-  "在 Telegram、QQ 官方机器人和 Satori 等平台，只要插件仍启用，这些群的新消息就会继续写入本地历史，但不会授予分析权限。";
+  localPlatforms + "插件会停止保存新消息。已有记录保留，这段时间的消息不会自动补回。";
+export const keepHistory = localPlatforms + "插件仍会把新消息保存在本地。";
 export const pendingCount = "未满一批的计数可能清零，已保存的聊天记录保留。";
 
 function entries(value: unknown) {
@@ -70,43 +70,47 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
       if (removed.length) notes.push("移出名单　" + removed.join("、"));
     }
     const narrows = switched
-      ? filtered && (to === "whitelist" || current.length > 0 || from === "whitelist")
+      ? to === "whitelist" || (to === "blacklist" && current.length > 0)
       : (to === "whitelist" ? removed : added).length > 0;
     const expands = switched
-      ? from !== "none" && from !== "inherit"
+      ? from === "whitelist" || (from === "blacklist" && old.length > 0)
       : (to === "whitelist" ? added : removed).length > 0;
     if (section === "basic") {
       if (switched || (!current.length && to === "whitelist")) {
         if (to === "whitelist")
           notes.push(
             current.length
-              ? "只有白名单内的群可分析。"
-              : "手填白名单为空。若配置组也没有补充名单，所有群都将无法分析。",
+              ? "只有白名单里的群能手动发起分析或按计划生成日报。"
+              : "白名单为空。如果配置组也没有添加群，所有群都不能手动发起分析或自动生成日报。",
           );
-        else if (to === "blacklist") notes.push("黑名单内的群将不能使用分析。");
-        else notes.push("宿主已启用插件的群都可分析。");
+        else if (to === "blacklist")
+          notes.push("黑名单里的群不能手动发起分析，也不会自动生成日报。");
+        else notes.push("已启用插件的群都能手动发起分析。是否自动生成日报取决于各群的计划。");
       } else {
         if (narrows)
           notes.push(
             to === "whitelist"
-              ? "移出的群将无法分析，除非配置组仍将它们列入白名单。"
-              : "新加入黑名单的群将无法分析。",
+              ? "移出的群不能再手动发起分析或自动生成日报，除非配置组仍将它们列入白名单。"
+              : "加入黑名单的群不能再手动发起分析，也不会自动生成日报。",
           );
         if (expands)
           notes.push(
             to === "whitelist"
-              ? "新加入白名单的群可按现有计划分析。"
-              : "移出黑名单且未被其他规则排除的群可恢复分析。",
+              ? "加入白名单的群能手动发起分析，也能按现有计划生成日报。"
+              : "移出黑名单且未被其他规则排除的群能手动发起分析，也能按现有计划生成日报。",
           );
       }
-      if (narrows && limited && wasLimited) notes.push("被排除的群将出现历史空档。" + historyGap);
+      if (narrows && limited && wasLimited)
+        notes.push(
+          localPlatforms + "插件会停止保存被排除群的新消息。已有记录保留，漏掉的消息不会自动补回。",
+        );
       if (expands && wasLimited && limited)
-        notes.push("重新放行的群会继续保存新消息，之前缺失的消息不会自动补回。");
+        notes.push("对现在可以分析的群，插件会从现在起保存新消息。之前漏掉的消息不会自动补回。");
     } else {
       const range =
         to === "whitelist" ? "名单内的群" : to === "blacklist" ? "名单外的群" : "通过上级筛选的群";
       if (section === "auto_analysis")
-        notes.push("跟随此设置时，" + range + "会自动参与分析，仍需通过基础权限。");
+        notes.push("跟随此设置时，" + range + "会自动参与分析。基础设置中禁止分析的群除外。");
       else {
         notes.push("跟随此设置时，" + range + "按消息量分批分析。");
         if (narrows) notes.push("切回全量的群，" + pendingCount);
@@ -119,11 +123,16 @@ export function configImpacts(saved: Config, draft: Config): SaveImpact[] {
   }
   const restricted = after.group_list_mode === "whitelist" || after.group_list_mode === "blacklist";
   if (restricted && limited !== wasLimited) {
-    changes.push(
-      limited
-        ? { title: "停止缓存未通过基础权限的群", notes: [historyGap] }
-        : { title: "恢复缓存未通过基础权限的群", notes: [keepHistory] },
-    );
+    const scope = after.group_list_mode === "whitelist" ? "白名单外" : "黑名单内";
+    changes.push({
+      title: (limited ? "停止保存" : "开始保存") + scope + "的群消息",
+      notes: limited
+        ? [historyGap]
+        : [
+            localPlatforms + "插件从现在起会把这些群的新消息存到本地。以前漏掉的消息不会自动补回。",
+            "这些群仍不能手动发起分析，也不会自动生成日报。",
+          ],
+    });
   }
   const oldLimit = Number(before.local_history_max_messages ?? 10000);
   if (Number(after.local_history_max_messages) < oldLimit) {

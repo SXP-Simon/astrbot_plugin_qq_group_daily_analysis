@@ -22,7 +22,7 @@ it("区分停止缓存、放宽缓存、减少保留量和立即发群", () => {
   const limited = { ...basic, persist_only_allowed_groups: true };
   expect(configImpacts({ basic }, { basic: limited })[0].notes.join()).toContain("不会自动补回");
   expect(configImpacts({ basic: limited }, { basic })[0].notes.join()).toContain(
-    "不会授予分析权限",
+    "仍不能手动发起分析，也不会自动生成日报",
   );
   const impact = configImpacts(
     { basic: { local_history_max_messages: 20000 } },
@@ -48,17 +48,28 @@ it("只提示本次变更的方向、条目及后果", () => {
   expect(added[0].notes.join()).not.toMatch(/未满一批|保留群|停止保存/);
   const removed = configImpacts({ basic: more }, { basic });
   expect(removed[0].notes.join()).toContain("停止保存");
-  expect(removed[0].notes.join()).not.toMatch(/恢复缓存|未满一批/);
+  expect(removed[0].notes.join()).not.toMatch(/开始保存|未满一批/);
   const cache = configImpacts(
     { basic },
     { basic: { ...basic, persist_only_allowed_groups: false } },
   );
   expect(cache).toHaveLength(1);
-  expect(cache[0].title).toContain("恢复缓存");
-  expect(cache[0].notes.join()).not.toMatch(/自动分析|清零|不会自动补回/);
+  expect(cache[0].title).toBe("开始保存白名单外的群消息");
+  expect(cache[0].notes.join()).toContain("以前漏掉的消息不会自动补回");
+  expect(cache[0].notes.join()).not.toMatch(/清零|授予分析权限|恢复缓存/);
   const upload = configImpacts({}, { qq_group_upload: { enable_comic_album_upload: true } });
   expect(upload[0].title).toBe("漫画上传到群相册");
   expect(upload[0].notes.join()).not.toContain("群文件");
+});
+it("黑名单内的群只改变消息保存方式，不会获得日报", () => {
+  const basic = { group_list_mode: "blacklist", group_list: ["123"] };
+  const limited = { ...basic, persist_only_allowed_groups: true };
+  const [on] = configImpacts({ basic }, { basic: limited });
+  expect(on.title).toBe("停止保存黑名单内的群消息");
+  expect(on.notes.join()).toContain("已有记录保留");
+  const [off] = configImpacts({ basic: limited }, { basic });
+  expect(off.title).toBe("开始保存黑名单内的群消息");
+  expect(off.notes.join()).toContain("不会自动生成日报");
 });
 it("上调增量参与范围不提示旧计数丢失，缩小时才提醒", () => {
   const a = {
