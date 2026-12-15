@@ -529,6 +529,9 @@ export function FieldRenderer({
           "scheduled_group_list",
           "incremental_group_list",
           "comic_group_list",
+          "history_extra_groups",
+          "history_only_groups",
+          "history_excluded_groups",
         ].includes(fieldKey);
       const add = () => {
         const next = newTag.trim();

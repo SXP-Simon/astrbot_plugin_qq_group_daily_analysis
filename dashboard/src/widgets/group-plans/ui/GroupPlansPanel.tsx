@@ -1,3 +1,4 @@
+import { historyScope } from "@/entities/config/model/historyScope";
 import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
 import { useState } from "react";
 import {
@@ -336,7 +337,7 @@ export function GroupPlansPanel({
   lists: Record<string, unknown>;
   dirty: boolean;
 }) {
-  const vm = useGroupPlans(profileProps.config?.basic?.persist_only_allowed_groups === true);
+  const vm = useGroupPlans(historyScope(profileProps.config?.basic));
   const [tab, setTab] = useState(0);
   const [confirmClose, askClose] = useState(false);
   const category = profileProps.category ?? "auto_analysis";

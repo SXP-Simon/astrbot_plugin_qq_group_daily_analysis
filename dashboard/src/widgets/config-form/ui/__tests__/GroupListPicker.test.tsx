@@ -76,20 +76,25 @@ it("群号已覆盖同号群，取消或读取失败时可以继续手填", asyn
   expect(screen.getByText("456")).toBeInTheDocument();
 });
 
-it.each(["group_list", "scheduled_group_list", "incremental_group_list", "comic_group_list"])(
-  "%s 提供选群入口",
-  (fieldKey) => {
-    render(
-      <FieldRenderer
-        fieldKey={fieldKey}
-        fieldSchema={{ type: "list" }}
-        value={[]}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("选择群聊")).toBeInTheDocument();
-  },
-);
+it.each([
+  "group_list",
+  "scheduled_group_list",
+  "incremental_group_list",
+  "comic_group_list",
+  "history_extra_groups",
+  "history_only_groups",
+  "history_excluded_groups",
+])("%s 提供选群入口", (fieldKey) => {
+  render(
+    <FieldRenderer
+      fieldKey={fieldKey}
+      fieldSchema={{ type: "list" }}
+      value={[]}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("选择群聊")).toBeInTheDocument();
+});
 
 it("权限选项显示中文，仍然保存原始值", () => {
   const change = vi.fn();

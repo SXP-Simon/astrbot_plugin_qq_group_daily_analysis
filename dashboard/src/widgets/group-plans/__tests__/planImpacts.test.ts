@@ -1,3 +1,4 @@
+import { historyScope } from "@/entities/config/model/historyScope";
 import { expect, it } from "vitest";
 import { planImpacts } from "@/widgets/group-plans/model/planImpacts";
 import type { Row } from "@/widgets/group-plans/model/useGroupPlans";
@@ -34,16 +35,19 @@ it("模型调整不拦截，清空时间仍提醒每批投递，退出增量提�
           effective: { ...regular, options: { ...emptyOptions, llm_provider_id: "test" } },
         },
       ],
-      true,
+      historyScope(),
     ),
   ).toEqual([]);
   const changed = { ...regular, times: [], immediate: true };
-  const result = planImpacts([{ ...row, effective: changed }], false);
+  const result = planImpacts(
+    [{ ...row, effective: changed }],
+    historyScope({ history_save_mode: "all" }),
+  );
   expect(result[0].notes.join()).toContain("立即发群");
   expect(
     planImpacts(
       [{ ...row, effective: { ...regular, volume: false, auto: false } }],
-      false,
+      historyScope({ history_save_mode: "all" }),
     )[0].notes.join(),
   ).toContain("未满一批");
 });
@@ -59,15 +63,25 @@ it("配置组补充黑名单时只提示受影响的会话，预览不会提前�
     book.profiles[0].include = ["basic"];
     const preview = groupPlansMock({ action: "preview", kind: "regular", book });
     if (!("data" in preview)) throw new Error(preview.message);
-    const changes = planImpacts(preview.data.rows, true);
+    const changes = planImpacts(preview.data.rows, historyScope());
     expect(changes).toHaveLength(1);
     expect(changes[0].notes.join()).toContain("不会自动补回");
-    expect(planImpacts(preview.data.rows, false)[0].notes.join()).toContain(
-      "仍会把新消息保存在本地",
-    );
+    expect(
+      planImpacts(preview.data.rows, historyScope({ history_save_mode: "all" }))[0].notes.join(),
+    ).toContain("仍会把新消息保存在本地");
     const again = groupPlansMock({ action: "load" });
     expect("data" in again && again.data.rows.every((r) => r.effective.allowed)).toBe(true);
   } finally {
     config.basic = before;
   }
+});
+
+it("额外保存的群失去分析资格后仍保存消息", () => {
+  const history = historyScope({ history_save_mode: "extra", history_extra_groups: [row.sid] });
+  const [change] = planImpacts(
+    [{ ...row, effective: { ...regular, allowed: false, volume: false } }],
+    history,
+  );
+  expect(change.notes.join()).toContain("仍会把新消息保存在本地");
+  expect(change.notes.join()).not.toContain("停止保存");
 });

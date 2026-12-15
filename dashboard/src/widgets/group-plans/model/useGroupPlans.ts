@@ -1,3 +1,4 @@
+import { historyScope } from "@/entities/config/model/historyScope";
 import type { SaveImpact } from "@/entities/config/model/saveImpact";
 import { planImpacts } from "./planImpacts";
 import { useEffect, useState } from "react";
@@ -47,7 +48,7 @@ async function request(command: Command) {
   return data;
 }
 
-export function useGroupPlans(limited = false) {
+export function useGroupPlans(history = historyScope()) {
   const [confirmation, confirm] = useState<{
     items: SaveImpact[];
     resolve: (ok: boolean) => void;
@@ -104,7 +105,7 @@ export function useGroupPlans(limited = false) {
           book: command.book,
           revision,
         });
-        const items = planImpacts(check.rows, limited, check.defaults);
+        const items = planImpacts(check.rows, history, check.defaults);
         if (items.length) {
           const accepted = await new Promise<boolean>((resolve) => confirm({ items, resolve }));
           confirm(undefined);

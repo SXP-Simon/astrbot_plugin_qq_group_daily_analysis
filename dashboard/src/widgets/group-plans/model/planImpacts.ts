@@ -7,19 +7,33 @@ import {
   pendingCount,
   type SaveImpact,
 } from "@/entities/config/model/saveImpact";
+import { historyScope, savesMessages } from "@/entities/config/model/historyScope";
 import type { Row, Options } from "./useGroupPlans";
 
-export function planImpacts(rows: Row[], limited: boolean, defaults?: Options): SaveImpact[] {
+export function planImpacts(
+  rows: Row[],
+  history: ReturnType<typeof historyScope>,
+  defaults?: Options,
+): SaveImpact[] {
   const results: SaveImpact[] = [];
   for (const { sid, name, regular: before, effective: after } of rows) {
     const notes: string[] = [];
     if (!before.allowed && !after.allowed) continue;
     if (before.allowed !== after.allowed) {
+      const listed =
+        history.groups.includes(sid) || history.groups.includes(sid.split(":").slice(2).join(":"));
+      const saves = savesMessages(history.mode, after.allowed, listed);
+      const wasSaving = savesMessages(history.mode, before.allowed, listed);
       notes.push(
         after.allowed
-          ? "这个群现在可以手动发起分析。" + (limited ? "此前未保存的消息不会自动补回。" : "")
-          : "这个群不能再手动发起分析，也不会自动生成日报。" + (limited ? historyGap : keepHistory),
+          ? "这个群现在可以手动发起分析。"
+          : "这个群不能再手动发起分析，也不会自动生成日报。",
       );
+      if (saves !== wasSaving)
+        notes.push(saves ? "插件开始保存新消息。此前未保存的消息不会自动补回。" : historyGap);
+      else if (saves && !after.allowed) notes.push(keepHistory);
+      else if (!saves && after.allowed)
+        notes.push("本地仍不保存这个群的新消息，依赖本地记录的日报可能缺少内容。");
     }
     const oldTimes = before.allowed && before.auto ? [...before.times].sort() : [];
     const newTimes = after.allowed && after.auto ? [...after.times].sort() : [];
