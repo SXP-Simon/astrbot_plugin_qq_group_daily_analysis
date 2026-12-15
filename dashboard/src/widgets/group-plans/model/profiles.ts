@@ -1,5 +1,5 @@
 import { emptyOptions } from "@/shared/api/groupOptions";
-import type { Profile } from "./useGroupPlans";
+import type { Options, Profile } from "./useGroupPlans";
 import { inherit } from "./useGroupPlans";
 
 export function newProfile(): Profile {
@@ -21,7 +21,7 @@ export const lists = {
   incremental: "增量分析",
   daily_comic: "每日群漫画",
 } satisfies Partial<Record<ListKind, string>>;
-import { fields, optionKeys } from "@/shared/lib/groupFields";
+import { fields, optionKeys, type Category } from "@/shared/lib/groupFields";
 export {
   fields,
   optionKeys,
@@ -29,6 +29,23 @@ export {
   categories,
   type Category,
 } from "@/shared/lib/groupFields";
+export function categoryCounts(options: Options, profile?: Profile) {
+  const counts = new Map<Category, number>();
+  function add(key: Category) {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const key of optionKeys) {
+    if (options[key] != null) add(fields[key][0]);
+  }
+  for (const key of profile?.include ?? []) {
+    add(key === "auto_analysis" || key === "incremental" || key === "daily_comic" ? key : "basic");
+  }
+  for (const value of Object.values(profile?.rule ?? {})) {
+    if (value != null) add("auto_analysis");
+  }
+  return counts;
+}
+
 export function validateProfiles(items: Profile[]) {
   const names = new Set<string>();
   for (const p of items) {

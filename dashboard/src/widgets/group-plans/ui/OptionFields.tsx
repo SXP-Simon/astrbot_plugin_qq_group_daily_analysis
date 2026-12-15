@@ -1,15 +1,19 @@
-import { useId, useState } from "react";
+import { useId, useState, useRef, type ReactNode } from "react";
+import { IconArrowUp } from "@tabler/icons-react";
+import { ConfigCategoryIcon } from "@/entities/config/ui/ConfigCategoryIcon";
+import { cn } from "@/shared/lib/cn";
 import { useReportTemplates } from "@/entities/report/model/useReportTemplates";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { NativeSelect } from "@/shared/ui/native-select";
 import {
   categories,
+  categoryCounts,
   fields,
   optionKeys,
   type Category,
 } from "@/widgets/group-plans/model/profiles";
-import type { Options } from "@/widgets/group-plans/model/useGroupPlans";
+import type { Options, Profile } from "@/widgets/group-plans/model/useGroupPlans";
 import type { ProfileProps } from "./ProfileEditor";
 
 function namedChoices(config: ProfileProps["config"], key: keyof Options) {
@@ -40,38 +44,122 @@ export function OptionSection({
   section,
   show,
   options,
-  profile = false,
+  profile,
+  children,
 }: {
   section: Category;
   show: (v: Category) => void;
   options: Options;
-  profile?: boolean;
+  profile?: Profile;
+  children: ReactNode;
 }) {
+  const nav = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const counts = categoryCounts(options, profile);
   return (
-    <div className="space-y-2">
-      <label className="grid items-center gap-2 font-medium sm:grid-cols-[auto_minmax(0,1fr)]">
-        设置分类
-        <NativeSelect
-          className="max-w-full"
-          value={section}
-          onChange={(e) => show(e.target.value as Category)}
-        >
+    <div className="grid min-w-0 items-start gap-5 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-6">
+      <nav
+        aria-label="设置分类"
+        ref={nav}
+        className="min-w-0 scroll-mt-3 md:border-r md:border-border md:pr-3"
+      >
+        <h4 className="m-0 mb-2 flex items-baseline justify-between px-2 text-sm font-medium text-muted-foreground">
+          设置分类<span className="text-xs font-normal">已设项数</span>
+        </h4>
+        <div className="grid grid-cols-2 gap-1.5 min-[380px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-1 md:gap-0 md:[@media(min-height:54rem)]:gap-1">
           {(Object.keys(categories) as Category[])
             .filter((k) => profile || k !== "auto_analysis")
             .map((k) => {
-              const count = optionKeys.filter(
-                (f) => fields[f][0] === k && options[f] != null,
-              ).length;
+              const count = counts.get(k);
               return (
-                <option key={k} value={k}>
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={section === k}
+                  aria-controls={panelId}
+                  aria-label={categories[k][0]}
+                  aria-description={count ? "已设 " + count + " 项" : "全部继承"}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-xl border border-solid px-1 py-1 text-[13px] md:min-h-8 md:[@media(min-height:54rem)]:min-h-9 md:justify-start md:gap-2 md:px-2 md:text-sm",
+                    section === k
+                      ? "border-primary-line bg-primary-soft text-primary-ink"
+                      : "border-border bg-transparent text-foreground hover:bg-muted md:border-transparent",
+                  )}
+                  onClick={() => {
+                    show(k);
+                    requestAnimationFrame(() => {
+                      const body = content.current;
+                      if (!body || !nav.current) return;
+                      if (
+                        body.getBoundingClientRect().top >=
+                        nav.current.getBoundingClientRect().bottom
+                      ) {
+                        body.focus({ preventScroll: true });
+                        body.scrollIntoView?.({ block: "start" });
+                      } else {
+                        body.querySelector("h4")?.scrollIntoView?.({ block: "nearest" });
+                      }
+                    });
+                  }}
+                >
+                  <ConfigCategoryIcon category={k} className="hidden size-4 shrink-0 md:block" />
                   {categories[k][0]}
-                  {count ? " · 已设 " + count + " 项" : ""}
-                </option>
+                  {count && (
+                    <span
+                      className="tabular-nums text-xs text-secondary-ink md:ml-auto"
+                      title={"已设 " + count + " 项"}
+                    >
+                      {count}
+                      <span className="hidden md:inline"> 项</span>
+                    </span>
+                  )}
+                </button>
               );
             })}
-        </NativeSelect>
-      </label>
-      <p className="m-0 text-[13px] leading-5 text-muted-foreground">{categories[section][1]}</p>
+        </div>
+      </nav>
+      <div
+        id={panelId}
+        ref={content}
+        tabIndex={-1}
+        className="min-w-0 scroll-mt-4 space-y-5 outline-none"
+      >
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              {profile && (
+                <div className="mb-1 break-all text-xs text-muted-foreground md:hidden">
+                  {profile.name || "新配置组"}
+                  {!profile.enabled && " · 已停用"}
+                </div>
+              )}
+              <h4 className="m-0 flex items-center gap-2 text-base font-medium">
+                <ConfigCategoryIcon category={section} className="size-5 text-primary-ink" />
+                {categories[section][0]}
+              </h4>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="shrink-0 text-primary-ink md:hidden"
+              onClick={() => {
+                nav.current?.scrollIntoView?.({ block: "start" });
+                nav.current
+                  ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+                  ?.focus({ preventScroll: true });
+              }}
+            >
+              <IconArrowUp />
+              切换分类
+            </Button>
+          </div>
+          <p className="m-0 text-[13px] leading-5 text-muted-foreground">
+            {categories[section][1]}
+          </p>
+        </div>
+        {children}
+      </div>
     </div>
   );
 }
@@ -92,8 +180,9 @@ export function AdditionalOptions(props: Props) {
       </summary>
       {open && (
         <div className="space-y-4 pb-4">
-          <OptionSection section={section} show={show} options={props.options} />
-          <OptionFields {...props} section={section} />
+          <OptionSection section={section} show={show} options={props.options}>
+            <OptionFields {...props} section={section} />
+          </OptionSection>
         </div>
       )}
     </details>

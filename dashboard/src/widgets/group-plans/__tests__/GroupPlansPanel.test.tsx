@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { GroupPlansPanel } from "@/widgets/group-plans/ui/GroupPlansPanel";
 import { bindRange, inherit, minuteAfter } from "@/widgets/group-plans/model/useGroupPlans";
 import { groupPlansMock } from "@/mocks/data/groupPlans";
@@ -140,11 +140,11 @@ it("克隆默认停用，按范围筛选后仅批量修改匹配项", async () =
   fireEvent.click(await screen.findByText("名称与范围"));
   fireEvent.click(await screen.findByRole("button", { name: "复制配置组" }));
   expect(screen.getByLabelText("配置组名称")).toHaveValue("金句日报 副本");
-  expect(screen.getByLabelText("启用当前配置组")).not.toBeChecked();
+  expect(screen.getByLabelText("启用金句日报 副本")).not.toBeChecked();
   fireEvent.click(screen.getByText("搜索与批量操作"));
   fireEvent.change(screen.getByLabelText("搜索配置组"), { target: { value: "开发交流群" } });
   fireEvent.click(screen.getByRole("button", { name: "启用匹配项" }));
-  expect(screen.getByLabelText("启用当前配置组")).toBeChecked();
+  expect(screen.getByLabelText("启用金句日报 副本")).toBeChecked();
   fireEvent.change(screen.getByLabelText("搜索配置组"), { target: { value: "" } });
   expect(screen.getByLabelText("启用测试群晚报")).not.toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "预览保存影响" }));
@@ -268,4 +268,40 @@ it("展开已有组后新建配置组，只显示新组的名称和范围", asyn
   fireEvent.change(name, { target: { value: "周末日报" } });
   expect(screen.getByLabelText("配置组名称")).toHaveValue("周末日报");
   expect(loadBook()).toEqual(original);
+});
+
+it("分类全部可见，切组保留当前分类，按每组草稿更新已设项数", async () => {
+  render(<GroupPlansPanel category="basic" lists={{}} dirty={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "管理配置组" }));
+  const nav = within(await screen.findByRole("navigation", { name: "设置分类" }));
+  const category = (name: string) => nav.getByRole("button", { name });
+  expect(nav.getAllByRole("button")).toHaveLength(11);
+  expect(category("定时分析")).toHaveAccessibleDescription("已设 2 项");
+  expect(category("基础设置")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByLabelText("将所选群加入基础权限名单"));
+  expect(category("基础设置")).toHaveTextContent("1 项");
+  fireEvent.click(category("LLM 设置"));
+  expect(category("LLM 设置")).toHaveTextContent("1 项");
+  fireEvent.change(screen.getByLabelText("金句模型"), { target: { value: "" } });
+  expect(category("LLM 设置")).toHaveAccessibleDescription("全部继承");
+  fireEvent.click(screen.getByRole("button", { name: /话题日报/ }));
+  expect(category("LLM 设置")).toHaveAttribute("aria-pressed", "true");
+  expect(category("LLM 设置")).toHaveTextContent("1 项");
+  expect(screen.getByLabelText("话题模型")).toHaveValue("id:openai");
+  fireEvent.click(screen.getByRole("button", { name: /金句日报/ }));
+  expect(screen.getByLabelText("金句模型")).toHaveValue("");
+  fireEvent.click(category("基础设置"));
+  expect(screen.getByLabelText("将所选群加入基础权限名单")).toBeChecked();
+});
+
+it("单群额外设置平铺分类，定时分析沿用独立规则编辑区", async () => {
+  render(<GroupPlansPanel lists={{}} dirty={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "管理计划" }));
+  fireEvent.click(await screen.findByRole("button", { name: "单群设置" }));
+  fireEvent.click(await screen.findByText("分析与报告设置"));
+  const nav = within(await screen.findByRole("navigation", { name: "设置分类" }));
+  expect(nav.getAllByRole("button")).toHaveLength(10);
+  expect(nav.queryByRole("button", { name: "定时分析" })).toBeNull();
+  fireEvent.click(nav.getByRole("button", { name: "LLM 设置" }));
+  expect(screen.getByLabelText("金句模型")).toBeVisible();
 });

@@ -460,7 +460,7 @@ export function GroupPlansPanel({
           }
         }}
       >
-        <DialogContent className="flex h-[min(92dvh,52rem)] max-h-[96dvh] max-w-5xl flex-col gap-0 overflow-hidden p-0 max-sm:h-[96dvh] max-sm:w-[calc(100%-1rem)] [&>button[aria-label=关闭]]:top-4 sm:[&>button[aria-label=关闭]]:top-5">
+        <DialogContent className="flex h-[min(96dvh,52rem)] max-h-[96dvh] max-w-5xl flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100%-1rem)] [&>button[aria-label=关闭]]:top-4 sm:[&>button[aria-label=关闭]]:top-5">
           <div className="flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3 sm:px-7 sm:py-4">
             <div className="flex items-center gap-1 pr-9">
               <DialogTitle className="flex min-w-0 items-center gap-2 pr-0 text-base sm:text-lg">
@@ -487,7 +487,9 @@ export function GroupPlansPanel({
                 <span className="max-sm:sr-only">{guide ? "返回编辑" : "使用指引"}</span>
               </Button>
             </div>
-            <DialogDescription className={cn(!dirty && !vm.draftProfiles && "sr-only")}>
+            <DialogDescription
+              className={cn(!dirty && (!vm.draftProfiles || tab === 4) && "sr-only")}
+            >
               {vm.draftProfiles
                 ? tab === 4
                   ? "配置组未保存。可先预览草稿对群聊的影响。"
@@ -592,6 +594,7 @@ export function GroupPlansPanel({
             key={tab}
             className={cn(
               "relative min-h-0 flex-1 overflow-y-auto px-4 pt-5 text-sm sm:px-7 sm:pt-6",
+              tab === 4 && "md:pt-4",
               tab === 1 || tab === 2 || tab === 4 ? "scroll-pb-24" : "pb-4 sm:pb-6",
             )}
             aria-busy={vm.busy}
