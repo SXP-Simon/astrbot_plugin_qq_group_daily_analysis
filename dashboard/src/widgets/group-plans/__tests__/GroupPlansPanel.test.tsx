@@ -95,6 +95,13 @@ it("从 LLM 设置进入，编辑多个组并保存顺序及独立开关", async
     expect(screen.getByText(/预览只使用已保存/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "配置组" }));
     fireEvent.click(screen.getByRole("button", { name: "保存配置组" }));
+    await screen.findByText("确认保存影响");
+    expect(screen.getByText(/无 → 23:00/)).toBeVisible();
+    expect(loadBook()?.profiles?.[2].enabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "返回修改" }));
+    expect(await screen.findByRole("checkbox", { name: "启用测试群晚报" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "保存配置组" }));
+    fireEvent.click(await screen.findByRole("button", { name: "确认并保存" }));
     await screen.findByText(/已独立保存/);
     const profiles = loadBook()?.profiles;
     expect(profiles?.map((p) => p.id)).toEqual(["topics", "quotes", "evening"]);

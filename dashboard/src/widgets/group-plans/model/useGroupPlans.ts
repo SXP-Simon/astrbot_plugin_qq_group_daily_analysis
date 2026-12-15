@@ -1,3 +1,5 @@
+import type { SaveImpact } from "@/entities/config/model/saveImpact";
+import { planImpacts } from "./planImpacts";
 import { useEffect, useState } from "react";
 import { apiPost, extractData } from "@/shared/api/bridge";
 import type { components } from "@/shared/api/generated/schema";
@@ -45,7 +47,11 @@ async function request(command: Command) {
   return data;
 }
 
-export function useGroupPlans() {
+export function useGroupPlans(limited = false) {
+  const [confirmation, confirm] = useState<{
+    items: SaveImpact[];
+    resolve: (ok: boolean) => void;
+  }>();
   const [draftProfiles, setDraftProfiles] = useState<Profile[]>();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Response>();
@@ -88,14 +94,30 @@ export function useGroupPlans() {
     setBusy(true);
     setError("");
     setNotice("");
-    setPreview(undefined);
+    if (command.action !== "save") setPreview(undefined);
     try {
-      let result = await request({ revision: data?.state.revision, ...command });
+      const revision = data?.state.revision;
+      if (command.action === "save" && command.book) {
+        const check = await request({
+          action: "preview",
+          kind: "regular",
+          book: command.book,
+          revision,
+        });
+        const items = planImpacts(check.rows, limited, check.defaults);
+        if (items.length) {
+          const accepted = await new Promise<boolean>((resolve) => confirm({ items, resolve }));
+          confirm(undefined);
+          if (!accepted) return;
+        }
+      }
+      let result = await request({ revision, ...command });
       if (command.action === "preview") {
         setPreview(result);
         return result;
       }
       if (command.action === "save" || command.action === "restore") {
+        setPreview(undefined);
         try {
           result = await request({ action: "load" });
         } catch {
@@ -145,6 +167,7 @@ export function useGroupPlans() {
       (Date.now() - loadedAt) / 60000,
     );
   return {
+    confirmation,
     draftProfiles,
     setDraftProfiles,
     generation,

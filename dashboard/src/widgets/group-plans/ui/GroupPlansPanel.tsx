@@ -1,3 +1,4 @@
+import { SaveImpactDialog } from "@/entities/config/ui/SaveImpactDialog";
 import { useState } from "react";
 import {
   IconCalendarClock,
@@ -335,7 +336,7 @@ export function GroupPlansPanel({
   lists: Record<string, unknown>;
   dirty: boolean;
 }) {
-  const vm = useGroupPlans();
+  const vm = useGroupPlans(profileProps.config?.basic?.persist_only_allowed_groups === true);
   const [tab, setTab] = useState(0);
   const [confirmClose, askClose] = useState(false);
   const category = profileProps.category ?? "auto_analysis";
@@ -491,7 +492,9 @@ export function GroupPlansPanel({
             )}
             aria-busy={vm.busy}
           >
-            {vm.busy && <LoadingState overlay={vm.generation > 0}>正在更新群计划…</LoadingState>}
+            {vm.busy && !vm.confirmation && (
+              <LoadingState overlay={vm.generation > 0}>正在更新群计划…</LoadingState>
+            )}
             {vm.data && vm.generation > 0 && (
               <fieldset key={vm.generation} className="m-0 min-w-0 border-0 p-0" disabled={vm.busy}>
                 {tab === 0 ? (
@@ -516,6 +519,13 @@ export function GroupPlansPanel({
           )}
         </DialogContent>
       </Dialog>
+      {vm.confirmation && (
+        <SaveImpactDialog
+          grouped
+          items={vm.confirmation.items}
+          onDecision={vm.confirmation.resolve}
+        />
+      )}
     </section>
   );
 }
