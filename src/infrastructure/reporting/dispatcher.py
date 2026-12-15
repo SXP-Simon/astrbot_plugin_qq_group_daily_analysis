@@ -107,23 +107,51 @@ class ReportDispatcher:
             "text": self._dispatch_text,
         }
         sent_any = False
-        format_results: dict[str, bool] = {}
+        trace = TraceContext.current()
+        if trace and (
+            trace.group_id != group_id
+            or trace.platform != platform_id
+            or trace.status != "running"
+        ):
+            trace = None
+        previous = trace.metadata.get("confirmed_report_formats") if trace else None
+        confirmed = (
+            {item for item in previous if isinstance(item, str)}
+            if is_object_list(previous)
+            else set[str]()
+        )
 
         for fmt in output_formats:
+            if fmt in confirmed:
+                sent_any = True
+                continue
             handler = dispatch_map.get(fmt)
             if not handler:
                 logger.warning(f"[{trace_id}] 不支持的报告格式: {fmt}")
                 continue
             try:
                 ok = bool(await handler(group_id, analysis_result, platform_id))
-                format_results[fmt] = ok
                 sent_any = ok or sent_any
             except Exception as e:
                 logger.error(
                     f"[{trace_id}] 群 {group_id} 的 {fmt} 报告发送异常: {e}",
                     exc_info=True,
                 )
-                format_results[fmt] = False
+                continue
+            if ok and trace:
+                # 按格式保存发送确认，避免重启后重发已经成功的部分。
+                confirmed.add(fmt)
+                trace.metadata["confirmed_report_formats"] = sorted(confirmed)
+                trace.metadata["report_delivery_complete"] = confirmed.issuperset(
+                    output_formats
+                )
+                try:
+                    await trace.persist_snapshot_async()
+                except Exception:
+                    logger.warning(
+                        f"[{trace_id}] {fmt} 已发出，但未能保存投递确认，重启可能重复发送",
+                        exc_info=True,
+                    )
 
         if sent_any:
             logger.info(

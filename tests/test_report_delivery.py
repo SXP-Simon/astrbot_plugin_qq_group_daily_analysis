@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 from src.infrastructure.reporting.dispatcher import ReportDispatcher
 from src.infrastructure.scheduler.auto_scheduler import AutoScheduler
+from src.shared.trace_context import TraceContext
 
 
 def test_dispatch_returns_false_when_no_report_format_is_sent():
@@ -16,6 +17,31 @@ def test_dispatch_returns_false_when_no_report_format_is_sent():
 
         dispatcher._dispatch_text.return_value = True
         assert await dispatcher.dispatch("123456", {}, "onebot-main") is True
+
+    asyncio.run(scenario())
+
+
+def test_dispatch_resumes_only_unconfirmed_formats(monkeypatch):
+    """重放已确认的文本及未确认的图片时，只补发图片并保存完整确认。"""
+    async def scenario():
+        config = Mock()
+        config.get_output_format.return_value = ["text", "image"]
+        dispatcher = ReportDispatcher(config, None, None)
+        dispatcher._dispatch_text = AsyncMock(return_value=True)
+        dispatcher._dispatch_image = AsyncMock(return_value=True)
+        trace = TraceContext(group_id="123", platform="one")
+        trace.metadata["confirmed_report_formats"] = ["text"]
+        persist = AsyncMock()
+        monkeypatch.setattr(TraceContext, "current", lambda: trace)
+        monkeypatch.setattr(TraceContext, "persist_snapshot_async", persist)
+        assert await dispatcher.dispatch("123", {}, "one")
+        dispatcher._dispatch_text.assert_not_awaited()
+        dispatcher._dispatch_image.assert_awaited_once()
+        persist.assert_awaited_once()
+        assert trace.metadata["confirmed_report_formats"] == ["image", "text"]
+        assert trace.metadata["report_delivery_complete"] is True
+        assert await dispatcher.dispatch("123", {}, "two")
+        dispatcher._dispatch_text.assert_awaited_once()
 
     asyncio.run(scenario())
 
