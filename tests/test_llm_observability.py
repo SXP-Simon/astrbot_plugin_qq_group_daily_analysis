@@ -167,7 +167,7 @@ def test_daily_analysis_stage_distinguishes_manual_and_scheduled():
                             text="测试消息",
                         ),
                     ),
-                    timestamp=1,
+                    timestamp=kwargs["since_ts"] + 1,
                     platform="onebot",
                 )
             ]
@@ -426,7 +426,7 @@ def test_daily_analysis_aborts_when_all_enabled_llm_tasks_fail():
                             text="测试消息",
                         ),
                     ),
-                    timestamp=1,
+                    timestamp=kwargs["since_ts"] + 1,
                     platform="onebot",
                 )
             ]
@@ -549,7 +549,7 @@ def test_daily_analysis_warns_when_partial_llm_tasks_fail():
                             text="测试消息",
                         ),
                     ),
-                    timestamp=1,
+                    timestamp=kwargs["since_ts"] + 1,
                     platform="onebot",
                 )
             ]
@@ -683,7 +683,7 @@ def test_daily_analysis_succeeds_when_all_llm_disabled():
                             text="测试消息",
                         ),
                     ),
-                    timestamp=1,
+                    timestamp=kwargs["since_ts"] + 1,
                     platform="onebot",
                 )
             ]
