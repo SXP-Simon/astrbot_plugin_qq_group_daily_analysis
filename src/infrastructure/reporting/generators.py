@@ -30,6 +30,7 @@ from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from ..visualization.activity_charts import ActivityVisualizer
+from .activity_report import ActivityReport
 from .avatar_service import (
     AvatarService,
 )
@@ -638,16 +639,17 @@ class ReportGenerator(IReportGenerator):
         topics = analysis_result["topics"]
         user_titles = analysis_result["user_titles"]
 
+        activity = ActivityReport.from_stats(stats)
         report = f"""
 🎯 群聊日常分析报告
-📅 {datetime.now().strftime("%Y年%m月%d日")}
+📅 {activity.period}
 
 📊 基础统计
 • 消息总数: {stats.message_count}
 • 参与人数: {stats.participant_count}
 • 总字符数: {stats.total_characters}
 • 表情数量: {stats.emoji_count}
-• 最活跃时段: {stats.most_active_period}
+• 最活跃时段: {activity.peak}
 
 """
         topics = topics[: self.config_manager.get_max_topics()]

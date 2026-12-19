@@ -1,5 +1,5 @@
 // Format 沿用原版编辑排版、横向小时条和蓝色质量分析区，不更改各模块配色。
-#import "common.typ":shadow
+#import "common.typ":shadow, activity-rows, peak-label
 #let ink=rgb("111111")
 #let muted=rgb("666666")
 #let border=rgb("e0e0e0")
@@ -64,34 +64,35 @@
   v(30*t.u)
   block(width:100%,inset:30*t.u,fill:rgb("222222"),radius:12*t.u)[#align(center)[
     #copy(t,d.peak,size:35.2,fill:white,font:"serif")#v(6*t.u)
-    #copy(t,"最活跃时段",size:13.6,weight:500,fill:rgb("d3d3d3"),tracking:.1)
+    #copy(t,peak-label(d,"最活跃时段"),size:13.6,weight:500,fill:rgb("d3d3d3"),tracking:.1)
   ]]
   v(50*t.u)
 }
 #let activity(t,d) = {
-  copy(t,"24小时活跃度分布",size:20.8,weight:600,font:"sc")
+  copy(t,"分时活跃度分布",size:20.8,weight:600,font:"sc")
   // 原组件开头的 BOM 在浏览器形成一行，保留其占据的 25.6px 间隔。
   v((25+25.6+10)*t.u)
-  let highest=calc.max(1,..d.hours)
-  for (hour,count) in d.hours.enumerate() {
-    let ratio=count/highest
-    grid(columns:(45*t.u,1fr),align:horizon,
-      copy(t,(if hour < 10 {"0"}else{""})+str(hour)+":00",size:12,weight:500,fill:muted,lh:1.5),
-      layout(size=>{
-        // 高占比数字沿用 HTML 的白色小字，低占比数字显示在条形右侧。
-        let outside=copy(t,str(count),size:11,weight:500,fill:muted)
-        let natural=ratio*size.width
-        let bar-width=if ratio<=.15 {calc.min(natural,calc.max(0pt,size.width - 10*t.u - calc.max(25*t.u,measure(outside).width)))}else{natural}
-        box(width:size.width,height:18*t.u)[
-          #place(top+left,dy:5*t.u,block(width:bar-width,height:8*t.u,fill:rgb("4e4e4e"),radius:4*t.u)[
-            #if ratio>.15 {place(top+left,dy:8*t.u,block(inset:(x:5*t.u))[#copy(t,str(count),size:10,weight:600,fill:white,lh:1.6)])}
-          ])
-          #if ratio<=.15 {place(top+left,dx:bar-width+10*t.u,dy:.2*t.u,box(width:calc.max(25*t.u,measure(outside).width))[#align(right,outside)])}
-        ]
-      }),
-    )
-    if hour < 23 {v(10*t.u)}
-  }
+  activity-rows(t,d,fill:muted,(row,highest)=>{
+    for (i,count) in row.counts.enumerate() {
+      let ratio=count/highest
+      grid(columns:(45*t.u,1fr),align:horizon,
+        copy(t,if "periods" in row {row.periods.at(i).slice(0,5)}else{row.labels.at(i)+":00"},size:12,weight:500,fill:muted,lh:1.5),
+        layout(size=>{
+          // 高占比数字沿用 HTML 的白色小字，低占比数字显示在条形右侧。
+          let outside=copy(t,str(count),size:11,weight:500,fill:muted)
+          let natural=ratio*size.width
+          let bar-width=if ratio<=.15 {calc.min(natural,calc.max(0pt,size.width - 10*t.u - calc.max(25*t.u,measure(outside).width)))}else{natural}
+          box(width:size.width,height:18*t.u)[
+            #place(top+left,dy:5*t.u,block(width:bar-width,height:8*t.u,fill:rgb("4e4e4e"),radius:4*t.u)[
+              #if ratio>.15 {place(top+left,dy:8*t.u,block(inset:(x:5*t.u))[#copy(t,str(count),size:10,weight:600,fill:white,lh:1.6)])}
+            ])
+            #if ratio<=.15 {place(top+left,dx:bar-width+10*t.u,dy:.2*t.u,box(width:calc.max(25*t.u,measure(outside).width))[#align(right,outside)])}
+          ]
+        }),
+      )
+      if i < row.counts.len() - 1 {v(10*t.u)}
+    }
+  })
   v(50*t.u)
 }
 #let quality(t,d) = {

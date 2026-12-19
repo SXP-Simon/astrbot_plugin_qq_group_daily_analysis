@@ -1,5 +1,5 @@
 // 手账模板独立保留贴纸、装订线、瀑布流与对话气泡；角色图使用 CDN 缓存。
-#import "common.typ":shadow
+#import "common.typ":shadow, activity-rows
 #let ink=rgb("5d4037")
 #let muted=rgb("8d6e63")
 #let bg=rgb("fdfbf7")
@@ -95,6 +95,7 @@
   let peak=[
     #align(center)[
       #copy(t,[#text(font:"Noto Color Emoji")[✨]#h(6*t.u)Highlight Time],size:24,fill:muted,font:"hand")#v(5*t.u)
+      #if d.at("peak_date",default:"")!="" {copy(t,d.peak_date,size:16,fill:muted,font:"hand");v(4*t.u)}
       #v(10*t.u)#copy(t,d.peak,size:40,font:"title")#v(10*t.u)
       #copy(t,[（此刻，世界色彩斑#linebreak()斓）],size:24,fill:muted,font:"hand")
     ]
@@ -115,20 +116,21 @@
 }
 #let activity(t,d) = paper(t,padx:20,pady:20,radius:(top-left:5,top-right:20,bottom-right:20,bottom-left:5),dx:5,dy:5,shadow-fill:black.transparentize(95%),coil:true,[
   #block(inset:(left:20*t.u))[
-    #heading(t,"chart","24H 活跃轨迹")#v((15+25.6)*t.u)
-    #block(width:100%,height:218*t.u,inset:(x:10*t.u,top:20*t.u,bottom:5*t.u))[
-      #let highest=calc.max(1,..d.hours)
-      #grid(columns:(1fr,)*24,gutter:0pt,..d.hours.enumerate().map(((i,n))=>block(width:100%,height:193*t.u,inset:(x:2*t.u))[
-        #if n>0 {place(top+center,dy:-20*t.u,copy(t,str(n),size:11.2,weight:700,fill:muted,font:"hand"))}
-        #let height=calc.min(165.8,calc.max(4,n/highest*193))
-        #let fill=if n==0 {muted.transparentize(80%)}else if n/highest>=.7 {orange}else if n/highest>=.3 {green}else{blue}
-        #block(width:100%,height:165.8*t.u)[
-          #place(bottom+left,dx:2*t.u,dy:2*t.u,rect(width:100%,height:height*t.u,radius:(top-left:5*t.u,top-right:5*t.u),fill:black.transparentize(if n==0 {98%}else{90%}),stroke:none))
-          #place(bottom+left,rect(width:100%,height:height*t.u,radius:(top-left:5*t.u,top-right:5*t.u),fill:fill,stroke:none))
-        ]
-        #v(8*t.u)#align(center,copy(t,(if i < 10 {"0"}else{""})+str(i),size:12,fill:muted,font:"hand"))
-      ]))
-    ]
+    #heading(t,"chart","分时活跃轨迹")#v((15+25.6)*t.u)
+    #activity-rows(t,d,fill:ink,(row,highest)=>[
+      #block(width:100%,height:218*t.u,inset:(x:10*t.u,top:20*t.u,bottom:5*t.u))[
+        #grid(columns:(1fr,)*row.counts.len(),gutter:0pt,..row.counts.enumerate().map(((i,n))=>block(width:100%,height:193*t.u,inset:(x:2*t.u))[
+          #if n>0 {place(top+center,dy:-20*t.u,copy(t,str(n),size:11.2,weight:700,fill:muted,font:"hand"))}
+          #let height=calc.min(165.8,calc.max(4,n/highest*193))
+          #let fill=if n==0 {muted.transparentize(80%)}else if n/highest>=.7 {orange}else if n/highest>=.3 {green}else{blue}
+          #block(width:100%,height:165.8*t.u)[
+            #place(bottom+left,dx:2*t.u,dy:2*t.u,rect(width:100%,height:height*t.u,radius:(top-left:5*t.u,top-right:5*t.u),fill:black.transparentize(if n==0 {98%}else{90%}),stroke:none))
+            #place(bottom+left,rect(width:100%,height:height*t.u,radius:(top-left:5*t.u,top-right:5*t.u),fill:fill,stroke:none))
+          ]
+          #v(8*t.u)#align(center,copy(t,row.labels.at(i),size:12,fill:muted,font:"hand"))
+        ]))
+      ]
+    ])
     #rule(t,paint:muted)
   ]
 ])

@@ -1,5 +1,5 @@
 // 春节主题保留红包、木窗、印章和交错气泡；emoji 使用受管理彩色字体直接排字。
-#import "common.typ":shadow
+#import "common.typ":shadow, activity-rows
 #let red=rgb("b71c1c")
 #let gold=rgb("ffca28")
 #let wood=rgb("3e2723")
@@ -81,7 +81,7 @@
   ]
   skew(ax:-5deg,origin:center,reflow:false,title)
   v(15*t.u)
-  align(center,copy(t,[—— #d.date · 岁在丙午 ——],size:24,weight:700,font:"heading",fill:red,lh:32/24))
+  align(center,copy(t,[—— #d.date ——],size:24,weight:700,font:"heading",fill:red,lh:32/24))
   v(60*t.u)
 }
 #let statistics(t,d) = layout(size=>{
@@ -90,6 +90,7 @@
   let right-width=size.width - left-width - 25*t.u
   let peak=align(center)[
     #copy(t,"巅峰时刻",size:32,font:"calligraphy",fill:red,lh:1)#v(5*t.u)
+    #if d.at("peak_date",default:"")!="" {copy(t,d.peak_date,size:16,weight:700,fill:red);v(5*t.u)}
     #copy(t,d.peak,size:51.2,weight:800,font:"heading",lh:1)
     #v(12*t.u)#copy(t,[#emoji(t,"🏮",size:14.4) 鸿运齐天 · 众友云集 #emoji(t,"🏮",size:14.4)],size:14.4,weight:700,fill:red,lh:21/14.4)
   ]
@@ -102,7 +103,7 @@
     ]))),
     frame(t,padx:30,pady:30,stroke:4,fill:gold,radius:20,hard:true,dx:8,dy:8,shade:red,centered:true,height:peak-height,[
       #peak
-      #place(bottom+center,dy:24*t.u,copy(t,"YEAR OF THE HORSE",size:11.2,weight:700,fill:red.transparentize(50%),tracking:2/11.2))
+      #place(bottom+center,dy:24*t.u,copy(t,"SPRING FESTIVAL",size:11.2,weight:700,fill:red.transparentize(50%),tracking:2/11.2))
     ]),
   )
   v(40*t.u)
@@ -176,26 +177,27 @@
 }
 #let activity(t,d) = {
   heading(t,"📈","活跃时序图")
-  block(width:100%,height:343*t.u,inset:10*t.u,fill:wood)[
-    #block(width:100%,height:323*t.u,fill:white,clip:true)[
-      #place(top+left,image(bytes("<svg xmlns='http://www.w3.org/2000/svg' width='730' height='323'><defs><filter id='inset' filterUnits='userSpaceOnUse' x='0' y='0' width='730' height='323'><feGaussianBlur in='SourceAlpha' stdDeviation='10' result='b'/><feComposite in='SourceAlpha' in2='b' operator='out' result='s'/><feFlood flood-color='#000' flood-opacity='.05'/><feComposite in2='s' operator='in'/></filter></defs><rect width='730' height='323' fill='white' filter='url(#inset)'/></svg>"),format:"svg",width:730*t.u,height:323*t.u))
-      #place(top+center,dy:-20*t.u,box(inset:(x:25*t.u,y:5*t.u),fill:wood,radius:4*t.u)[#copy(t,"ACTIVITY CHRONICLE",size:14.4,fill:gold,lh:21/14.4)])
-      #block(width:100%,inset:(x:25*t.u,top:53*t.u))[
-        #let highest=calc.max(1,..d.hours)
-        #grid(columns:(1fr,)*24,gutter:2*t.u,..d.hours.enumerate().map(((hour,count))=>align(center)[
-          #box(width:100%,height:210*t.u)[#align(bottom)[
-            #if count>0 {copy(t,str(count),size:10,weight:700,fill:red,font:"chart",lh:1.4);v(4*t.u)}else{v(4*t.u)}
-            #let height=calc.max(2,calc.min(192,count/highest*210))
-            #context {
-              let width=(680 - 46)/24*.7
-              shadow(t,rect(width:width*t.u,height:height*t.u,fill:gradient.linear(red,gold,angle:270deg,space:rgb),radius:(top-left:4*t.u,top-right:4*t.u,bottom-left:0pt,bottom-right:0pt),stroke:1*t.u+gold.transparentize(60%),outset:-.5*t.u),radius:4,blur:12,dy:0,color:red.transparentize(70%))
-            }
-          ]]
-          #v(10.5*t.u)#rotate(-45deg,reflow:false,copy(t,(if hour < 10 {"0"}else{""})+str(hour)+":00",size:10,weight:700,lh:1.4))
-        ])))
+  activity-rows(t,d,fill:wood,(row,highest)=>{
+    block(width:100%,height:343*t.u,inset:10*t.u,fill:wood)[
+      #block(width:100%,height:323*t.u,fill:white,clip:true)[
+        #place(top+left,image(bytes("<svg xmlns='http://www.w3.org/2000/svg' width='730' height='323'><defs><filter id='inset' filterUnits='userSpaceOnUse' x='0' y='0' width='730' height='323'><feGaussianBlur in='SourceAlpha' stdDeviation='10' result='b'/><feComposite in='SourceAlpha' in2='b' operator='out' result='s'/><feFlood flood-color='#000' flood-opacity='.05'/><feComposite in2='s' operator='in'/></filter></defs><rect width='730' height='323' fill='white' filter='url(#inset)'/></svg>"),format:"svg",width:730*t.u,height:323*t.u))
+        #place(top+center,dy:-20*t.u,box(inset:(x:25*t.u,y:5*t.u),fill:wood,radius:4*t.u)[#copy(t,"ACTIVITY CHRONICLE",size:14.4,fill:gold,lh:21/14.4)])
+        #block(width:100%,inset:(x:25*t.u,top:53*t.u))[
+          #grid(columns:(1fr,)*row.counts.len(),gutter:2*t.u,..row.counts.enumerate().map(((i,count))=>align(center)[
+            #box(width:100%,height:210*t.u)[#align(bottom)[
+              #if count>0 {copy(t,str(count),size:10,weight:700,fill:red,font:"chart",lh:1.4);v(4*t.u)}else{v(4*t.u)}
+              #let height=calc.max(2,calc.min(192,count/highest*210))
+              #context {
+                let width=(680 - 2*(row.counts.len() - 1))/row.counts.len()*.7
+                shadow(t,rect(width:width*t.u,height:height*t.u,fill:gradient.linear(red,gold,angle:270deg,space:rgb),radius:(top-left:4*t.u,top-right:4*t.u,bottom-left:0pt,bottom-right:0pt),stroke:1*t.u+gold.transparentize(60%),outset:-.5*t.u),radius:4,blur:12,dy:0,color:red.transparentize(70%))
+              }
+            ]]
+            #v(10.5*t.u)#rotate(-45deg,reflow:false,copy(t,if "periods" in row {row.periods.at(i).slice(0,5)}else{row.labels.at(i)+":00"},size:10,weight:700,lh:1.4))
+          ])))
+        ]
       ]
     ]
-  ]
+  })
 }
 #let seal(t,label,title:false) = context {
   let body=copy(t,label,size:12,weight:700,font:"heading",fill:if title {white}else{red.transparentize(20%)},lh:1.2)
@@ -287,7 +289,7 @@
     #if d.quotes.len()>0 {v(90*u);quotes(t,d)}
     #v(100*u)#rect(width:100%,height:2*u,fill:gold,stroke:none)#v(30*u)
     #align(center)[
-      #copy(t,"宜 · 总结分析 // "+d.generated_at,font:"heading",fill:red,lh:1)#v(8*u)
+      #copy(t,"宜 · 总结分析 // 生成于 "+d.generated_at,font:"heading",fill:red,lh:1)#v(8*u)
       #copy(t,[Token 消耗：#d.tokens.at(0) (Prompt: #d.tokens.at(1), Completion: #d.tokens.at(2))],size:13.6,font:"heading",fill:red.transparentize(30%),lh:14/13.6)
       // 内联标签保留浏览器的基线留白，标签自身仍为原版 16px 行高。
       #v(17*u)

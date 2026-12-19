@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>五彩斑斓的一天，来看看群里发生了什么吧！ · {{current_date}}</title>
+    <title>五彩斑斓的群聊，来看看发生了什么吧！ · {{current_date}}</title>
     {% if t2i_font_mode|default('network') != 'local' %}
     <link rel="preconnect" href="{{ t2i_google_fonts_mirror }}">
     <link rel="preconnect" href="{{ t2i_gstatic_mirror }}" crossorigin>
@@ -1029,7 +1029,7 @@
         <div class="header">
             <div class="title-sticker">
                 <div class="tape"></div>
-                <h1>五彩斑斓的一天，来看看群里发生了什么吧！</h1>
+                <h1>五彩斑斓的群聊，来看看发生了什么吧！</h1>
                 <div class="date-badge">{{current_date}}</div>
             </div>
         </div>
@@ -1098,16 +1098,17 @@
 
         <div class="grid-layout">
 
-            <!-- 3. 24小时活跃图表 -->
+            <!-- 3. 分时活跃图表 -->
             <div class="chart-section" style="grid-column: span 12;">
                 <div class="coil"></div>
                 <div class="section-title">
                     <svg class="doodle" viewBox="0 0 24 24">
                         <path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z" />
                     </svg>
-                    24H 活跃轨迹
+                    分时活跃轨迹
                 </div>
                 <div style="margin-top: 15px;">
+                    {% if activity_period %}<p>{{ activity_period }}</p>{% endif %}
                     {{hourly_chart_html | safe}}
                 </div>
             </div>
@@ -1149,7 +1150,7 @@
                     Irotoridori no Sekai
                 </div>
                 <div class="footer-card-content">
-                    <p>{{current_datetime}}</p>
+                    <p>生成于 {{current_datetime}}</p>
                     <p style="font-size: 0.85em; opacity: 0.7;">AstrBot 群分析总结插件</p>
                 </div>
             </div>

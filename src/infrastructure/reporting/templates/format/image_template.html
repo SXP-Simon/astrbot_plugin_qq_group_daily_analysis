@@ -518,7 +518,8 @@
 
             <div class="activity-chart-container">
                 <div class="chart-header">
-                    <div class="chart-title">24小时活跃度分布</div>
+                    <div class="chart-title">分时活跃度分布</div>
+                    {% if activity_period %}<div>{{ activity_period }}</div>{% endif %}
                 </div>
                 {{hourly_chart_html | safe}}
             </div>
