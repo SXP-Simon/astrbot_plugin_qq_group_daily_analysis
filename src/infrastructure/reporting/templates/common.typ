@@ -1,11 +1,36 @@
 // 各主题共享的语言标签、投影与行内身份标记；正文始终来自 JSON 字符串。
 #let labels = (
-  "zh-Hans": (title: "群聊日常分析看板", log: "分析日志", messages: "今日消息数", members: "活跃成员数", emoji: "表情互动", characters: "今日字数累计", peak: "峰值活跃时间段", activity: "24小时活动", topics: "话题总结", portraits: "群友画像", quotes: "今日圣经", review: "群聊锐评", verdict: "Miku 综合点评", participants: "参与成员", reason: "AI 锐评"),
-  "zh-Hant": (title: "群聊日常分析看板", log: "分析日誌", messages: "今日訊息數", members: "活躍成員數", emoji: "表情互動", characters: "今日字數累計", peak: "峰值活躍時段", activity: "24 小時活動", topics: "話題總結", portraits: "群友畫像", quotes: "今日聖經", review: "群聊銳評", verdict: "Miku 綜合點評", participants: "參與成員", reason: "AI 銳評"),
-  "en": (title: "Group Chat Daily Report", log: "Analysis Log", messages: "Messages Today", members: "Active Members", emoji: "Emoji Reactions", characters: "Characters Today", peak: "Peak Activity Window", activity: "24-Hour Activity", topics: "Topics", portraits: "Member Portraits", quotes: "Quote of the Day", review: "Chat Review", verdict: "Miku's Verdict", participants: "Participants", reason: "AI Review"),
-  "ja": (title: "グループチャット日報", log: "分析ログ", messages: "今日のメッセージ数", members: "アクティブメンバー数", emoji: "絵文字リアクション", characters: "今日の累計文字数", peak: "ピーク時間帯", activity: "24時間のアクティビティ", topics: "トピックまとめ", portraits: "メンバープロフィール", quotes: "今日の聖書", review: "グループ辛口レビュー", verdict: "ミクの総評", participants: "参加メンバー", reason: "AI コメント"),
+  "zh-Hans": (title: "群聊日常分析看板", log: "分析日志", messages: "本期消息数", members: "活跃成员数", emoji: "表情互动", characters: "本期字数累计", peak: "峰值活跃时间段", activity: "分时活跃度", topics: "话题总结", portraits: "群友画像", quotes: "今日圣经", review: "群聊锐评", verdict: "Miku 综合点评", participants: "参与成员", reason: "AI 锐评"),
+  "zh-Hant": (title: "群聊日常分析看板", log: "分析日誌", messages: "本期訊息數", members: "活躍成員數", emoji: "表情互動", characters: "本期字數累計", peak: "峰值活躍時段", activity: "分時活躍度", topics: "話題總結", portraits: "群友畫像", quotes: "今日聖經", review: "群聊銳評", verdict: "Miku 綜合點評", participants: "參與成員", reason: "AI 銳評"),
+  "en": (title: "Group Chat Daily Report", log: "Analysis Log", messages: "Messages", members: "Active Members", emoji: "Emoji Reactions", characters: "Characters", peak: "Peak Activity Window", activity: "Hourly Activity", topics: "Topics", portraits: "Member Portraits", quotes: "Quote of the Day", review: "Chat Review", verdict: "Miku's Verdict", participants: "Participants", reason: "AI Review"),
+  "ja": (title: "グループチャット日報", log: "分析ログ", messages: "メッセージ数", members: "アクティブメンバー数", emoji: "絵文字リアクション", characters: "累計文字数", peak: "ピーク時間帯", activity: "時間帯別のアクティビティ", topics: "トピックまとめ", portraits: "メンバープロフィール", quotes: "今日の聖書", review: "グループ辛口レビュー", verdict: "ミクの総評", participants: "参加メンバー", reason: "AI コメント"),
 )
 #let words(d) = labels.at(d.language, default: labels.at("zh-Hans"))
+// 日期置于峰值卡的小字号标签中，避免挤压大字号的时段。
+#let peak-label(d, label) = if d.at("peak_date", default: "") != "" {
+  label + " · " + d.peak_date
+} else { label }
+// 保留每个实际小时的先后顺序；仅旧版数据按钟点合计。所有行使用同一纵轴尺度。
+#let activity-rows(t, d, draw, fill: black, size: 14) = {
+  let rows = d.at("activity_rows", default: ())
+  if rows.len() == 0 {
+    let labels = range(d.hours.len()).map(i => (if i < 10 {"0"} else {""}) + str(i))
+    rows = ((caption: "", labels: labels, counts: d.hours),)
+  }
+  let highest = if "activity_max" in d { calc.max(1, d.activity_max) } else { calc.max(1, ..rows.first().counts) }
+  let caption(value, weight) = if value != "" {
+    block(width: 100%, inset: (x: 8*t.u, bottom: 10*t.u))[
+      #set par(leading: .35em)
+      #text(size: size*t.u, weight: weight, fill: fill, value)
+    ]
+  }
+  caption(d.at("period", default: ""), 400)
+  for (i, row) in rows.enumerate() {
+    if i > 0 { v(18*t.u) }
+    caption(row.caption, 600)
+    draw(row, highest)
+  }
+}
 // 卡片投影复用本地 SVG 滤镜；尺寸来自实际排版测量，不影响正文的流式高度。
 #let shadow(t,body,radius:12,dy:8,blur:24,color:rgb("2a9d95").transparentize(96%)) = {
   let draw(measured) = {

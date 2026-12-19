@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from ...shared.type_guards import is_object_list, is_object_mapping, is_string_mapping
+from .activity_timeline import ActivityTimeline
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -551,6 +552,8 @@ class HourlyChartPoint(TypedDict):
     hour: int
     count: int
     percentage: float
+    period: NotRequired[str]
+    date: NotRequired[str]
 
 
 class ActivityHeatmapPayload(TypedDict, total=False):
@@ -573,6 +576,7 @@ class ActivityVisualization:
         user_activity_ranking: 用户发言榜单数据列表。
         peak_hours: 发言高峰时段列表。
         activity_heatmap_data: 24x7 活跃度热力图矩阵数据。
+        timeline: 按日期和本地整点分桶的时间轴；旧快照或计数不符时为空。
     """
 
     hourly_activity: dict[int, int] = field(default_factory=dict[int, int])
@@ -587,6 +591,8 @@ class ActivityVisualization:
         default_factory=lambda: ActivityHeatmapPayload()
     )
 
+    timeline: ActivityTimeline | None = None
+
     def to_dict(self) -> dict[str, object]:
         """将活跃度时序与图表数据序列化为字典。"""
         return {
@@ -595,6 +601,7 @@ class ActivityVisualization:
             "user_activity_ranking": list(self.user_activity_ranking),
             "peak_hours": list(self.peak_hours),
             "activity_heatmap_data": dict(self.activity_heatmap_data),
+            "timeline": self.timeline.to_dict() if self.timeline else None,
         }
 
     @classmethod
@@ -690,6 +697,9 @@ class ActivityVisualization:
             user_activity_ranking=user_ranking,
             peak_hours=peak_hours,
             activity_heatmap_data=heatmap_data,
+            timeline=ActivityTimeline.from_dict(
+                data.get("timeline"), hourly_counts=hourly_parsed
+            ),
         )
 
 

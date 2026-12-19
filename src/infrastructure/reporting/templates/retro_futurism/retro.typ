@@ -105,7 +105,7 @@
     #copy(t,"Daily activity analysis report, generated based on message statistics and AI analysis",size:22.4,font:"mono",fill:black.transparentize(30%),lh:1.8)
   ]
   v(60*t.u)
-  grid(columns:(auto,auto,1fr),gutter:80*t.u,..(("GENERATED AT",d.generated_at),("PEAK WINDOW",d.peak)).map(e=>[
+  grid(columns:(auto,auto,1fr),gutter:80*t.u,..(("GENERATED AT",d.generated_at),("PEAK WINDOW",if d.at("peak_date",default:"")!="" {d.peak_date+" "+d.peak}else{d.peak})).map(e=>[
     #copy(t,e.at(0),size:14.4,font:"mono",fill:rust,tracking:3.2)#v(12*t.u)
     #copy(t,e.at(1),size:22.4,font:"mono",weight:700)
   ]))
@@ -252,7 +252,7 @@
 #let console(t,d) = layout(size=>{
   let body=block(width:size.width,inset:45*t.u)[
     #grid(columns:(12*t.u,)*3,gutter:15*t.u,..range(3).map(_=>rect(width:12*t.u,height:12*t.u,fill:rgb("292929"),stroke:1*t.u+rgb("414141"),outset:-.5*t.u)))#v(30*t.u)
-    #copy(t,"Peak Activity Window",font:"mono",fill:rgb("00ff41"),lh:23/18)#v(15*t.u)
+    #copy(t,if d.at("peak_date",default:"")!="" {"Peak Activity Window · "+d.peak_date}else{"Peak Activity Window"},font:"mono",fill:rgb("00ff41"),lh:23/18)#v(15*t.u)
     #glow(t,d.peak)#v(15*t.u)
     #rect(width:100%,height:2*t.u,fill:rgb("333333"),stroke:none)#v(15*t.u)
     #copy(t,"活跃序列 SCAN // 消息流强度 "+str(d.message_count),font:"mono",size:16,fill:rgb("00cc34"))
@@ -273,21 +273,23 @@
   v(100*t.u)
 })
 #let activity(t,d) = {
+  import "common.typ": activity-rows
   heading(t,"HOURLY BROADCAST","ACTIVITY_SPECTRUM")
   frame(t,padx:60,pady:60,shade:grid-color,[
-    #block(width:100%,height:350*t.u,inset:(top:20*t.u,bottom:23*t.u),stroke:(bottom:3*t.u+ink),outset:(bottom:-1.5*t.u))[
-      #let highest=calc.max(1,..d.hours)
-      #grid(columns:(1fr,)*24,..d.hours.enumerate().map(((hour,count))=>align(center)[
-        #box(width:100%,height:266*t.u)[#align(bottom)[
-          #copy(t,str(count),size:12.8,font:"mono",weight:700,lh:17/12.8)#v(20*t.u)
-          #box(width:70%,height:calc.max(4,calc.min(229,count/highest*307))*t.u)[
-            #place(top+left,dx:4*t.u,rect(width:100%,height:100%,fill:black.transparentize(95%),stroke:none))
-            #rect(width:100%,height:100%,stroke:2*t.u+ink,outset:-1*t.u,fill:gradient.linear(rgb("d7651a"),orange,angle:0deg,space:rgb))
-          ]
-        ]]
-        #v(25*t.u)#rotate(-45deg,reflow:false,copy(t,(if hour < 10 {"0"}else{""})+str(hour)+":00",size:12,font:"mono",weight:700,fill:navy,lh:16/12))
-      ])))
-    ]
+    #activity-rows(t,d,fill:navy,size:20,(row,highest)=>[
+      #block(width:100%,height:350*t.u,inset:(top:20*t.u,bottom:23*t.u),stroke:(bottom:3*t.u+ink),outset:(bottom:-1.5*t.u))[
+        #grid(columns:(1fr,)*row.counts.len(),..row.counts.enumerate().map(((i,count))=>align(center)[
+          #box(width:100%,height:266*t.u)[#align(bottom)[
+            #copy(t,str(count),size:12.8,font:"mono",weight:700,lh:17/12.8)#v(20*t.u)
+            #box(width:70%,height:calc.max(4,calc.min(229,count/highest*307))*t.u)[
+              #place(top+left,dx:4*t.u,rect(width:100%,height:100%,fill:black.transparentize(95%),stroke:none))
+              #rect(width:100%,height:100%,stroke:2*t.u+ink,outset:-1*t.u,fill:gradient.linear(rgb("d7651a"),orange,angle:0deg,space:rgb))
+            ]
+          ]]
+          #v(25*t.u)#rotate(-45deg,reflow:false,copy(t,if "periods" in row {row.periods.at(i).slice(0,5)}else{row.labels.at(i)+":00"},size:12,font:"mono",weight:700,fill:navy,lh:16/12))
+        ])))
+      ]
+    ])
     #v(40*t.u)
   ])
   v(100*t.u)

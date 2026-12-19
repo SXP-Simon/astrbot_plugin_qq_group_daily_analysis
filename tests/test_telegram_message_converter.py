@@ -95,6 +95,19 @@ def test_format_forward_nodes_to_text_single_source_and_multi_source():
     assert "**[Bob]**\nBob 的发言" in formatted_multi
 
 
+def test_history_list_without_plugin_envelope_is_skipped_without_error():
+    """宿主允许裸列表，不能把它当成插件写入的群消息字典读取。"""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from src.infrastructure.platform.adapters import telegram_message_converter
+
+    record = SimpleNamespace(content=[{"type": "plain", "text": "非插件记录"}])
+    with patch.object(telegram_message_converter, "logger") as logger:
+        assert TelegramMessageConverter.to_unified_message(record, "group") is None
+    logger.debug.assert_not_called()
+
+
 def test_to_unified_message_prefers_content_message_id():
     """验证 to_unified_message 优先读取 content 中持久化的真实 Telegram 消息 ID。"""
     from datetime import datetime, timezone

@@ -17,7 +17,7 @@
         
         {% for item in chart_data %}
         {% set h = item.percentage | float %}
-        {% set bar_color = chart_colors[loop.index0 % 24] %}
+        {% set bar_color = chart_colors[item.hour % 24] %}
         {% set bar_opacity = '1' %}
         {% if item.count == 0 %}
             {% set h = '4' %}
@@ -25,7 +25,7 @@
             {% set bar_color = 'var(--miku-blue)' %}
         {% endif %}
         
-        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%;">
+        <div data-date="{{ item.date | default('') }}" data-period="{{ item.period | default('') }}" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%;">
             {% if item.count > 0 %}
             <span style="font-family: var(--font-num); font-size: 0.75rem; color: {{ bar_color }}; margin-bottom: 4px; font-weight: 800;">{{ item.count }}</span>
             {% endif %}

@@ -1,4 +1,4 @@
-#import "common.typ": shadow
+#import "common.typ": shadow, activity-rows
 #let orange = rgb("ff9900")
 #let blue = rgb("3399ff")
 #let secondary = rgb("cccccc")
@@ -66,6 +66,7 @@
     #copy(t, [#text(fill: rgb("ff3366"))[const] stats = {#linebreak()
       #h(1.2em)messages: #text(fill: orange)[#d.message_count],#linebreak()
       #h(1.2em)active_users: #text(fill: orange)[#d.participant_count],#linebreak()
+      #if d.at("peak_date", default: "") != "" [#h(1.2em)peak_date: #text(fill: blue)['#d.peak_date'],#linebreak()]
       #h(1.2em)peak_time: #text(fill: blue)['#d.peak']#linebreak()
       };#linebreak()
       #text(fill: orange)[#text("//") Total characters: #d.characters]], mono: true, lh: 1.6)
@@ -130,20 +131,21 @@
       circle(radius: 6*t.u, fill: rgb("ff5f56"), stroke: none), circle(radius: 6*t.u, fill: rgb("ffbd2e"), stroke: none), circle(radius: 6*t.u, fill: orange, stroke: none),
       pad(left: 12*t.u, copy(t, "trend-analytics.tsx", size: 12.8, fill: secondary, mono: true, lh: 17/12.8)))
   ]
-  #block(width: 100%, height: 300*t.u, inset: (top: 40*t.u, bottom: 50*t.u, x: 11*t.u))[
-    #let highest = calc.max(1, ..d.hours)
-    #grid(columns: (1fr,)*24, gutter: 2*t.u, align: bottom, ..d.hours.enumerate().map(((hour, n)) => [
-      #block(width: 100%, height: 210*t.u)[
-        #place(bottom, align(center)[
-          #copy(t, str(n), size: 8.8, fill: white.transparentize(40%), mono: true, lh: 1.32)#v(4*t.u)
-          #rect(width: 80%, height: calc.min(n/highest*210, 174)*t.u, fill: orange, stroke: none, radius: (top: 1*t.u))
-          #v(10*t.u)
-          #box(height: 10.56*t.u)[#rotate(-60deg, origin: top+center,
-            copy(t, (if hour < 10 {"0"} else {""})+str(hour)+":00", size: 8, fill: secondary, mono: true, lh: 1.32))]
-        ])
-      ]
-    ]))
-  ]
+  #activity-rows(t, d, fill: secondary, size: 12, (row, highest) => [
+    #block(width: 100%, height: 300*t.u, inset: (top: 40*t.u, bottom: 50*t.u, x: 11*t.u))[
+      #grid(columns: (1fr,)*row.counts.len(), gutter: 2*t.u, align: bottom, ..row.counts.enumerate().map(((i, n)) => [
+        #block(width: 100%, height: 210*t.u)[
+          #place(bottom, align(center)[
+            #copy(t, str(n), size: 8.8, fill: white.transparentize(40%), mono: true, lh: 1.32)#v(4*t.u)
+            #rect(width: 80%, height: calc.min(n/highest*210, 174)*t.u, fill: orange, stroke: none, radius: (top: 1*t.u))
+            #v(10*t.u)
+            #box(height: 10.56*t.u)[#rotate(-60deg, origin: top+center,
+              copy(t, if "periods" in row {row.periods.at(i).slice(0,5)}else{row.labels.at(i)+":00"}, size: 8, fill: secondary, mono: true, lh: 1.32))]
+          ])
+        ]
+      ]))
+    ]
+  ])
 ])
 #let members(t, d) = context {
   if d.portraits.len() == 0 {return}

@@ -693,9 +693,8 @@
             font-size: 32px;
             font-weight: 600;
             line-height: 1.3;
-            max-width: 140px;
-            white-space: nowrap;
-            word-break: keep-all;
+            max-width: 100%;
+            overflow-wrap: anywhere;
         }
 
         .peak-note {
@@ -2706,13 +2705,13 @@
                     <div class="eyebrow">A.T.R.I · Daily Communication Report</div>
                     <h1>亚托莉的群聊观测日志</h1>
                     <div class="header-subtitle">
-                        主人，今天群里的大家也超级精神呢！身为高性能的亚托莉，已经把所有闪闪发光的聊天记忆，像打捞海底宝藏一样全都收集好啦！
+                        主人，群里的大家也超级精神呢！身为高性能的亚托莉，已经把所有闪闪发光的聊天记忆，像打捞海底宝藏一样全都收集好啦！
                     </div>
                 </div>
                 <div class="date-box">
                     <div class="date-label">REPORT GENERATED</div>
                     <div class="date-divider">✦</div>
-                    <div class="date-main">{{ current_date }}<br>{{ current_datetime }}</div>
+                    <div class="date-main">{{ current_datetime }}</div>
                 </div>
             </header>
 
@@ -2728,9 +2727,9 @@
                         <img class="hero-kawaii" src="{{ t2i_atri_font_mirror }}/file/1775132815504_1774881268554_可爱.gif"
                             alt="cute icon">
                     </div>
-                    <h2 class="hero-title">来看看今天都发生了什么吧！</h2>
+                    <h2 class="hero-title">来看看群里都发生了什么吧！</h2>
                     <div class="hero-desc">
-                        报告主人！今天一共捕获了 <strong>{{ message_count }}</strong> 条消息，有 <strong>{{ participant_count }}</strong>
+                        报告主人！这次一共捕获了 <strong>{{ message_count }}</strong> 条消息，有 <strong>{{ participant_count }}</strong>
                         位群友浮出水面参与了互动哦！我都仔细做好了备忘录哦，哼哼！
                     </div>
                     <img class="hero-character"
@@ -2741,10 +2740,10 @@
                     <div class="peak-top">
                         <div class="peak-meta">
                             <div class="peak-caption">MOST ACTIVE PERIOD</div>
-                            <div class="peak-date-subtitle">{{ current_datetime }}</div>
-                            <div class="peak-time">{{ most_active_period }}</div>
+                            {% if peak_date %}<div class="peak-date-subtitle">{{ peak_date }}</div>{% endif %}
+                            <div class="peak-time">{{ peak_period | default(most_active_period) }}</div>
                             <div class="peak-note">
-                                这段时间的心跳值达到最高峰！大家的讨论就像退缩时沙滩上的贝壳一样密集，是今天最棒的高光时刻！
+                                这段时间的心跳值达到最高峰！大家的讨论就像退缩时沙滩上的贝壳一样密集，是本期最棒的高光时刻！
                             </div>
                         </div>
                     </div>
@@ -2802,7 +2801,7 @@
                             <h3 class="section-title">心跳潮汐<img class="section-kawaii"
                                     src="{{ t2i_atri_font_mirror }}/file/1775132804506_1774881263342_观察.gif"
                                     alt="kawaii icon"></h3>
-                            <div class="section-sub">一整天的心跳节拍，由亚托莉为您完美记录</div>
+                            <div class="section-sub">{{ activity_period | default('每小时的心跳节拍，由亚托莉为您记录', true) }}</div>
                         </div>
                     </div>
                     <div class="section-badge">TIDE CHART <img class="badge-kawaii"

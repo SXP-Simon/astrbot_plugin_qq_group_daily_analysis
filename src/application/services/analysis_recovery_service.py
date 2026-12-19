@@ -546,9 +546,12 @@ class AnalysisRecoveryService:
             领域分析结果、恢复的消息列表及可选活跃成员候选列表。
         """
         stats_data = clean_checkpoint.get("statistics")
+        if isinstance(stats_data, GroupStatistics):
+            # 续跑会更新金句和用量，内存快照也按持久化格式还原独立副本。
+            stats_data = stats_data.to_dict()
         deserialized = AnalysisResultSerializer.deserialize(
             {
-                "statistics": stats_data if is_string_mapping(stats_data) else {},
+                "statistics": stats_data,
                 "user_analysis": clean_checkpoint.get("user_activity", {}),
                 "user_titles": clean_checkpoint.get("top_users", []),
             }

@@ -2158,7 +2158,7 @@
                     </div>
 
                     <h1 class="maria-main-title">
-                        莉莉安茶会 · 今日群聊公报
+                        莉莉安茶会 · 群聊公报
                         <span class="maria-title-sub">BULLETIN DU SALON DES ROSES</span>
                     </h1>
 
@@ -2258,7 +2258,7 @@
                     <span>学园最喧闹时刻：</span>
                     <strong class="maria-peak-highlight">{{ most_active_period }}</strong>
                 </div>
-                <span style="font-size: 0.8rem; color: var(--maria-text-muted);">微风吹拂的午后庭院</span>
+                <span style="font-size: 0.8rem; color: var(--maria-text-muted);">微风吹拂的蔷薇庭院</span>
             </div>
             {% endif %}
         </section>
@@ -2278,7 +2278,7 @@
             <img src="{{ maria_cdn_base }}/rosa_chinensis_sachiko_yumi.png" alt="" class="maria-handover-watermark">
         </section>
 
-        <!-- 4. 钟楼时刻表（24小时活跃度） -->
+        <!-- 4. 钟楼时刻表（分时活跃度） -->
         <section class="maria-section maria-chart-section avoid-break">
             <div class="maria-section-header">
                 <div class="maria-header-flourish-left">
@@ -2289,8 +2289,8 @@
                 </div>
                 <div class="maria-section-title-wrap">
                     <span class="maria-section-badge">HORLOGE DE L'ACADÉMIE</span>
-                    <h2 class="maria-section-title">钟楼时刻 · 24小时作息</h2>
-                    <span class="maria-section-subtitle">24-HOUR ACTIVITY DISTRIBUTION</span>
+                    <h2 class="maria-section-title">钟楼时刻 · 分时作息</h2>
+                    <span class="maria-section-subtitle">HOURLY ACTIVITY DISTRIBUTION</span>
                 </div>
                 <div class="maria-header-flourish-right">
                     <svg viewBox="0 0 120 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2300,6 +2300,7 @@
                 </div>
             </div>
 
+            {% if activity_period %}<div class="maria-ticket-label">{{ activity_period }}</div>{% endif %}
             {{ hourly_chart_html | safe }}
         </section>
 
@@ -2371,7 +2372,7 @@
 
             <div class="maria-footer-meta">
                 <span>AstrBot 群聊日常分析总结插件</span>
-                <span>{{ current_datetime }}</span>
+                <span>生成于 {{ current_datetime }}</span>
             </div>
         </footer>
     </div>

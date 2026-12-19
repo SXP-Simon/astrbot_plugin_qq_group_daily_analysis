@@ -1,5 +1,5 @@
 // 极简模板沿用原版的文档流、普通边框与横向蓝色小时条，不使用主题卡片布局。
-#import "common.typ": runs
+#import "common.typ": runs, activity-rows, peak-label
 #let copy(t,body,size:16,weight:400,fill:black,lh:1.5) = {
   set par(leading:(lh - 1)*size*t.u,spacing:0pt)
   text(size:size*t.u,weight:weight,fill:fill,top-edge:(0.936+(lh - 1)/2)*1em,bottom-edge:-(0.064+(lh - 1)/2)*1em)[#body]
@@ -80,18 +80,19 @@
   let body=block(width:940*t.u,inset:28*t.u)[
     #v(21.44*t.u)#copy(t,[群聊日报 - #d.date],size:32,weight:700,fill:rgb("333333"),lh:46/32)#v(21.44*t.u)
     #section(t,"基础统计",[
-      #for line in ([消息数: #d.message_count],[参与人数: #d.participant_count],[总字符数: #d.characters],[表情数: #d.emoji_count],[最活跃时段: #d.peak]) {copy(t,line);v(16*t.u)}
+      #for line in ([消息数: #d.message_count],[参与人数: #d.participant_count],[总字符数: #d.characters],[表情数: #d.emoji_count],[#peak-label(d,"最活跃时段"): #d.peak]) {copy(t,line);v(16*t.u)}
     ])
     #section(t,"活跃度图表",[
       #v(24*t.u)
-      #let highest=calc.max(1,..d.hours)
-      #for (hour,n) in d.hours.enumerate() {
-        grid(columns:(50*t.u,1fr,30*t.u),align:horizon,
-          copy(t,(if hour < 10 {"0"}else{""})+str(hour)+":00"),
-          block(width:100%,height:10*t.u,fill:rgb("eeeeee"))[#rect(width:(n/highest)*100%,height:10*t.u,fill:rgb("0000ff"),stroke:none)],
-          align(right,copy(t,str(n))))
-        if hour < 23 {v(5*t.u)}
-      }
+      #activity-rows(t,d,fill:rgb("555555"),(row,highest)=>[
+        #for (i,n) in row.counts.enumerate() {
+          grid(columns:(50*t.u,1fr,30*t.u),align:horizon,
+            copy(t,if "periods" in row {row.periods.at(i).slice(0,5)}else{row.labels.at(i)+":00"}),
+            block(width:100%,height:10*t.u,fill:rgb("eeeeee"))[#rect(width:(n/highest)*100%,height:10*t.u,fill:rgb("0000ff"),stroke:none)],
+            align(right,copy(t,str(n))))
+          if i < row.counts.len() - 1 {v(5*t.u)}
+        }
+      ])
     ])
     #quality(t,d)#v(25*t.u)#topics(t,d)#v(25*t.u)#portraits(t,d)#v(25*t.u)#quotes(t,d)
     #v(10*t.u)

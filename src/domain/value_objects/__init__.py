@@ -1,3 +1,4 @@
+from .activity_timeline import ActivityTimeline
 from .analysis_results import (
     ActivityVisualization,
     AnalysisExportPayload,
@@ -35,6 +36,7 @@ from .unified_message import MessageContent, MessageContentType, UnifiedMessage
 
 __all__ = [
     "PLATFORM_CAPABILITIES",
+    "ActivityTimeline",
     "ActivityVisualization",
     "AnalysisExportPayload",
     "AnalysisResult",

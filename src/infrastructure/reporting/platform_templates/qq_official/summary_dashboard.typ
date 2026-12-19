@@ -16,7 +16,7 @@
       let (i,m) = pair
       block(width:100%,height:70*u,inset:8*u,stroke:(left:if i>0 {.5pt}else{none}))[
         #align(center)[
-          #text(size:33*u,weight:"bold",m.value)
+          #text(size:if m.value.len()>8 {20*u}else{33*u},weight:"bold",m.value)
           #linebreak()
           #text(size:16*u,weight:"bold",m.label)
         ]
@@ -26,7 +26,7 @@
 ]
 #place(top+left,dx:26*u,dy:170*u)[
   #block(width:888*u)[
-    #grid(columns:(1fr,)*24,column-gutter:6*u,..d.chart.map(item => [
+    #grid(columns:(1fr,)*d.chart.len(),column-gutter:6*u,..d.chart.map(item => [
       #stack(dir:ttb,spacing:4*u,
         block(width:100%,height:211*u,stroke:(bottom:.5pt))[
           #align(bottom+center)[#rect(width:18*u,height:item.height*2.11*u,fill:black,stroke:none,radius:(top:3*u))]

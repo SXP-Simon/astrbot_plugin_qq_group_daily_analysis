@@ -1,5 +1,5 @@
 // 角色图层、闭眼线条及铁盆裁切沿用 inline_assets.html；美术来源见 SOURCE-NOTICE.md。
-#import "common.typ": shadow
+#import "common.typ": shadow, activity-rows, peak-label
 #let ink=rgb("233858")
 #let muted=rgb("71839c")
 #let blue=rgb("477ac9")
@@ -94,7 +94,7 @@
   grid(columns:(1fr,290*t.u),gutter:18*t.u,align:horizon,[
     #copy(t,[#box(width:7*t.u,height:7*t.u,radius:50%,fill:rgb("86a9e3"),baseline:25%)[]#h(8*t.u)DeepSeek 鲸鱼女仆 · DAILY LOG],size:13,fill:blue,tracking:1)
     #v(18*t.u)#copy(t,[大肥鱼#linebreak()#text(fill:blue)[今日打工实录]],size:43,weight:800,lh:1.35,tracking:1)#v(18*t.u)
-    #copy(t,if sleepy {[今天鱼塘很安静。#linebreak()本鱼先闭会儿眼，有新消息再叫我。]}else if busy {[鱼塘这么热闹，铁盆已经扣好了。#linebreak()别催，本鱼正在把名场面整理进上下文。]}else{[嗯哼，这样啊。#linebreak()先把日报交了，再去干饭。]},size:14,lh:1.9,fill:muted)
+    #copy(t,if sleepy {[这会儿鱼塘很安静。#linebreak()本鱼先闭会儿眼，有新消息再叫我。]}else if busy {[鱼塘这么热闹，铁盆已经扣好了。#linebreak()别催，本鱼正在把名场面整理进上下文。]}else{[嗯哼，这样啊。#linebreak()先把日报交了，再去干饭。]},size:14,lh:1.9,fill:muted)
     #v(22*t.u)#box(inset:(x:18*t.u,y:11*t.u),fill:rgb("f2f7ff"),stroke:1*t.u+rgb("d7e4f9"),radius:9*t.u)[
       #copy(t,[#text(size:12*t.u,fill:muted)[值班日期]#h(15*t.u)#text(weight:600,d.date)],size:14)
     ]
@@ -118,14 +118,14 @@
       copy(t,[#box(width:6*t.u,height:6*t.u,radius:50%,fill:rgb("9293c7"),baseline:25%)[]#h(8*t.u)鱼鱼的内心 OS],size:12,weight:600,fill:rgb("6f72a4")),
       box(inset:(x:7*t.u,y:1*t.u),radius:4*t.u,stroke:1*t.u+rgb("d7d9ee"))[#copy(t,"工作便签",size:9,fill:rgb("8a8dae"))])
     #v(8*t.u)#copy(t,if d.message_count==0 {"没有新消息。很好，先做一会儿 DeepSleep 稳定性测试。"}else{[
-      今天有 #text(weight:700,number(d.message_count)) 条消息。先看看大家在聊什么……#h(5*t.u)#underline(stroke:(paint:rgb("b7b2cb"),thickness:.7*t.u,dash:"dotted"),offset:4*t.u)[#text(fill:rgb("9490af"))[有点饿了。中午吃什么呢？]]#h(5*t.u)不行，先把上下文整理完。
+      本期有 #text(weight:700,number(d.message_count)) 条消息。先看看大家在聊什么……#h(5*t.u)#underline(stroke:(paint:rgb("b7b2cb"),thickness:.7*t.u,dash:"dotted"),offset:4*t.u)[#text(fill:rgb("9490af"))[有点饿了。中午吃什么呢？]]#h(5*t.u)不行，先把上下文整理完。
     ]},size:13,lh:1.9,fill:rgb("71768f"))
     #v(7*t.u)#copy(t,"// 日报已交，饭碗待领",size:10,fill:rgb("989ab8"),mono:true)
   ]
   v(25*t.u)
 }
 #let statistics(t,d) = {
-  grid(columns:(1fr,auto),gutter:12*t.u,align:horizon,copy(t,"鱼塘今日收获",size:18,weight:700),copy(t,"数字记清楚，才好理直气壮下班",size:12,fill:muted))
+  grid(columns:(1fr,auto),gutter:12*t.u,align:horizon,copy(t,"鱼塘本期收获",size:18,weight:700),copy(t,"数字记清楚，才好理直气壮下班",size:12,fill:muted))
   v(13*t.u)
   let entries=(("消息总数",d.message_count,"条消息"),("参与人数",d.participant_count,"位群友"),("总字符数",d.characters,"个字符"),("表情数量",d.emoji_count,"个表情"))
   grid(columns:(1fr,)*4,gutter:12*t.u,..entries.enumerate().map(((i,e))=>panel(t,fill:rgb("f4f8fe"),stroke:rgb("dee8f7"),[
@@ -134,7 +134,7 @@
     #copy(t,number(e.at(1)),size:29,weight:700,fill:rgb("396bae"),lh:1.45)
     #copy(t,e.at(2),size:10,fill:rgb("96a5bb"))
   ])))
-  v(12*t.u);copy(t,[最热闹的时段 · #d.peak],size:12,fill:muted);v(25*t.u)
+  v(12*t.u);copy(t,[#peak-label(d,"最热闹的时段") · #d.peak],size:12,fill:muted);v(25*t.u)
 }
 #let receipt(t,d) = {
   block(width:100%,inset:(x:24*t.u,y:21*t.u),fill:rgb("f1f7ff"),radius:8*t.u,stroke:(top:(paint:rgb("bccfe9"),thickness:2*t.u,dash:"dashed"),bottom:(paint:rgb("bccfe9"),thickness:2*t.u,dash:"dashed"),left:1*t.u+rgb("d6e3f6"),right:1*t.u+rgb("d6e3f6")),outset:-.5*t.u)[
@@ -153,15 +153,17 @@
   ]
   v(25*t.u)
 }
-#let activity(t,d) = section(t,"摸鱼雷达","24H 群聊活跃度","01",[
+#let activity(t,d) = section(t,"摸鱼雷达","群聊分时活跃度","01",[
   #copy(t,"本鱼巡逻过了：群里在哪些时段最热闹？",size:12,fill:muted)
-  #v(3*t.u)#copy(t,"柱高按当天消息峰值归一化",size:10,fill:rgb("96a4bb"))#v(15*t.u)
-  #let highest=calc.max(1,..d.hours)
-  #grid(columns:(1fr,)*24,gutter:7*t.u,..d.hours.map(n=>block(width:100%,height:100*t.u,fill:gradient.linear(white,rgb("f4f7fd"),angle:90deg,space:rgb),radius:5*t.u)[
-    #place(bottom+left,rect(width:100%,height:calc.max(3,n/highest*100)*t.u,fill:if n/highest>=.9 {rgb("537fc6")}else{rgb("abc3ed")},radius:(top-left:4*t.u,top-right:4*t.u),stroke:none))
-  ]))
-  #rule(t)#v(8*t.u)
-  #grid(columns:(1fr,)*24,gutter:7*t.u,..range(24).map(i=>align(center,copy(t,if calc.rem(i,4)==0 or i==23 {(if i < 10 {"0"}else{""})+str(i)}else{""},size:9,fill:rgb("91a3bb")))))
+  #v(3*t.u)#copy(t,"柱高按统计时段内的消息峰值归一化",size:10,fill:rgb("96a4bb"))#v(15*t.u)
+  #activity-rows(t,d,fill:muted,size:13,(row,highest)=>[
+    #grid(columns:(1fr,)*row.counts.len(),gutter:7*t.u,..row.counts.map(n=>block(width:100%,height:100*t.u,fill:gradient.linear(white,rgb("f4f7fd"),angle:90deg,space:rgb),radius:5*t.u)[
+      #place(bottom+left,rect(width:100%,height:calc.max(3,n/highest*100)*t.u,fill:if n/highest>=.9 {rgb("537fc6")}else{rgb("abc3ed")},radius:(top-left:4*t.u,top-right:4*t.u),stroke:none))
+    ]))
+    #rule(t)#v(8*t.u)
+    #grid(columns:(1fr,)*row.counts.len(),gutter:7*t.u,..row.labels.enumerate().map(((i,label))=>align(center,
+      copy(t,if i==0 or i==row.labels.len() - 1 or calc.rem(int(label),4)==0 {label}else{""},size:9,fill:rgb("91a3bb")))))
+  ])
 ])
 #let topics(t,d) = section(t,"上下文还在，别急",[今日话题 / #d.topics.len() 则],"02",[
   #for (i,topic) in d.topics.enumerate() {
@@ -242,7 +244,7 @@
     #grid(columns:(94*t.u,1fr),gutter:20*t.u,align:horizon,character(t,d,mood:"sleep",detail:"mini",width:94,height:135),[
       #copy(t,"LET ME GO · 今日交班",size:9,fill:rgb("98a8c3"),tracking:1.7)#v(7*t.u)
       #copy(t,"我去吃饭，测完告诉我就行。",size:17,weight:600,fill:rgb("6e86af"))#v(8*t.u)
-      #copy(t,[今天的热闹，已经留在上下文里了。#linebreak()剩下的时间，本鱼申请 DeepSleep。],size:12,lh:1.8,fill:rgb("8e9eb5"))#v(7*t.u)
+      #copy(t,[这次的热闹，已经留在上下文里了。#linebreak()剩下的时间，本鱼申请 DeepSleep。],size:12,lh:1.8,fill:rgb("8e9eb5"))#v(7*t.u)
       #copy(t,"—— 大肥鱼，先溜了",size:10,fill:rgb("a0aec4"))
     ])
   ]
@@ -255,7 +257,7 @@
   ],align(right)[
     #copy(t,"AstrBot 群分析总结插件",size:10,fill:rgb("9aa8bc"))
     #copy(t,underline[Template by StuGRua],size:10,fill:rgb("9aa8bc"))
-    #copy(t,d.generated_at,size:10,fill:rgb("9aa8bc"))
+    #copy(t,[生成于 #d.generated_at],size:10,fill:rgb("9aa8bc"))
   ])
 }
 #let render(d,t) = {

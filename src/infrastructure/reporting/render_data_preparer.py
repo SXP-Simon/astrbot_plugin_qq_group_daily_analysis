@@ -32,6 +32,7 @@ from ...shared.type_guards import (
     is_string_mapping,
 )
 from ...utils.logger import logger
+from .activity_report import ActivityReport
 from .display_names import (
     is_placeholder_display_name,
     normalize_display_name,
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
         SummaryTopic,
         UserTitle,
     )
+    from ...domain.value_objects.analysis_results import HourlyChartPoint
     from ..config.config_manager import ConfigManager
     from ..config.rendering_config import FontMode, RenderingResourceConfig
     from ..visualization.activity_charts import ActivityVisualizer
@@ -75,6 +77,9 @@ class TemplateResourceContext(TypedDict):
 class RenderTemplateContext(TemplateResourceContext):
     """完成数据准备后传给主模板的固定字段契约。"""
 
+    peak_date: str
+    peak_period: str
+    activity_period: str
     current_date: str
     current_datetime: str
     message_count: int
@@ -481,8 +486,6 @@ class RenderDataPreparer:
         )
         report_language = common_context["report_language"]
 
-        activity_viz = stats.activity_visualization
-
         max_topics = self.config_manager.get_max_topics()
         topics_list: list[dict[str, object]] = []
         user_analysis = analysis_result.get("user_analysis")
@@ -684,15 +687,47 @@ class RenderDataPreparer:
         )
         logger.debug(f"金句HTML生成完成，长度: {len(quotes_html)}")
 
-        chart_data = self.activity_visualizer.get_hourly_chart_data(
-            activity_viz.hourly_activity
-        )
-        hourly_chart_html = self.html_templates.render_template(
-            chart_template,
-            template_theme=template_theme,
-            chart_data=chart_data,
-            **common_context,
-        )
+        activity = ActivityReport.from_stats(stats, language=report_language)
+        charts: list[str] = []
+        for row in activity.rows:
+            if row["date"]:
+                # 逐柱保留顺序；按钟点转字典会覆盖跨日窗口的第一根柱子。
+                chart_data: list[HourlyChartPoint] = [
+                    {
+                        "hour": int(label),
+                        "date": date,
+                        "period": period,
+                        "count": count,
+                        "percentage": round(count * 100 / activity.maximum, 1),
+                    }
+                    for label, date, period, count in zip(
+                        row["labels"],
+                        row["dates"],
+                        row["periods"],
+                        row["counts"],
+                        strict=True,
+                    )
+                ]
+            else:
+                chart_data = self.activity_visualizer.get_hourly_chart_data(
+                    dict(enumerate(row["counts"]))
+                )
+            caption = row["caption"]
+            chart = self.html_templates.render_template(
+                chart_template,
+                template_theme=template_theme,
+                chart_data=chart_data,
+                chart_date=row["date"],
+                chart_period=caption or activity.period,
+                **common_context,
+            )
+            if row["date"]:
+                heading = (
+                    f'<div class="activity-date">{caption}</div>' if caption else ""
+                )
+                chart = f'<section data-activity-date="{row["date"]}">{heading}{chart}</section>'
+            charts.append(chart)
+        hourly_chart_html = "".join(charts)
         logger.debug(f"活跃度图表HTML生成完成，长度: {len(hourly_chart_html)}")
 
         review = analysis_result.get("chat_quality_review") or stats.chat_quality_review
@@ -702,13 +737,16 @@ class RenderDataPreparer:
 
         render_data: RenderTemplateContext = {
             **common_context,
-            "current_date": format_report_date(report_language, datetime.now()),
+            "current_date": format_report_date(report_language, activity.date),
+            "peak_date": activity.peak_date,
+            "peak_period": activity.peak_period,
+            "activity_period": activity.period,
             "current_datetime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "message_count": stats.message_count,
             "participant_count": stats.participant_count,
             "total_characters": stats.total_characters,
             "emoji_count": stats.emoji_count,
-            "most_active_period": stats.most_active_period,
+            "most_active_period": activity.peak,
             "topics_html": topics_html,
             "titles_html": titles_html,
             "quotes_html": quotes_html,

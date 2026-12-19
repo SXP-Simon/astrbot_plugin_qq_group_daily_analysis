@@ -1,5 +1,5 @@
 // Maria 保留自己的宋体层级、蔷薇配色、画框、花茎图表与公报阅读顺序。
-#import "common.typ": shadow
+#import "common.typ": shadow, activity-rows, peak-label
 #let bg=rgb("f6f1e6")
 #let paper=rgb("fdfbf7")
 #let subtle=rgb("f4ede1")
@@ -79,8 +79,8 @@
   grid(columns:(1.15fr,.85fr),gutter:24*t.u,align:horizon,[
     #copy(t,[#box(width:30*t.u,height:1*t.u,fill:gold)#h(8*t.u)MARIA-SAMA GA MITERU · DAILY SALON#h(8*t.u)#box(width:30*t.u,height:1*t.u,fill:gold)],size:13.12,weight:700,fill:gold-text,font:"display",tracking:.14)
     #v(14*t.u)#layout(size=>{
-      place(top+left,dx:1*t.u,dy:1*t.u,copy(t,"莉莉安茶会 · 今日群聊公报",size:37.6,weight:800,fill:gold.transparentize(65%),font:"display",lh:1.25,tracking:.04))
-      copy(t,"莉莉安茶会 · 今日群聊公报",size:37.6,weight:800,fill:primary,font:"display",lh:1.25,tracking:.04)
+      place(top+left,dx:1*t.u,dy:1*t.u,copy(t,"莉莉安茶会 · 群聊公报",size:37.6,weight:800,fill:gold.transparentize(65%),font:"display",lh:1.25,tracking:.04))
+      copy(t,"莉莉安茶会 · 群聊公报",size:37.6,weight:800,fill:primary,font:"display",lh:1.25,tracking:.04)
     })
     #v(4*t.u)#copy(t,"BULLETIN DU SALON DES ROSES",size:16.8,weight:600,fill:gold-dark,font:"display",tracking:.12,lh:1.25)
     #v(14*t.u)#block(inset:(left:16.5*t.u),stroke:(left:2.5*t.u+gold))[
@@ -119,8 +119,8 @@
     v(14*t.u)
     block(width:100%,inset:(x:19*t.u,y:11*t.u),fill:gradient.linear(paper,subtle,space:rgb),radius:13.6*t.u,stroke:1*t.u+border)[
       #grid(columns:(1fr,auto),align:horizon,
-        copy(t,[#text(fill:gold,size:17.6*t.u)[❦]#h(10*t.u)学园最喧闹时刻：#h(10*t.u)#text(font:t.display,weight:700,fill:primary,d.peak)],size:14.08),
-        copy(t,"微风吹拂的午后庭院",size:12.8,fill:muted))
+        copy(t,[#text(fill:gold,size:17.6*t.u)[❦]#h(10*t.u)#peak-label(d,"学园最喧闹时刻")：#h(10*t.u)#text(font:t.display,weight:700,fill:primary,d.peak)],size:14.08),
+        copy(t,"微风吹拂的蔷薇庭院",size:12.8,fill:muted))
     ]
   }
 }
@@ -131,21 +131,22 @@
     #copy(t,"『タイが曲がっていてよ』",size:17.28,weight:700,fill:primary,font:"display")#v(4*t.u)
     #copy(t,"「无论何时，都要保持整洁与优雅。愿今日茶会中的每一次相逢，皆如蔷薇盛放般恒久芬芳。」",size:14.08,fill:muted,lh:1.7,italic:true,oblique:true)])
 ])
-#let activity(t,d) = section(t,"钟楼时刻 · 24小时作息","HORLOGE DE L'ACADÉMIE","24-HOUR ACTIVITY DISTRIBUTION",[
-  #let highest=calc.max(1,..d.hours)
-  #block(width:100%,height:160*t.u,inset:(top:10*t.u,x:6*t.u))[
-    #grid(columns:(1fr,)*24,gutter:6*t.u,..d.hours.enumerate().map(((hour,n))=>{
-      let percent=n/highest
-      let stem=if n==0 {gold.transparentize(91.25%)}else if percent>=.7 {gradient.linear((rgb("ba6f7c").transparentize(5%),0%),(rgb("caa96e").transparentize(5%),45%),(rgb("344d3b").transparentize(5%),100%),angle:90deg,space:rgb)}else if percent>=.35 {gradient.linear(rgb("caa96e").transparentize(12%),rgb("46634d").transparentize(12%),angle:90deg,space:rgb)}else{gradient.linear(rgb("8ba891").transparentize(20%),rgb("46634d").transparentize(20%),angle:90deg,space:rgb)}
-      block(height:150*t.u,width:100%)[
-        #if n>0 {align(center,copy(t,str(n),size:10.4,weight:700,fill:primary,font:"mono"))}
-        #place(bottom+center,dy:-23.95*t.u,block(width:6*t.u,height:if n==0 {4*t.u}else{percent*105.89*t.u},fill:stem,radius:(top-left:3*t.u,top-right:3*t.u,bottom-left:1*t.u,bottom-right:1*t.u))[
-          #if n>0 {place(top+center,dy:-3*t.u,circle(radius:3*t.u,stroke:1*t.u+rgb("b88d3e"),fill:gradient.radial((rgb("f2e2c4"),0%),(rgb("caa05a"),60%),(rgb("997532"),100%),center:(35%,35%),space:rgb)))}
-        ])
-        #place(bottom+center,copy(t,(if hour < 10 {"0"}else{""})+str(hour),size:10.88,weight:600,fill:muted,font:"display"))
-      ]
-    }))
-  ]
+#let activity(t,d) = section(t,"钟楼时刻 · 分时作息","HORLOGE DE L'ACADÉMIE","HOURLY ACTIVITY DISTRIBUTION",[
+  #activity-rows(t,d,fill:primary,(row,highest)=>[
+    #block(width:100%,height:160*t.u,inset:(top:10*t.u,x:6*t.u))[
+      #grid(columns:(1fr,)*row.counts.len(),gutter:6*t.u,..row.counts.enumerate().map(((i,n))=>{
+        let percent=n/highest
+        let stem=if n==0 {gold.transparentize(91.25%)}else if percent>=.7 {gradient.linear((rgb("ba6f7c").transparentize(5%),0%),(rgb("caa96e").transparentize(5%),45%),(rgb("344d3b").transparentize(5%),100%),angle:90deg,space:rgb)}else if percent>=.35 {gradient.linear(rgb("caa96e").transparentize(12%),rgb("46634d").transparentize(12%),angle:90deg,space:rgb)}else{gradient.linear(rgb("8ba891").transparentize(20%),rgb("46634d").transparentize(20%),angle:90deg,space:rgb)}
+        block(height:150*t.u,width:100%)[
+          #if n>0 {align(center,copy(t,str(n),size:10.4,weight:700,fill:primary,font:"mono"))}
+          #place(bottom+center,dy:-23.95*t.u,block(width:6*t.u,height:if n==0 {4*t.u}else{percent*105.89*t.u},fill:stem,radius:(top-left:3*t.u,top-right:3*t.u,bottom-left:1*t.u,bottom-right:1*t.u))[
+            #if n>0 {place(top+center,dy:-3*t.u,circle(radius:3*t.u,stroke:1*t.u+rgb("b88d3e"),fill:gradient.radial((rgb("f2e2c4"),0%),(rgb("caa05a"),60%),(rgb("997532"),100%),center:(35%,35%),space:rgb)))}
+          ])
+          #place(bottom+center,copy(t,row.labels.at(i),size:10.88,weight:600,fill:muted,font:"display"))
+        ]
+      }))
+    ]
+  ])
 ])
 #let topics(t,d) = {
   if d.topics.len()==0 {return}
@@ -282,7 +283,7 @@
       #copy(t,"LILLIAN ATELIER",size:13.12,weight:700,fill:primary,font:"display",tracking:.08,lh:1.25)
       #copy(t,"astrbot_plugin_qq_group_daily_analysis",size:10.88,fill:muted,tracking:.05,lh:1.25)
     ],copy(t,"❦",size:14.4,fill:gold))
-  ],align(right)[#copy(t,"AstrBot 群聊日常分析总结插件",size:12.48,fill:muted)#v(2*t.u)#copy(t,d.generated_at,size:12.48,fill:muted)])
+  ],align(right)[#copy(t,"AstrBot 群聊日常分析总结插件",size:12.48,fill:muted)#v(2*t.u)#copy(t,[生成于 #d.generated_at],size:12.48,fill:muted)])
 }
 #let render(d,t) = {
   let serif=if d.font_language=="zh-Hant" {"Noto Serif TC"}else{"Noto Serif SC"}
