@@ -227,7 +227,8 @@ class TelegramMessageConverter:
         """
         try:
             content = record.content
-            if not content:
+            # 宿主还允许裸消息段列表，插件归档的群消息则使用带元数据的字典。
+            if not is_string_mapping(content) or not content:
                 return None
 
             # 提取消息内容
