@@ -20,3 +20,7 @@ tags:
   - 群聊金句
   - 群漫画
   - WEBUI
+views:
+  - name: daily-analysis
+    target: plugin_page
+    title: 群分析总结插件
