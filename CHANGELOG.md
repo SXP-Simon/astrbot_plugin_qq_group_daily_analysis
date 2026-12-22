@@ -1,5 +1,10 @@
 # 更新日志 (CHANGELOG)
 
+## [v6.2.2] - 修复 AstrBot 4.30+ 侧栏名称显示，兼容 4.30.5 历史消息结构
+
+* 为 `daily-analysis` 独立页面补齐 `metadata.yaml` 中的 `views` 声明与 `.astrbot-plugin/i18n/zh-CN.json` 视图标题，适配 AstrBot 4.30.0 及以上的侧栏标题解析规则。升级后侧栏统一显示「群分析总结插件」，不再退回显示目录名 `daily-analysis`，同时兼容旧版本。
+* 扩展历史消息记录协议以兼容 AstrBot 4.30.5 允许的消息段列表格式。Telegram 历史转换仅处理插件归档字典，遇到裸消息段列表时安全跳过，避免读取异常。 [#326](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/326)
+
 ## [v6.2.1] - 群漫画支持单独选模型，修复配置文件重复写入
 
 * 在「配置 → 每日群漫画」选择「通用生图」后，可搜索或填写 `供应商/模型`。手动、联动和定时漫画共用这项设置，留空时仍跟随会话或全局默认模型。指定模型需要通用生图 v2.2.0 及以上和 AstrBot 4.30.4 及以上。 [#323](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/issues/323) · [操作截图](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/324#issuecomment-7736037516)
