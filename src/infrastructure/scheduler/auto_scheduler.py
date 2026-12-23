@@ -38,6 +38,9 @@ if TYPE_CHECKING:
     from ...application.services.analysis_application_service import (
         AnalysisApplicationService,
     )
+    from ...application.services.storage_maintenance_service import (
+        StorageMaintenanceService,
+    )
     from ...domain.value_objects import (
         AnalysisResultPayload,
         DailyAnalysisExecutionResult,
@@ -91,6 +94,7 @@ class AutoScheduler:
     message_sender: MessageSender
     report_dispatcher: ReportDispatcher
     incremental_trigger: IncrementalTriggerCoordinator | None = None
+    storage_maintenance_service: StorageMaintenanceService | None = None
 
     def __init__(
         self,
@@ -100,6 +104,7 @@ class AutoScheduler:
         report_generator: ReportGenerator | None = None,
         html_render_func: Callable[..., Awaitable[str | bytes | None]] | None = None,
         plugin_instance: PluginHostProtocol | None = None,
+        storage_maintenance_service: StorageMaintenanceService | None = None,
     ) -> None:
         self.config_manager = config_manager
         self.analysis_service = analysis_service
@@ -107,6 +112,7 @@ class AutoScheduler:
         self.report_generator = report_generator
         self.html_render_func = html_render_func
         self.plugin_instance = plugin_instance
+        self.storage_maintenance_service = storage_maintenance_service
 
         # 初始化目标解析器
         self._plan_expiry: asyncio.TimerHandle | None = None
@@ -180,14 +186,18 @@ class AutoScheduler:
         # 但 schedule_jobs 意味着插件仍在运行；因此需要重置此标志位
         self._terminating = False
 
+        scheduler = context.cron_manager.scheduler
+
+        # 0. 注册每日数据清理与空间回收任务（独立于自动群分析名单）
+        self._schedule_storage_maintenance_job(scheduler)
+
         if (
             not self.config_manager.is_auto_analysis_enabled()
             and not self.plans.configured
         ):
-            logger.info("定时分析名单为空且为白名单模式，不注册定时任务。")
+            logger.info("定时分析名单为空且为白名单模式，不注册定时分析报告任务。")
             return
 
-        scheduler = context.cron_manager.scheduler
         temp = self.plans.state.active(datetime.now())
         if temp:
             self._plan_expiry = asyncio.get_running_loop().call_later(
@@ -246,6 +256,46 @@ class AutoScheduler:
 
             except Exception as e:
                 logger.error(f"注册定时任务失败 ({t_str}): {e}")
+
+    def _schedule_storage_maintenance_job(self, scheduler: AsyncIOScheduler) -> None:
+        """按配置注册每日数据清理与数据库空间回收定时任务。"""
+        if self.storage_maintenance_service is None:
+            return
+        if not self.config_manager.get_storage_auto_cleanup_enabled():
+            logger.info("定时数据清理未启用，跳过维护任务注册。")
+            return
+        cleanup_time = self.config_manager.get_storage_cleanup_time()
+        try:
+            hour, minute = map(int, cleanup_time.split(":"))
+            trigger = CronTrigger(hour=hour, minute=minute)
+            job_id = f"{PLUGIN_NAME}_storage_maintenance"
+            cast("SchedulerJobs", scheduler).add_job(
+                self._run_scheduled_storage_maintenance,
+                trigger=trigger,
+                id=job_id,
+                replace_existing=True,
+                misfire_grace_time=300,
+            )
+            self.scheduler_job_ids.append(job_id)
+            logger.info(
+                f"已注册每日数据清理与空间回收任务: {cleanup_time} (Job ID: {job_id})"
+            )
+        except Exception as e:
+            logger.error(f"注册定时数据清理任务失败 ({cleanup_time}): {e}")
+
+    async def _run_scheduled_storage_maintenance(self) -> None:
+        """定时执行数据库过期记录清理、提示词瘦身与磁盘空间回收。"""
+        if self._terminating or self.storage_maintenance_service is None:
+            return
+        if not self.config_manager.get_storage_auto_cleanup_enabled():
+            return
+        try:
+            await self.storage_maintenance_service.run_maintenance(
+                action="cleanup",
+                trigger="scheduled",
+            )
+        except Exception as e:
+            logger.error(f"定时数据清理任务执行失败: {e}", exc_info=True)
 
     def unschedule_jobs(self, context: Context) -> None:
         """取消定时任务"""

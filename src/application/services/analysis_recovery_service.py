@@ -372,6 +372,7 @@ class AnalysisRecoveryService:
                                 dict(cached_result)
                             ),
                             trace_id=trace.trace_id,
+                            ttl_seconds=self.config_manager.get_llm_analysis_checkpoint_ttl_seconds(),
                         )
                     adapter = self.bot_manager.get_adapter(platform_id)
                     pipeline.restore_checkpoint_span(
@@ -439,6 +440,7 @@ class AnalysisRecoveryService:
                     stage_name=AnalysisStage.LLM_ANALYSIS.value,
                     data=AnalysisResultSerializer.serialize(dict(cached_result)),
                     trace_id=trace.trace_id,
+                    ttl_seconds=self.config_manager.get_llm_analysis_checkpoint_ttl_seconds(),
                 )
             if self.checkpoint_store:
                 await asyncio.to_thread(
@@ -448,6 +450,7 @@ class AnalysisRecoveryService:
                     stage_name=AnalysisStage.CLEAN_MESSAGES.value,
                     data=clean_checkpoint,
                     trace_id=trace.trace_id,
+                    ttl_seconds=self.config_manager.get_trace_checkpoint_ttl_seconds(),
                 )
             cleaned_result, unified_messages, top_users = (
                 self._restore_clean_checkpoint(clean_checkpoint, group_id)
@@ -509,6 +512,7 @@ class AnalysisRecoveryService:
                                 dict(analysis_result)
                             ),
                             trace_id=cur_trace_id,
+                            ttl_seconds=self.config_manager.get_llm_analysis_checkpoint_ttl_seconds(),
                         )
                     except Exception as e:
                         logger.warning(f"保存分析 Checkpoint 失败: {e}")

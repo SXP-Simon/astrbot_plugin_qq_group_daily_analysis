@@ -449,6 +449,7 @@ class BaseAnalyzer(ABC, Generic[TDataObject, TInputData]):
 
             # 4. 提取响应文本
             result_text = extract_response_text(response)
+            initial_result_text = result_text
             logger.debug(f"{self.get_data_type()}分析原始响应: {result_text[:500]}...")
 
             slot: dict[str, object] | None = None
@@ -459,7 +460,6 @@ class BaseAnalyzer(ABC, Generic[TDataObject, TInputData]):
                     if is_string_mapping(raw_slot):
                         slot = raw_slot
                         slot["prompt"] = prompt
-                        slot["initial_prompt"] = prompt
                         slot["system_prompt"] = system_prompt
                         slot["tokens"] = token_usage_dict["total_tokens"]
                         slot["prompt_tokens"] = token_usage_dict["prompt_tokens"]
@@ -467,7 +467,6 @@ class BaseAnalyzer(ABC, Generic[TDataObject, TInputData]):
                             "completion_tokens"
                         ]
                         slot["completion"] = result_text
-                        slot["initial_completion"] = result_text
 
             # 5. 尝试结构化解析 + 正则降级解析
             success, parsed_data, error_msg = self._try_parse_with_fallback(result_text)
@@ -513,6 +512,8 @@ class BaseAnalyzer(ABC, Generic[TDataObject, TInputData]):
                         parsed_data = retry_parsed_data
                         error_msg = None
                         if trace and is_string_mapping(slot):
+                            slot.setdefault("initial_prompt", prompt)
+                            slot.setdefault("initial_completion", initial_result_text)
                             slot["completion"] = retry_result_text
                             slot["corrected_completion"] = retry_result_text
                             slot["prompt"] = retry_prompt

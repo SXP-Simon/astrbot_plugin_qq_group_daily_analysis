@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 
     from ...domain.value_objects.analysis_results import ComicCharacterConfig
     from ...domain.value_objects.group_session import GroupSession
+    from ...domain.value_objects.storage_maintenance import StorageMaintenancePolicy
 
 
 _ConfigScalar = TypeVar("_ConfigScalar", str, int, float, bool)
@@ -1956,6 +1957,126 @@ class ConfigManager:
             prompts_config.get(style, "") if is_string_mapping(prompts_config) else ""
         )
         return prompt if isinstance(prompt, str) else ""
+
+    # ==================== 数据清理与维护配置 ====================
+
+    @staticmethod
+    def _clamp_int(value: object, *, default: int, minimum: int, maximum: int) -> int:
+        """安全解析整型配置项并限制在允许范围内。"""
+        if isinstance(value, bool):
+            return default
+        if isinstance(value, (int, float)):
+            return max(minimum, min(maximum, int(value)))
+        if isinstance(value, str):
+            try:
+                return max(minimum, min(maximum, int(value.strip())))
+            except ValueError:
+                return default
+        return default
+
+    def get_storage_auto_cleanup_enabled(self) -> bool:
+        """是否启用定时数据清理。"""
+        group = self.get_group("storage_maintenance")
+        raw = group.get("auto_cleanup_enabled", True)
+        return raw if isinstance(raw, bool) else bool(raw)
+
+    def get_storage_cleanup_time(self) -> str:
+        """获取每日定时数据清理时间（HH:MM）。"""
+        group = self.get_group("storage_maintenance")
+        raw = str(group.get("cleanup_time", "04:00") or "04:00")
+        normalized = raw.replace("：", ":").strip()
+        parts = normalized.split(":")
+        if len(parts) == 2 and all(part.isdigit() for part in parts):
+            hour, minute = int(parts[0]), int(parts[1])
+            if 0 <= hour <= 23 and 0 <= minute <= 59:
+                return f"{hour:02d}:{minute:02d}"
+        return "04:00"
+
+    def get_trace_retention_days(self) -> int:
+        """获取链路记录与重跑中间快照保留天数（至少 7 天）。"""
+        group = self.get_group("storage_maintenance")
+        return self._clamp_int(
+            group.get("trace_retention_days", 14),
+            default=14,
+            minimum=7,
+            maximum=365,
+        )
+
+    def get_trace_max_count(self) -> int:
+        """获取链路记录最大保留条数。"""
+        group = self.get_group("storage_maintenance")
+        return self._clamp_int(
+            group.get("trace_max_count", 5000),
+            default=5000,
+            minimum=100,
+            maximum=50000,
+        )
+
+    def get_slim_trace_payloads_enabled(self) -> bool:
+        """是否启用历史链路提示词正文瘦身。"""
+        group = self.get_group("storage_maintenance")
+        raw = group.get("slim_trace_payloads_enabled", True)
+        return raw if isinstance(raw, bool) else bool(raw)
+
+    def get_slim_trace_payloads_after_days(self) -> int:
+        """获取历史链路提示词正文保留天数（至少 7 天）。"""
+        group = self.get_group("storage_maintenance")
+        return self._clamp_int(
+            group.get("slim_trace_payloads_after_days", 7),
+            default=7,
+            minimum=7,
+            maximum=365,
+        )
+
+    def get_clean_llm_analysis_checkpoints(self) -> bool:
+        """是否自动清理历史 LLM 分析结果快照（默认关闭）。"""
+        group = self.get_group("storage_maintenance")
+        raw = group.get("clean_llm_analysis_checkpoints", False)
+        return raw if isinstance(raw, bool) else bool(raw)
+
+    def get_llm_analysis_retention_days(self) -> int:
+        """获取 LLM 分析结果快照保留天数（默认 30 天）。"""
+        group = self.get_group("storage_maintenance")
+        return self._clamp_int(
+            group.get("llm_analysis_retention_days", 30),
+            default=30,
+            minimum=7,
+            maximum=365,
+        )
+
+    def get_storage_auto_vacuum_enabled(self) -> bool:
+        """是否在清理后自动回收 SQLite 物理磁盘空间。"""
+        group = self.get_group("storage_maintenance")
+        raw = group.get("auto_vacuum_enabled", True)
+        return raw if isinstance(raw, bool) else bool(raw)
+
+    def get_trace_checkpoint_ttl_seconds(self) -> int:
+        """获取重跑中间快照（CLEAN_MESSAGES / 增量批次）的保存 TTL（秒）。"""
+        return self.get_trace_retention_days() * 86400
+
+    def get_llm_analysis_checkpoint_ttl_seconds(self) -> int:
+        """获取 LLM 分析结果快照的保存 TTL（秒）。
+
+        未开启清理时给予 10 年超长保留期，避免查询阶段因过期被隐藏；
+        开启清理后按配置的保留天数（默认 30 天）计算。
+        """
+        if not self.get_clean_llm_analysis_checkpoints():
+            return 86400 * 3650
+        return self.get_llm_analysis_retention_days() * 86400
+
+    def get_storage_maintenance_policy(self) -> StorageMaintenancePolicy:
+        """读取当前生效的数据清理与维护完整策略。"""
+        return {
+            "auto_cleanup_enabled": self.get_storage_auto_cleanup_enabled(),
+            "cleanup_time": self.get_storage_cleanup_time(),
+            "trace_retention_days": self.get_trace_retention_days(),
+            "trace_max_count": self.get_trace_max_count(),
+            "slim_trace_payloads_enabled": self.get_slim_trace_payloads_enabled(),
+            "slim_trace_payloads_after_days": self.get_slim_trace_payloads_after_days(),
+            "clean_llm_analysis_checkpoints": self.get_clean_llm_analysis_checkpoints(),
+            "llm_analysis_retention_days": self.get_llm_analysis_retention_days(),
+            "auto_vacuum_enabled": self.get_storage_auto_vacuum_enabled(),
+        }
 
     def save_config(self) -> bool:
         """保存配置到 AstrBot，再刷新运行时选项和升级备份。

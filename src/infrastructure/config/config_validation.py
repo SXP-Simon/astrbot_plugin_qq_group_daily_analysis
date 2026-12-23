@@ -245,6 +245,13 @@ def _validate_field(
         raise ValueError(f"{label}必须是开关值")
     elif kind in ("string", "text") and not isinstance(value, str):
         raise ValueError(f"{label}必须是文字")
+    elif path == "storage_maintenance.cleanup_time" and isinstance(value, str):
+        normalized_time = value.replace("：", ":").strip()
+        if not re.fullmatch(r"[0-9]{1,2}:[0-9]{1,2}", normalized_time):
+            raise ValueError(f"{label}请使用 HH:MM 格式（如 04:00）")
+        hour, minute = map(int, normalized_time.split(":"))
+        if hour > 23 or minute > 59:
+            raise ValueError(f"{label}有效范围为 00:00-23:59")
     elif (
         path == "daily_comic.drawing_general_model"
         and isinstance(value, str)
