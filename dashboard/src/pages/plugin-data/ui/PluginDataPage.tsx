@@ -19,9 +19,10 @@ import type { FontManagementRequest } from "@/features/manage-typst-fonts/model/
 
 export const PluginDataPage: React.FC<{
   onNavigate?: (page: "reports" | "config" | "traces") => void;
+  onOpenConfig?: (category: string) => void;
   fontRequest?: FontManagementRequest | null;
   onFontRequestHandled?: () => void;
-}> = ({ onNavigate, fontRequest, onFontRequestHandled }) => {
+}> = ({ onNavigate, onOpenConfig, fontRequest, onFontRequestHandled }) => {
   const vm = usePluginDataViewModel();
   const [activeTab, setActiveTab] = useState<string>("partitions");
   const resourceRequest = useContext(ResourceManagementContext)?.request;
@@ -73,6 +74,7 @@ export const PluginDataPage: React.FC<{
         <TabsContent value="partitions">
           <ManagedFilesPanel
             onNavigate={onNavigate}
+            onOpenConfig={onOpenConfig}
             onOpenDataTab={setActiveTab}
             fontRequest={fontRequest}
             onFontRequestHandled={onFontRequestHandled}

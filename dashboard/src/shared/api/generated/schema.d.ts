@@ -844,6 +844,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugin-data/database/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取链路与快照数据库占用统计与生效维护策略 */
+        get: operations["getTraceDatabaseStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugin-data/database/maintain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 执行数据库过期清理、历史提示词瘦身或磁盘空间回收 */
+        post: operations["maintainTraceDatabase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugin-data/config-backups": {
         parameters: {
             query?: never;
@@ -1596,6 +1630,91 @@ export interface components {
             config_backups: components["schemas"]["SectionStats"];
             reports: components["schemas"]["SectionStats"];
             temp_files: components["schemas"]["SectionStats"];
+        };
+        StorageMaintenancePolicy: {
+            auto_cleanup_enabled: boolean;
+            cleanup_time: string;
+            trace_retention_days: number;
+            trace_max_count: number;
+            slim_trace_payloads_enabled: boolean;
+            slim_trace_payloads_after_days: number;
+            clean_llm_analysis_checkpoints: boolean;
+            llm_analysis_retention_days: number;
+            auto_vacuum_enabled: boolean;
+        };
+        TraceStorageStats: {
+            db_bytes: number;
+            wal_bytes: number;
+            shm_bytes: number;
+            size_bytes: number;
+            page_count: number;
+            page_size: number;
+            freelist_count: number;
+            reclaimable_bytes: number;
+            trace_count: number;
+            span_count: number;
+            slimmed_trace_count: number;
+            prompt_payload_bytes: number;
+            report_artifact_count: number;
+            checkpoint_count: number;
+            intermediate_checkpoint_count: number;
+            intermediate_checkpoint_bytes: number;
+            llm_analysis_checkpoint_count: number;
+            llm_analysis_checkpoint_bytes: number;
+            expired_checkpoint_count: number;
+            oldest_trace_at: number | null;
+        };
+        StorageMaintenanceLastRun: {
+            ran_at: number;
+            /** @enum {string} */
+            trigger: "startup" | "scheduled" | "manual";
+            /** @enum {string} */
+            action: "cleanup" | "slim" | "vacuum";
+            deleted_traces: number;
+            slimmed_traces: number;
+            slimmed_spans: number;
+            freed_payload_bytes: number;
+            deleted_intermediate_checkpoints: number;
+            deleted_llm_checkpoints: number;
+            before_bytes: number;
+            after_bytes: number;
+            reclaimed_bytes: number;
+            vacuum_mode: string;
+            skipped_vacuum_reason: string;
+        };
+        TraceDatabaseStatus: {
+            stats: components["schemas"]["TraceStorageStats"];
+            policy: components["schemas"]["StorageMaintenancePolicy"];
+            active_task_count: number;
+            last_run: components["schemas"]["StorageMaintenanceLastRun"] | null;
+        };
+        TraceDatabaseMaintainRequest: {
+            /**
+             * @default cleanup
+             * @enum {string}
+             */
+            action: "cleanup" | "slim" | "vacuum";
+            clean_llm_analysis_checkpoints?: boolean;
+            force_vacuum?: boolean;
+        };
+        TraceDatabaseMaintainResult: {
+            ran_at: number;
+            /** @enum {string} */
+            trigger: "startup" | "scheduled" | "manual";
+            /** @enum {string} */
+            action: "cleanup" | "slim" | "vacuum";
+            deleted_traces: number;
+            slimmed_traces: number;
+            slimmed_spans: number;
+            freed_payload_bytes: number;
+            deleted_intermediate_checkpoints: number;
+            deleted_llm_checkpoints: number;
+            before_bytes: number;
+            after_bytes: number;
+            reclaimed_bytes: number;
+            vacuum_mode: string;
+            skipped_vacuum_reason: string;
+            status: components["schemas"]["TraceDatabaseStatus"];
         };
         IncrementalGroupDirectoryItem: {
             group_id: string;
@@ -3466,6 +3585,77 @@ export interface operations {
                         data?: components["schemas"]["PluginDataOverview"];
                     };
                 };
+            };
+        };
+    };
+    getTraceDatabaseStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 数据库占用统计与维护策略 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                        data: components["schemas"]["TraceDatabaseStatus"];
+                    };
+                };
+            };
+            /** @description 存储维护服务尚未初始化 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    maintainTraceDatabase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TraceDatabaseMaintainRequest"];
+            };
+        };
+        responses: {
+            /** @description 维护执行结果与更新后的数据库状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                        data: components["schemas"]["TraceDatabaseMaintainResult"];
+                    };
+                };
+            };
+            /** @description 维护参数格式无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 存储维护服务尚未初始化 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

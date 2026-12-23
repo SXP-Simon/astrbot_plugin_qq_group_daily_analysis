@@ -14,6 +14,7 @@ import type { FontManagementRequest } from "@/features/manage-typst-fonts/model/
 
 export interface StorageNavigation {
   onNavigate?: (page: "reports" | "config" | "traces") => void;
+  onOpenConfig?: (category: string) => void;
   onOpenDataTab?: (tab: "records" | "incremental" | "checkpoints") => void;
   fontRequest?: FontManagementRequest | null;
   onFontRequestHandled?: () => void;
@@ -21,6 +22,7 @@ export interface StorageNavigation {
 
 export function usePartitionManager({
   onNavigate,
+  onOpenConfig,
   onOpenDataTab,
   fontRequest,
   onFontRequestHandled,
@@ -87,6 +89,14 @@ export function usePartitionManager({
       if (link.kind === "page") onNavigate?.(link.destination);
       else onOpenDataTab?.(link.destination);
     },
+    openConfigCategory:
+      onOpenConfig || onNavigate
+        ? (category: string) => {
+            closePartition();
+            if (onOpenConfig) onOpenConfig(category);
+            else onNavigate?.("config");
+          }
+        : undefined,
     refresh: () => {
       void files.load();
       void files.refresh();

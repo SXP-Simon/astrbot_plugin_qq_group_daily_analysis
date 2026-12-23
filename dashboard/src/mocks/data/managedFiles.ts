@@ -2,6 +2,11 @@ import type {
   ManagedFileContent,
   ManagedPartition,
 } from "@/entities/plugin-data/api/managedFilesApi";
+import type {
+  StorageMaintenanceLastRun,
+  TraceDatabaseMaintainResult,
+  TraceDatabaseStatus,
+} from "@/entities/plugin-data/model/types";
 import { comicPresets, comicPreviewLabel } from "@/entities/comic/model/comicPresets";
 import { mockConfigBackups } from "./configBackups";
 import { mockReportHtml, mockReportImage } from "./reportContent";
@@ -39,7 +44,7 @@ const impacts: Record<string, string> = {
   hosted_reports: "删除后对应的分享链接将失效。",
   legacy_history: "这里只管理旧版 JSON 文件；当前分析存档请通过 KV 管理入口维护。",
   avatar_storage: "按平台缓存键清理头像后会按需重新获取，不直接操作数据库文件。",
-  state: "只展示数据库与状态文件占用；分析存档、批次及快照通过对应业务入口管理。",
+  state: "请通过“清理与空间回收”维护 traces.db，避免直接删除运行中的底层数据库文件。",
 };
 let revision = 0;
 export const managedMockFiles = new Map<string, Map<string, ManagedFileContent>>();
@@ -146,7 +151,154 @@ export function managedMockPartitions(): ManagedPartition[] {
   });
 }
 
+let mockTraceDbStatus: TraceDatabaseStatus = {
+  stats: {
+    db_bytes: 186_400_000,
+    wal_bytes: 2_097_152,
+    shm_bytes: 32_768,
+    size_bytes: 188_529_920,
+    page_count: 45_508,
+    page_size: 4096,
+    freelist_count: 8_200,
+    reclaimable_bytes: 33_587_200,
+    trace_count: 420,
+    span_count: 2_520,
+    slimmed_trace_count: 48,
+    prompt_payload_bytes: 112_800_000,
+    report_artifact_count: 146,
+    checkpoint_count: 196,
+    intermediate_checkpoint_count: 114,
+    intermediate_checkpoint_bytes: 41_200_000,
+    llm_analysis_checkpoint_count: 82,
+    llm_analysis_checkpoint_bytes: 4_850_000,
+    expired_checkpoint_count: 37,
+    oldest_trace_at: Math.floor(Date.now() / 1000) - 86400 * 42,
+  },
+  policy: {
+    auto_cleanup_enabled: true,
+    cleanup_time: "04:00",
+    trace_retention_days: 14,
+    trace_max_count: 5000,
+    slim_trace_payloads_enabled: true,
+    slim_trace_payloads_after_days: 7,
+    clean_llm_analysis_checkpoints: false,
+    llm_analysis_retention_days: 30,
+    auto_vacuum_enabled: true,
+  },
+  active_task_count: 0,
+  last_run: null,
+};
+
 export const managedFileMockHandlers = {
+  "GET plugin-data/database/status": () => ({
+    status: "ok",
+    data: structuredClone(mockTraceDbStatus),
+  }),
+  "POST plugin-data/database/maintain": (body?: Record<string, unknown>) => {
+    const rawAction = body?.action;
+    const action: "cleanup" | "slim" | "vacuum" =
+      rawAction === "slim" || rawAction === "vacuum" ? rawAction : "cleanup";
+    const cleanLlm =
+      typeof body?.clean_llm_analysis_checkpoints === "boolean"
+        ? body.clean_llm_analysis_checkpoints
+        : mockTraceDbStatus.policy.clean_llm_analysis_checkpoints;
+    const beforeBytes = mockTraceDbStatus.stats.size_bytes;
+    let deletedTraces = 0;
+    let slimmedTraces = 0;
+    let slimmedSpans = 0;
+    let freedPayloadBytes = 0;
+    let deletedIntermediate = 0;
+    let deletedLlm = 0;
+
+    if (action === "cleanup" || action === "slim") {
+      const unslimmed = Math.max(
+        0,
+        mockTraceDbStatus.stats.trace_count - mockTraceDbStatus.stats.slimmed_trace_count - 20,
+      );
+      slimmedTraces = Math.min(unslimmed, 120);
+      slimmedSpans = slimmedTraces;
+      freedPayloadBytes = Math.round(mockTraceDbStatus.stats.prompt_payload_bytes * 0.72);
+      mockTraceDbStatus.stats.slimmed_trace_count += slimmedTraces;
+      mockTraceDbStatus.stats.prompt_payload_bytes = Math.max(
+        2_400_000,
+        mockTraceDbStatus.stats.prompt_payload_bytes - freedPayloadBytes,
+      );
+    }
+
+    if (action === "cleanup") {
+      deletedTraces = Math.min(mockTraceDbStatus.stats.trace_count, 96);
+      mockTraceDbStatus.stats.trace_count -= deletedTraces;
+      mockTraceDbStatus.stats.span_count = Math.max(
+        0,
+        mockTraceDbStatus.stats.span_count - deletedTraces * 6,
+      );
+      deletedIntermediate = Math.min(mockTraceDbStatus.stats.intermediate_checkpoint_count, 68);
+      mockTraceDbStatus.stats.intermediate_checkpoint_count -= deletedIntermediate;
+      mockTraceDbStatus.stats.intermediate_checkpoint_bytes = Math.round(
+        mockTraceDbStatus.stats.intermediate_checkpoint_bytes * 0.35,
+      );
+      if (cleanLlm) {
+        deletedLlm = Math.min(mockTraceDbStatus.stats.llm_analysis_checkpoint_count, 18);
+        mockTraceDbStatus.stats.llm_analysis_checkpoint_count -= deletedLlm;
+        mockTraceDbStatus.stats.llm_analysis_checkpoint_bytes = Math.round(
+          mockTraceDbStatus.stats.llm_analysis_checkpoint_bytes * 0.75,
+        );
+      }
+      mockTraceDbStatus.stats.checkpoint_count =
+        mockTraceDbStatus.stats.intermediate_checkpoint_count +
+        mockTraceDbStatus.stats.llm_analysis_checkpoint_count;
+      mockTraceDbStatus.stats.expired_checkpoint_count = 0;
+    }
+
+    const nextDbBytes = Math.max(
+      8_400_000,
+      mockTraceDbStatus.stats.prompt_payload_bytes +
+        mockTraceDbStatus.stats.intermediate_checkpoint_bytes +
+        mockTraceDbStatus.stats.llm_analysis_checkpoint_bytes +
+        6_000_000,
+    );
+    mockTraceDbStatus.stats.db_bytes =
+      action === "vacuum"
+        ? Math.max(
+            8_400_000,
+            mockTraceDbStatus.stats.db_bytes - mockTraceDbStatus.stats.reclaimable_bytes,
+          )
+        : Math.min(mockTraceDbStatus.stats.db_bytes, nextDbBytes);
+    mockTraceDbStatus.stats.wal_bytes = 0;
+    mockTraceDbStatus.stats.freelist_count = 0;
+    mockTraceDbStatus.stats.reclaimable_bytes = 0;
+    mockTraceDbStatus.stats.size_bytes =
+      mockTraceDbStatus.stats.db_bytes +
+      mockTraceDbStatus.stats.wal_bytes +
+      mockTraceDbStatus.stats.shm_bytes;
+    const afterBytes = mockTraceDbStatus.stats.size_bytes;
+    const reclaimedBytes = Math.max(0, beforeBytes - afterBytes);
+    const runSummary: StorageMaintenanceLastRun = {
+      ran_at: Date.now() / 1000,
+      trigger: "manual",
+      action,
+      deleted_traces: deletedTraces,
+      slimmed_traces: slimmedTraces,
+      slimmed_spans: slimmedSpans,
+      freed_payload_bytes: freedPayloadBytes,
+      deleted_intermediate_checkpoints: deletedIntermediate,
+      deleted_llm_checkpoints: deletedLlm,
+      before_bytes: beforeBytes,
+      after_bytes: afterBytes,
+      reclaimed_bytes: reclaimedBytes,
+      vacuum_mode: action === "vacuum" ? "full_vacuum" : "incremental_vacuum",
+      skipped_vacuum_reason: "",
+    };
+    mockTraceDbStatus = {
+      ...mockTraceDbStatus,
+      last_run: runSummary,
+    };
+    const result: TraceDatabaseMaintainResult = {
+      ...runSummary,
+      status: structuredClone(mockTraceDbStatus),
+    };
+    return { status: "ok", data: result };
+  },
   "POST plugin-data/comic-previews/refresh": (body?: Record<string, unknown>) => {
     const { preset_id: id, variant } = body ?? {};
     if (

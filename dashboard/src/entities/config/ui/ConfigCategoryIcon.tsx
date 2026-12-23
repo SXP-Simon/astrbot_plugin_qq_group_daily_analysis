@@ -12,6 +12,7 @@ import {
   IconMessage,
   IconGauge,
   IconFileText,
+  IconDatabase,
   type Icon,
 } from "@tabler/icons-react";
 
@@ -30,6 +31,7 @@ const categoryIcons: Record<string, Icon> = {
   qq_group_upload: IconCloudUpload,
   prompts: IconMessage,
   performance: IconGauge,
+  storage_maintenance: IconDatabase,
 };
 
 export function ConfigCategoryIcon({

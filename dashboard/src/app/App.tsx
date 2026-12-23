@@ -256,6 +256,11 @@ export const App: React.FC = () => {
       children: (
         <PluginDataPage
           onNavigate={handleTabChange}
+          onOpenConfig={(category) => {
+            configVM.setSearchQuery("");
+            configVM.setActiveCategory(category);
+            handleTabChange("config");
+          }}
           fontRequest={fontRequest}
           onFontRequestHandled={() => setFontRequest(null)}
         />
