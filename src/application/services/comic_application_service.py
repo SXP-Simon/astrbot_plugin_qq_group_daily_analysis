@@ -149,8 +149,12 @@ class ComicApplicationService:
             backend = self.config_manager.get_drawing_backend()
             if backend in {"general_plugin", "big_banana"}:
                 model = ""
+                aspect_ratio = ""
                 if backend == "general_plugin":
                     model = self.config_manager.get_drawing_general_model()
+                    aspect_ratio = (
+                        self.config_manager.get_drawing_general_aspect_ratio()
+                    )
                     external_comic_bytes = await self.external_drawing.generate_general(
                         scene_prompt,
                         images_data,
@@ -163,6 +167,7 @@ class ComicApplicationService:
                             caller_type="system",
                         ),
                         model=model,
+                        aspect_ratio=aspect_ratio,
                     )
                 else:
                     external_comic_bytes = (
@@ -188,6 +193,11 @@ class ComicApplicationService:
                                         "prompt": scene_prompt,
                                         "system_prompt": f"绘图后端: {backend} "
                                         + (f"| 指定模型: {model} " if model else "")
+                                        + (
+                                            f"| 宽高比: {aspect_ratio} "
+                                            if aspect_ratio
+                                            else ""
+                                        )
                                         + f"| 角色方案: {character_name} | 分镜正文 | 已加载参考图: {len(images_data)}",
                                         "completion": f"出图完成（体积: {round(len(external_comic_bytes) / 1024, 1)} KB）",
                                         "provider_type": backend,

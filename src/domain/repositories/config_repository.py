@@ -124,6 +124,10 @@ class IConfigProvider(Protocol):
         """获取通用生图的漫画专用模型，空字符串表示跟随默认模型。"""
         ...
 
+    def get_drawing_general_aspect_ratio(self) -> str:
+        """获取通用生图后端的漫画宽高比（默认 16:9）。"""
+        ...
+
     def get_drawing_external_fallback(self) -> bool:
         """是否启用外部生图失败回退机制"""
         ...

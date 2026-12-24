@@ -183,3 +183,78 @@ async def test_dynamic_drawing_service_checks_all_methods_before_submit(tmp_path
     assert await adapter.generate_general("分镜", None, caller, model="本地/漫画") == b"comic"
     methods["submit_generation_task"].assert_awaited_once()
     assert methods["submit_generation_task"].await_args.kwargs["model"] == "本地/漫画"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("configured_ratio", [None, "16:9", "9:16"])
+async def test_comic_general_aspect_ratio_independent_from_builtin_overrides(
+    tmp_path, legacy, configured_ratio
+):
+    """未配置保留 16:9（不受内置供应商 9:16 影响），显式设 9:16 时新旧接口均透传。"""
+    config = object.__new__(ConfigManager)
+    daily_comic: dict[str, object] = {
+        "drawing_backend": "general_plugin",
+        "drawing_provider_overrides": [
+            {"__template_key": "google", "aspect_ratio": "9:16"}
+        ],
+    }
+    if configured_ratio is not None:
+        daily_comic["drawing_general_aspect_ratio"] = configured_ratio
+    config.config = {"daily_comic": daily_comic}
+    validate_config_for_save(config.config)
+
+    path = tmp_path / "comic.png"
+    path.write_bytes(b"comic-ratio")
+    submit = AsyncMock(
+        return_value=SimpleNamespace(ok=True, task_id="id")
+        if legacy
+        else {"ok": True, "task_id": "id"}
+    )
+    wait = AsyncMock(
+        return_value=SimpleNamespace(ok=True, paths=[path])
+        if legacy
+        else {"ok": True, "paths": [str(path)]}
+    )
+    api = SimpleNamespace(
+        submit_generation_task=submit,
+        wait_generation_result=wait,
+        cancel_generation_task=Mock() if legacy else AsyncMock(),
+    )
+    context = (
+        SimpleNamespace(
+            service=None,
+            get_registered_star=Mock(
+                return_value=SimpleNamespace(
+                    activated=True, star_cls=SimpleNamespace(public_api=api)
+                )
+            ),
+        )
+        if legacy
+        else SimpleNamespace(service=SimpleNamespace(require=AsyncMock(return_value=api)))
+    )
+    service = _comic_service(
+        _comic_config_manager(
+            get_drawing_backend=config.get_drawing_backend,
+            get_drawing_general_model=config.get_drawing_general_model,
+            get_drawing_general_aspect_ratio=config.get_drawing_general_aspect_ratio,
+        ),
+        SimpleNamespace(generate_image=AsyncMock()),
+    )
+    service.external_drawing = ExternalDrawingAdapter(context)
+    result = await service.generate_comic([{"topic": "话题"}], "42")
+    assert result == (b"comic-ratio", None)
+    submit.assert_awaited_once()
+    expected = configured_ratio or "16:9"
+    assert submit.await_args.kwargs["aspect_ratio"] == expected
+    service.drawing_client.generate_image.assert_not_called()
+
+
+def test_only_validate_general_aspect_ratio_for_general_backend():
+    """通用生图后端校验合法宽高比，切换其他后端时隐藏并放行原值。"""
+    comic = {"drawing_backend": "general_plugin", "drawing_general_aspect_ratio": "21:9"}
+    with pytest.raises(ValueError, match="预设选项"):
+        validate_config_for_save({"daily_comic": comic})
+    for backend in ("builtin", "big_banana"):
+        comic["drawing_backend"] = backend
+        validate_config_for_save({"daily_comic": comic})

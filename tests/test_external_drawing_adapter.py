@@ -297,3 +297,58 @@ async def test_general_service_only_uses_legacy_api_before_submission(tmp_path, 
         lookup.assert_not_called()
         call.assert_awaited_once()
     api.cancel_generation_task.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize(("aspect_ratio", "expected_ratio"), [(None, "16:9"), ("9:16", "9:16")])
+async def test_general_aspect_ratio_forwarded_for_both_registered_and_legacy_apis(
+    tmp_path, legacy, aspect_ratio, expected_ratio
+):
+    """未传比例时默认 16:9，显式传入 9:16 时新旧接口均透传并保持参考图格式。"""
+    path = tmp_path / "comic.png"
+    path.write_bytes(b"aspect-image")
+    references = [(b"\x89PNG\r\n", "image/png")]
+    submit = AsyncMock(return_value={"ok": True, "task_id": "t1"} if not legacy else SimpleNamespace(ok=True, task_id="t1"))
+    wait = AsyncMock(
+        return_value={"ok": True, "paths": [str(path)]}
+        if not legacy
+        else SimpleNamespace(ok=True, paths=[path])
+    )
+    cancel = AsyncMock() if not legacy else Mock()
+    api = SimpleNamespace(
+        submit_generation_task=submit,
+        wait_generation_result=wait,
+        cancel_generation_task=cancel,
+    )
+    if legacy:
+        context = SimpleNamespace(
+            service=None,
+            get_registered_star=Mock(
+                return_value=SimpleNamespace(
+                    activated=True, star_cls=SimpleNamespace(public_api=api)
+                )
+            ),
+        )
+    else:
+        context = SimpleNamespace(
+            service=SimpleNamespace(require=AsyncMock(return_value=api)),
+            get_registered_star=Mock(),
+        )
+
+    adapter = ExternalDrawingAdapter(context)
+    call_kwargs = {} if aspect_ratio is None else {"aspect_ratio": aspect_ratio}
+    output = await adapter.generate_general("scene", references, CALLER, **call_kwargs)
+    assert output == b"aspect-image"
+    submit.assert_awaited_once()
+    submitted = submit.await_args.kwargs
+    assert submitted["aspect_ratio"] == expected_ratio
+    if legacy:
+        assert submitted["reference_image_data"] == references
+    else:
+        assert submitted["reference_image_data"] == [
+            {
+                "data_base64": base64.b64encode(references[0][0]).decode("ascii"),
+                "mime_type": "image/png",
+            }
+        ]

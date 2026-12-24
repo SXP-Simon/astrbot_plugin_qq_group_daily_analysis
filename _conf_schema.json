@@ -1371,6 +1371,21 @@
                 "condition": { "drawing_backend": "general_plugin" },
                 "hint": "填写通用生图中的「供应商/模型」，例如 ComfyUI/MOSS-Comic。留空时跟随当前会话或全局默认模型。指定模型需要通用生图 v2.2.0 及以上版本，仅影响群漫画。"
             },
+            "drawing_general_aspect_ratio": {
+                "description": "漫画宽高比",
+                "type": "string",
+                "options": [
+                    "16:9",
+                    "9:16"
+                ],
+                "labels": [
+                    "16:9（横版默认）",
+                    "9:16（竖版·适合手机阅读）"
+                ],
+                "default": "16:9",
+                "condition": { "drawing_backend": "general_plugin" },
+                "hint": "仅在使用「通用生图」后端生成群漫画时生效，默认 16:9；切换至其他绘图后端时隐藏并保留原值。此项向通用生图传递期望宽高比，实际输出尺寸仍取决于所选模型支持的比例。"
+            },
             "drawing_external_fallback": {
                 "description": "外部后端失败时回退内置后端",
                 "type": "bool",

@@ -1542,6 +1542,16 @@ class ConfigManager:
         model = self.get_group("daily_comic").get("drawing_general_model")
         return model.strip() if isinstance(model, str) else ""
 
+    def get_drawing_general_aspect_ratio(self) -> str:
+        """读取通用生图后端的漫画宽高比。
+
+        Returns:
+            合法的宽高比（16:9 或 9:16），未配置或非法时回退默认 16:9。
+        """
+        raw = self.get_group("daily_comic").get("drawing_general_aspect_ratio")
+        ratio = raw.strip() if isinstance(raw, str) else ""
+        return ratio if ratio in {"16:9", "9:16"} else "16:9"
+
     def get_drawing_external_fallback(self) -> bool:
         """外部绘图后端失败时是否回退内置后端。"""
         return bool(

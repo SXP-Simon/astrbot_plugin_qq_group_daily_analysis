@@ -174,6 +174,7 @@ class ExternalDrawingAdapter:
         caller: DrawingCaller,
         *,
         model: str = "",
+        aspect_ratio: str = "16:9",
     ) -> bytes | None:
         """通过「通用生图」插件的公共 API 生成漫画。
 
@@ -184,6 +185,7 @@ class ExternalDrawingAdapter:
             images_data: 可选的参考图字节及 MIME 类型。
             caller: 触发时记录的身份，取消任务时沿用同一会话。
             model: 本次漫画指定的供应商/模型标识，留空时不传给通用生图。
+            aspect_ratio: 期望输出宽高比，默认 16:9。
 
         Returns:
             生成图片的二进制数据；可回退的失败返回 None。
@@ -236,11 +238,12 @@ class ExternalDrawingAdapter:
             if not _supports_drawing_tasks(api):
                 logger.warning("[Comic] 通用生图缺少提交、等待或取消任务的接口。")
                 return None
+            effective_ratio = aspect_ratio.strip() or "16:9"
             request: _DrawingRequest = {
                 **caller,
                 "prompt": format_character_prompt(scene_prompt, len(images_data or [])),
                 "source": "群分析插件",
-                "aspect_ratio": "16:9",
+                "aspect_ratio": effective_ratio,
                 "reference_image_data": references,
             }
             if model:
