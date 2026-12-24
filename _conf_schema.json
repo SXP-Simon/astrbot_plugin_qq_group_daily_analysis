@@ -1386,6 +1386,27 @@
                 "condition": { "drawing_backend": "general_plugin" },
                 "hint": "仅在使用「通用生图」后端生成群漫画时生效，默认 16:9；切换至其他绘图后端时隐藏并保留原值。此项向通用生图传递期望宽高比，实际输出尺寸仍取决于所选模型支持的比例。"
             },
+            "drawing_general_resolution": {
+                "description": "漫画分辨率",
+                "type": "string",
+                "options": [
+                    "auto",
+                    "1K",
+                    "1.5K",
+                    "2K",
+                    "4K"
+                ],
+                "labels": [
+                    "跟随通用生图默认",
+                    "1K",
+                    "1.5K",
+                    "2K",
+                    "4K"
+                ],
+                "default": "auto",
+                "condition": { "drawing_backend": "general_plugin" },
+                "hint": "仅在使用「通用生图」后端生成群漫画时生效，默认跟随通用生图全局设置（不传 resolution 参数）；切换至其他绘图后端时隐藏并保留原值。注意：使用 OpenAI 适配器且未指定分辨率时，通用生图会将 9:16 映射为 1024x1536（2:3）；显式指定 1K/1.5K/2K/4K 可按标准比例出图，但需所选模型支持对应尺寸（旧版 gpt-image-1 等不支持时可能报错）。"
+            },
             "drawing_external_fallback": {
                 "description": "外部后端失败时回退内置后端",
                 "type": "bool",

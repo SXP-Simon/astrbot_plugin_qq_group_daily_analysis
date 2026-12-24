@@ -301,15 +301,27 @@ async def test_general_service_only_uses_legacy_api_before_submission(tmp_path, 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("legacy", [False, True])
-@pytest.mark.parametrize(("aspect_ratio", "expected_ratio"), [(None, "16:9"), ("9:16", "9:16")])
-async def test_general_aspect_ratio_forwarded_for_both_registered_and_legacy_apis(
-    tmp_path, legacy, aspect_ratio, expected_ratio
+@pytest.mark.parametrize(
+    ("aspect_ratio", "resolution", "expected_ratio", "expected_resolution"),
+    [
+        (None, None, "16:9", None),
+        ("9:16", None, "9:16", None),
+        ("9:16", "auto", "9:16", None),
+        ("9:16", "2K", "9:16", "2K"),
+    ],
+)
+async def test_general_aspect_ratio_and_resolution_forwarded_for_both_apis(
+    tmp_path, legacy, aspect_ratio, resolution, expected_ratio, expected_resolution
 ):
-    """未传比例时默认 16:9，显式传入 9:16 时新旧接口均透传并保持参考图格式。"""
+    """未传比例默认 16:9、未传或 auto 省略 resolution，显式传入时新旧接口均透传。"""
     path = tmp_path / "comic.png"
     path.write_bytes(b"aspect-image")
     references = [(b"\x89PNG\r\n", "image/png")]
-    submit = AsyncMock(return_value={"ok": True, "task_id": "t1"} if not legacy else SimpleNamespace(ok=True, task_id="t1"))
+    submit = AsyncMock(
+        return_value={"ok": True, "task_id": "t1"}
+        if not legacy
+        else SimpleNamespace(ok=True, task_id="t1")
+    )
     wait = AsyncMock(
         return_value={"ok": True, "paths": [str(path)]}
         if not legacy
@@ -337,12 +349,20 @@ async def test_general_aspect_ratio_forwarded_for_both_registered_and_legacy_api
         )
 
     adapter = ExternalDrawingAdapter(context)
-    call_kwargs = {} if aspect_ratio is None else {"aspect_ratio": aspect_ratio}
+    call_kwargs: dict[str, str] = {}
+    if aspect_ratio is not None:
+        call_kwargs["aspect_ratio"] = aspect_ratio
+    if resolution is not None:
+        call_kwargs["resolution"] = resolution
     output = await adapter.generate_general("scene", references, CALLER, **call_kwargs)
     assert output == b"aspect-image"
     submit.assert_awaited_once()
     submitted = submit.await_args.kwargs
     assert submitted["aspect_ratio"] == expected_ratio
+    if expected_resolution is None:
+        assert "resolution" not in submitted
+    else:
+        assert submitted["resolution"] == expected_resolution
     if legacy:
         assert submitted["reference_image_data"] == references
     else:

@@ -1552,6 +1552,17 @@ class ConfigManager:
         ratio = raw.strip() if isinstance(raw, str) else ""
         return ratio if ratio in {"16:9", "9:16"} else "16:9"
 
+    def get_drawing_general_resolution(self) -> str:
+        """读取通用生图后端的漫画分辨率。
+
+        Returns:
+            合法的分辨率档位（1K / 1.5K / 2K / 4K）；未配置、为 auto 或非法时返回空字符串，
+            表示提交任务时省略 resolution 参数以跟随通用生图全局默认设置。
+        """
+        raw = self.get_group("daily_comic").get("drawing_general_resolution")
+        resolution = raw.strip() if isinstance(raw, str) else ""
+        return resolution if resolution in {"1K", "1.5K", "2K", "4K"} else ""
+
     def get_drawing_external_fallback(self) -> bool:
         """外部绘图后端失败时是否回退内置后端。"""
         return bool(
