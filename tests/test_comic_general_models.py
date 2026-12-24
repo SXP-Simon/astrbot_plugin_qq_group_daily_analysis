@@ -183,3 +183,103 @@ async def test_dynamic_drawing_service_checks_all_methods_before_submit(tmp_path
     assert await adapter.generate_general("分镜", None, caller, model="本地/漫画") == b"comic"
     methods["submit_generation_task"].assert_awaited_once()
     assert methods["submit_generation_task"].await_args.kwargs["model"] == "本地/漫画"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize(
+    ("configured_ratio", "configured_resolution", "expected_ratio", "expected_resolution"),
+    [
+        (None, None, "16:9", None),
+        ("16:9", "auto", "16:9", None),
+        ("9:16", None, "9:16", None),
+        ("9:16", "2K", "9:16", "2K"),
+        ("9:16", "1.5K", "9:16", "1.5K"),
+    ],
+)
+async def test_comic_general_aspect_ratio_and_resolution_independent_from_builtin(
+    tmp_path,
+    legacy,
+    configured_ratio,
+    configured_resolution,
+    expected_ratio,
+    expected_resolution,
+):
+    """未配置保留 16:9 且省略分辨率（不受内置供应商影响），显式配置时新旧接口均透传。"""
+    config = object.__new__(ConfigManager)
+    daily_comic: dict[str, object] = {
+        "drawing_backend": "general_plugin",
+        "drawing_provider_overrides": [
+            {"__template_key": "google", "aspect_ratio": "9:16", "image_size": "4K"}
+        ],
+    }
+    if configured_ratio is not None:
+        daily_comic["drawing_general_aspect_ratio"] = configured_ratio
+    if configured_resolution is not None:
+        daily_comic["drawing_general_resolution"] = configured_resolution
+    config.config = {"daily_comic": daily_comic}
+    validate_config_for_save(config.config)
+
+    path = tmp_path / "comic.png"
+    path.write_bytes(b"comic-ratio")
+    submit = AsyncMock(
+        return_value=SimpleNamespace(ok=True, task_id="id")
+        if legacy
+        else {"ok": True, "task_id": "id"}
+    )
+    wait = AsyncMock(
+        return_value=SimpleNamespace(ok=True, paths=[path])
+        if legacy
+        else {"ok": True, "paths": [str(path)]}
+    )
+    api = SimpleNamespace(
+        submit_generation_task=submit,
+        wait_generation_result=wait,
+        cancel_generation_task=Mock() if legacy else AsyncMock(),
+    )
+    context = (
+        SimpleNamespace(
+            service=None,
+            get_registered_star=Mock(
+                return_value=SimpleNamespace(
+                    activated=True, star_cls=SimpleNamespace(public_api=api)
+                )
+            ),
+        )
+        if legacy
+        else SimpleNamespace(service=SimpleNamespace(require=AsyncMock(return_value=api)))
+    )
+    service = _comic_service(
+        _comic_config_manager(
+            get_drawing_backend=config.get_drawing_backend,
+            get_drawing_general_model=config.get_drawing_general_model,
+            get_drawing_general_aspect_ratio=config.get_drawing_general_aspect_ratio,
+            get_drawing_general_resolution=config.get_drawing_general_resolution,
+        ),
+        SimpleNamespace(generate_image=AsyncMock()),
+    )
+    service.external_drawing = ExternalDrawingAdapter(context)
+    result = await service.generate_comic([{"topic": "话题"}], "42")
+    assert result == (b"comic-ratio", None)
+    submit.assert_awaited_once()
+    submitted = submit.await_args.kwargs
+    assert submitted["aspect_ratio"] == expected_ratio
+    if expected_resolution is None:
+        assert "resolution" not in submitted
+    else:
+        assert submitted["resolution"] == expected_resolution
+    service.drawing_client.generate_image.assert_not_called()
+
+
+def test_only_validate_general_aspect_ratio_and_resolution_for_general_backend():
+    """通用生图后端校验合法宽高比与分辨率，切换其他后端时隐藏并放行原值。"""
+    for field, bad_value in (
+        ("drawing_general_aspect_ratio", "21:9"),
+        ("drawing_general_resolution", "8K"),
+    ):
+        comic = {"drawing_backend": "general_plugin", field: bad_value}
+        with pytest.raises(ValueError, match="预设选项"):
+            validate_config_for_save({"daily_comic": comic})
+        for backend in ("builtin", "big_banana"):
+            comic["drawing_backend"] = backend
+            validate_config_for_save({"daily_comic": comic})
