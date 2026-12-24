@@ -1,5 +1,5 @@
 // ATRI 使用独立的海景、玻璃卡片、贴纸与聊天气泡布局。
-#import "common.typ": shadow
+#import "common.typ": shadow, activity-rows
 #let ink=rgb("5e5358")
 #let muted=rgb("8d818a")
 #let deep=rgb("5a4c5a")
@@ -80,12 +80,12 @@
   let left-copy=block(width:492.8*t.u)[
     #eyebrow
     #v(12*t.u)#copy(t,"亚托莉的群聊观测日志",size:38,weight:600,fill:white,lh:1.2)
-    #v(12*t.u)#copy(t,"主人，今天群里的大家也超级精神呢！身为高性能的亚托莉，已经把所有闪闪发光的聊天记忆，像打捞海底宝藏一样全都收集好啦！",size:15,lh:1.8,fill:white.transparentize(8%))
+    #v(12*t.u)#copy(t,"主人，群里的大家也超级精神呢！身为高性能的亚托莉，已经把所有闪闪发光的聊天记忆，像打捞海底宝藏一样全都收集好啦！",size:15,lh:1.8,fill:white.transparentize(8%))
   ]
   let date-box=box(width:220*t.u,inset:(x:24*t.u,y:18*t.u),stroke:1.5*t.u+white.transparentize(40%),radius:20*t.u)[#align(center)[
     #copy(t,"REPORT GENERATED",size:11,weight:600,fill:white,tracking:.227)#v(8*t.u)
     #copy(t,"✦",size:11,fill:white.transparentize(30%))#v(6*t.u)
-    #copy(t,[#d.date#linebreak()#d.generated_at],size:15,weight:600,fill:white,mono:true,lh:1.7,tracking:.033)
+    #copy(t,d.generated_at,size:15,weight:600,fill:white,mono:true,lh:1.7,tracking:.033)
   ]]
   // 按实际文字高度定位玻璃区域，日期换行或字体变化时仍与前景同步。
   let content-height=calc.max(measure(left-copy).height,measure(date-box).height)/t.u
@@ -138,8 +138,8 @@
         #box(inset:(left:8*t.u,right:24*t.u,y:8*t.u),radius:20*t.u,stroke:1.5*t.u+white,fill:white.transparentize(40%))[
           #grid(columns:(42*t.u,auto,22*t.u),gutter:12*t.u,align:horizon,box(width:42*t.u,height:42*t.u,radius:14*t.u,fill:rgb("f4f8ff"))[#align(center+horizon,icon(t,"sparkles",size:16))],copy(t,"Overview",size:14,weight:600),sticker(t,d,4,size:22))
         ]
-        #v(20*t.u)#copy(t,[来看看今天#linebreak()都发生了什#linebreak()么吧！],size:34,weight:600,lh:1.25)
-        #v(14*t.u)#copy(t,[报告主人！今天一共捕获了 #text(weight:600,str(d.message_count)) 条消息，有 #text(weight:600,str(d.participant_count)) 位群友浮出水面参与了互动哦！我都仔细做好了备忘录哦，哼哼！],size:15,lh:1.9,fill:muted)
+        #v(20*t.u)#copy(t,[来看看群里#linebreak()都发生了什#linebreak()么吧！],size:34,weight:600,lh:1.25)
+        #v(14*t.u)#copy(t,[报告主人！这次一共捕获了 #text(weight:600,str(d.message_count)) 条消息，有 #text(weight:600,str(d.participant_count)) 位群友浮出水面参与了互动哦！我都仔细做好了备忘录哦，哼哼！],size:15,lh:1.9,fill:muted)
       ]
     ]),
     glass(t,padx:0,pady:0,stroke:2,radius:22,fill:gradient.linear(rgb("74c8f3"),rgb("dcd3ff"),angle:50deg,space:rgb),height:418,background:[
@@ -150,9 +150,9 @@
         #box(radius:16*t.u,inset:(x:18*t.u,y:8*t.u),fill:white.transparentize(40%),stroke:1.5*t.u+white.transparentize(10%))[
           #copy(t,"MOST ACTIVE PERIOD",size:13,fill:deep,tracking:.077)
         ]
-        #v(14*t.u)#copy(t,d.generated_at,size:12,mono:true,fill:white.transparentize(12%))
+        #if d.at("peak_date",default:"")!="" {v(14*t.u);copy(t,d.peak_date,size:12,mono:true,fill:white.transparentize(12%))}
         #v(16*t.u)#box(width:300*t.u)[#copy(t,d.peak,size:32,weight:600,mono:true,fill:white,lh:1.3)]
-        #v(28*t.u)#copy(t,"这段时间的心跳值达到最高峰！大家的讨论就像退缩时沙滩上的贝壳一样密集，是今天最棒的高光时刻！",size:16,fill:white.transparentize(5%),lh:1.8)
+        #v(28*t.u)#copy(t,"这段时间的心跳值达到最高峰！大家的讨论就像退缩时沙滩上的贝壳一样密集，是最棒的高光时刻！",size:16,fill:white.transparentize(5%),lh:1.8)
       ]
     ]))
 }
@@ -164,28 +164,29 @@
       copy(t,str(s.at(1)),size:22,weight:600,mono:true,lh:1),box(copy(t,s.at(0),size:13,fill:muted)))
   ])))
 }
-#let activity(t,d) = section(t,d,"心跳潮汐","一整天的心跳节拍，由亚托莉为您完美记录","TIDE CHART","bar-chart-3",5,11,gradient.linear(rgb("c8f5e6").transparentize(10%),rgb("dcfaf0").transparentize(15%),angle:90deg,space:rgb),dots:rgb("82dcb9").transparentize(65%),[
+#let activity(t,d) = section(t,d,"心跳潮汐","每个时段的心跳节拍，由亚托莉为您完美记录","TIDE CHART","bar-chart-3",5,11,gradient.linear(rgb("c8f5e6").transparentize(10%),rgb("dcfaf0").transparentize(15%),angle:90deg,space:rgb),dots:rgb("82dcb9").transparentize(65%),[
   #v(32*t.u)
   #glass(t,padx:24,pady:24,[
-    #block(width:100%,height:220*t.u,inset:(top:20*t.u,bottom:10*t.u))[
-      #let highest=calc.max(1,..d.hours)
-      #grid(columns:(1fr,)*24,gutter:5*t.u,..d.hours.enumerate().map(((i,n))=>{
-        let ratio=i/23
-        let r=if ratio<.3333 {ratio/.3333}else if ratio<.6666 {(ratio - .3333)/.3333}else{(ratio - .6666)/.3334}
-        let top-color=if ratio<.3333 {(210+r*45,225+r*15,255-r*25)}else if ratio<.6666 {(255-r*20,240+r*15,230+r*10)}else{(235-r*25,255-r*30,240+r*15)}
-        let bottom-color=if ratio<.3333 {(170+r*85,190-r*5,255-r*55)}else if ratio<.6666 {(255-r*105,185+r*45,200)}else{(150+r*20,230-r*40,200+r*55)}
-        let a=rgb(..top-color.map(x=>calc.round(x)/255*100%))
-        let b=rgb(..bottom-color.map(x=>calc.round(x)/255*100%))
-        let bar=calc.max(5,158*n/highest)
-        block(height:190*t.u,width:100%)[
-          #place(bottom+center,dy:-18*t.u,block(width:100%)[
-            #align(center,copy(t,str(n),size:10,weight:700,fill:rgb(..bottom-color.map(x=>calc.round(calc.round(x)*.7)/255*100%)),lh:1))#v(4*t.u)
-            #align(center,rect(width:100% - 4*t.u,height:bar*t.u,fill:gradient.linear(a,b,angle:90deg,space:rgb),stroke:none,radius:(top-left:10*t.u,top-right:10*t.u)))
-          ])
-          #place(bottom+center,copy(t,str(i),size:10,fill:rgb("9a8aa3"),lh:1))
-        ]
-      }))
-    ]
+    #activity-rows(t,d,fill:deep,(row,highest)=>[
+      #block(width:100%,height:220*t.u,inset:(top:20*t.u,bottom:10*t.u))[
+        #grid(columns:(1fr,)*row.counts.len(),gutter:5*t.u,..row.counts.enumerate().map(((i,n))=>{
+          let ratio=i/calc.max(1,row.counts.len() - 1)
+          let r=if ratio<.3333 {ratio/.3333}else if ratio<.6666 {(ratio - .3333)/.3333}else{(ratio - .6666)/.3334}
+          let top-color=if ratio<.3333 {(210+r*45,225+r*15,255-r*25)}else if ratio<.6666 {(255-r*20,240+r*15,230+r*10)}else{(235-r*25,255-r*30,240+r*15)}
+          let bottom-color=if ratio<.3333 {(170+r*85,190-r*5,255-r*55)}else if ratio<.6666 {(255-r*105,185+r*45,200)}else{(150+r*20,230-r*40,200+r*55)}
+          let a=rgb(..top-color.map(x=>calc.round(x)/255*100%))
+          let b=rgb(..bottom-color.map(x=>calc.round(x)/255*100%))
+          let bar=calc.max(5,158*n/highest)
+          block(height:190*t.u,width:100%)[
+            #place(bottom+center,dy:-18*t.u,block(width:100%)[
+              #align(center,copy(t,str(n),size:10,weight:700,fill:rgb(..bottom-color.map(x=>calc.round(calc.round(x)*.7)/255*100%)),lh:1))#v(4*t.u)
+              #align(center,rect(width:100% - 4*t.u,height:bar*t.u,fill:gradient.linear(a,b,angle:90deg,space:rgb),stroke:none,radius:(top-left:10*t.u,top-right:10*t.u)))
+            ])
+            #place(bottom+center,copy(t,row.labels.at(i),size:10,fill:rgb("9a8aa3"),lh:1))
+          ]
+        }))
+      ]
+    ])
   ])
 ])
 #let topics(t,d) = section(t,d,"高亮记忆碎片","亚托莉捕获的最亮眼的记忆碎片！","TOPIC BOARD","flame",6,5,gradient.linear(rgb("ffd7e1").transparentize(10%),rgb("ffebf2").transparentize(15%),angle:90deg,space:rgb),dots:rgb("ff96b4").transparentize(65%),[

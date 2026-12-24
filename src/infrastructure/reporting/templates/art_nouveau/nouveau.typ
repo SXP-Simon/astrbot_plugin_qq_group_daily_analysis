@@ -1,5 +1,5 @@
 // 保留 Art Nouveau 的字体、双色花饰和独立阅读顺序；矢量图标直接取自同目录 HTML。
-#import "common.typ":shadow
+#import "common.typ":shadow, activity-rows, peak-label
 #let bg=rgb("f5f0e1")
 #let paper=rgb("fcfaf4")
 #let subtle=rgb("f8f4ea")
@@ -99,14 +99,14 @@
       #box(inset:(x:15*t.u,y:5*t.u),fill:rgb("fbf8ef"),stroke:1*t.u+border,radius:100*t.u)[
         #copy(t,[#box(baseline:20%)[#icon(t,"calendar",size:14,color:gold)]#h(6*t.u)日期: #d.date],size:14.72,weight:700,fill:primary)
       ]#h(3.7*t.u)#box(inset:(x:15*t.u,y:5*t.u),fill:rgb("fbf8ef"),stroke:1*t.u+border,radius:100*t.u)[
-        #copy(t,[#box(baseline:20%)[#icon(t,"clock",size:14,color:gold)]#h(6*t.u)记录时间: #d.generated_at],size:14.72,weight:700,fill:primary)
+        #copy(t,[#box(baseline:20%)[#icon(t,"clock",size:14,color:gold)]#h(6*t.u)生成时间: #d.generated_at],size:14.72,weight:700,fill:primary)
       ]
     ]
   ]
   rule(t,color:border,height:2)
 }
 #let statistics(t,d) = {
-  let entries=(("消息总数",d.message_count,"全天交流互动频次","message"),("参与人数",d.participant_count,"今日发言群友规模","people"),("表情互动",d.emoji_count,"表情包与斗图频次","smile"),("文字体量",d.characters,"累计交流字符规模","text"))
+  let entries=(("消息总数",d.message_count,"本期交流互动频次","message"),("参与人数",d.participant_count,"本期发言群友规模","people"),("表情互动",d.emoji_count,"表情包与斗图频次","smile"),("文字体量",d.characters,"累计交流字符规模","text"))
   grid(columns:(1fr,)*4,gutter:16*t.u,..entries.enumerate().map(((i,e))=>frame(t,padx:16,pady:18,ornaments:false,dashed:true,blur:12,dy:4,align(center)[
     #seal(t,circle(radius:21*t.u,fill:if calc.even(i) {rgb("f0f6ec")}else{rgb("fdf8ee")},stroke:1*t.u+(if calc.even(i) {light}else{gold}))[
       #align(center+horizon,icon(t,e.at(3),color:if calc.even(i) {primary}else{gold-dark}))
@@ -120,25 +120,26 @@
   #grid(columns:(1fr,auto),gutter:16*t.u,align:horizon,
     grid(columns:(46*t.u,1fr),gutter:14*t.u,align:horizon,
       seal(t,circle(radius:23*t.u,fill:primary,stroke:2*t.u+gold)[#align(center+horizon,icon(t,"bolt",size:24,color:rgb("e0bc4a")))],radius:23,blur:10,dy:4,color:primary.transparentize(70%)),
-      [#copy(t,"今日高光时段 · Peak Moments",size:16.8,weight:700,fill:primary,font:"display",tracking:.04)
+      [#copy(t,peak-label(d,"高光时段 · Peak Moments"),size:16.8,weight:700,fill:primary,font:"display",tracking:.04)
       #copy(t,"思维碰撞与欢声笑语最密集的时刻",size:14.4,fill:muted,italic:true,oblique:true)]),
     seal(t,box(inset:(x:22*t.u,y:10*t.u),radius:100*t.u,fill:white,stroke:2*t.u+gold)[#copy(t,d.peak,size:24.8,weight:700,fill:primary,font:"display",tracking:.04)],radius:100,blur:8,dy:2,color:gold.transparentize(75%)))
 ])
-#let activity(t,d) = section(t,"廿四小时走势 · 24-Hour Rhythm","THE BOTANICAL TIMELINE OF ACTIVITY",ornaments:true,[
-  #let highest=calc.max(1,..d.hours)
-  #block(width:100%,height:188*t.u,inset:(x:6*t.u,top:24*t.u,bottom:6*t.u))[
-    #grid(columns:(1fr,)*24,gutter:0pt,..d.hours.enumerate().map(((i,n))=>block(width:100%,height:158*t.u,inset:(x:2*t.u))[
-      #if n>0 {place(top+center,dy:-20*t.u,copy(t,str(n),size:11.52,weight:700,fill:gold-dark,font:"display"))}
-      #let pct=n/highest
-      #let height=calc.min(126.8,calc.max(4,pct*130.8))
-      #let fill=if n==0 {gold.transparentize(90%)}else if pct>=.7 {gradient.linear(gold,primary,angle:90deg,space:rgb)}else if pct>=.3 {gradient.linear(light.transparentize(10%),primary.transparentize(10%),angle:90deg,space:rgb)}else{gradient.linear(rgb("8ba873").transparentize(15%),light.transparentize(15%),angle:90deg,space:rgb)}
-      #block(width:100%,height:130.8*t.u)[
-        #place(bottom+left,block(width:100%,height:height*t.u,radius:(top-left:4*t.u,top-right:4*t.u),fill:fill)[])
-        #if n>0 {place(bottom+center,dy:(3 - height)*t.u,seal(t,circle(radius:3.5*t.u,fill:gold),radius:3.5,blur:6,color:gold.transparentize(30%)))}
-      ]
-      #v(8*t.u)#align(center,copy(t,(if i < 10 {"0"}else{""})+str(i),size:12,weight:700,fill:primary,font:"display"))
-    ]))
-  ]
+#let activity(t,d) = section(t,"分时走势 · Hourly Rhythm","THE BOTANICAL TIMELINE OF ACTIVITY",ornaments:true,[
+  #activity-rows(t,d,fill:primary,(row,highest)=>[
+    #block(width:100%,height:188*t.u,inset:(x:6*t.u,top:24*t.u,bottom:6*t.u))[
+      #grid(columns:(1fr,)*row.counts.len(),gutter:0pt,..row.counts.enumerate().map(((i,n))=>block(width:100%,height:158*t.u,inset:(x:2*t.u))[
+        #if n>0 {place(top+center,dy:-20*t.u,copy(t,str(n),size:11.52,weight:700,fill:gold-dark,font:"display"))}
+        #let pct=n/highest
+        #let height=calc.min(126.8,calc.max(4,pct*130.8))
+        #let fill=if n==0 {gold.transparentize(90%)}else if pct>=.7 {gradient.linear(gold,primary,angle:90deg,space:rgb)}else if pct>=.3 {gradient.linear(light.transparentize(10%),primary.transparentize(10%),angle:90deg,space:rgb)}else{gradient.linear(rgb("8ba873").transparentize(15%),light.transparentize(15%),angle:90deg,space:rgb)}
+        #block(width:100%,height:130.8*t.u)[
+          #place(bottom+left,block(width:100%,height:height*t.u,radius:(top-left:4*t.u,top-right:4*t.u),fill:fill)[])
+          #if n>0 {place(bottom+center,dy:(3 - height)*t.u,seal(t,circle(radius:3.5*t.u,fill:gold),radius:3.5,blur:6,color:gold.transparentize(30%)))}
+        ]
+        #v(8*t.u)#align(center,copy(t,row.labels.at(i),size:12,weight:700,fill:primary,font:"display"))
+      ]))
+    ]
+  ])
   #rule(t,color:gold,height:2)
 ])
 #let quality(t,d) = {

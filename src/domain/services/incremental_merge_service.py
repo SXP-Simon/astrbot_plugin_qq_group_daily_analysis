@@ -30,9 +30,10 @@ from ..value_objects import (
     TokenUsage,
     UserTitle,
 )
+from ..value_objects.activity_timeline import ActivityTimeline
 
 if TYPE_CHECKING:
-    from ..value_objects.analysis_results import AnalysisResultPayload
+    from ..value_objects.analysis_results import AnalysisResultPayload, PeakHourPayload
 
 
 class IncrementalMergeService:
@@ -188,6 +189,21 @@ class IncrementalMergeService:
                 if batch.chat_quality_review:
                     state.chat_quality_review = batch.chat_quality_review
 
+        # 旧批次只有钟点合计，不能用批次时间或部分消息推断整个窗口的日期。
+        timelines: list[ActivityTimeline] = []
+        for batch in batches:
+            if batch.timeline is None:
+                if batch.messages_count or batch.hourly_msg_counts:
+                    break
+                continue
+            if sum(batch.timeline.counts.values()) != batch.messages_count:
+                break
+            timelines.append(batch.timeline)
+        else:
+            timeline = ActivityTimeline.merge(timelines)
+            if timeline is not None:
+                state.timeline = timeline.with_window(window_start, window_end)
+
         logger.info(
             f"合并批次完成: 群={state.group_id}, "
             f"窗口={state.get_window_date_str()}, "
@@ -217,8 +233,15 @@ class IncrementalMergeService:
             hour_key = str(hour)
             hourly_activity[hour] = state.hourly_message_counts.get(hour_key, 0)
 
-        # 获取高峰时段
-        peak_hours = state.get_peak_hours(3)
+        # 按实际小时排名，不能用同一钟点跨日累加后的消息数代替。
+        peak_hours: list[PeakHourPayload | int]
+        if state.timeline is not None:
+            peak_hours = [
+                {"hour": start.hour, "count": count}
+                for start, count in state.timeline.ranked_hours()
+            ]
+        else:
+            peak_hours = [*state.get_peak_hours(3)]
 
         # 构建用户活跃排名
         user_ranking = state.get_user_activity_ranking(10)
@@ -228,8 +251,9 @@ class IncrementalMergeService:
             hourly_activity=hourly_activity,
             daily_activity={state.get_window_date_str(): state.total_message_count},
             user_activity_ranking=user_ranking,
-            peak_hours=[*peak_hours],
+            peak_hours=peak_hours,
             activity_heatmap_data={},
+            timeline=state.timeline,
         )
 
         # 构建表情统计

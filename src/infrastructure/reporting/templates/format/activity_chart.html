@@ -1,6 +1,6 @@
 ﻿{% for item in chart_data %}
 <div class="hour-bar-container">
-    <div class="hour-label">{{ "%02d" | format(item.hour) }}:00</div>
+    <div class="hour-label">{{ item.period[:5] if item.period else '%02d:00' | format(item.hour) }}</div>
     <div class="bar-wrapper">
         <div class="bar" style="width: {{ item.percentage }}%;">
             {% if item.percentage > 15 %}

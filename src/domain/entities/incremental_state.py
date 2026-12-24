@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import TypedDict
 
 from ...shared.type_guards import is_object_list, is_string_mapping
+from ..value_objects.activity_timeline import ActivityTimeline, ActivityTimelinePayload
 from ..value_objects.analysis_results import (
     GoldenQuote,
     GoldenQuotePayload,
@@ -36,6 +37,8 @@ from ..value_objects.analysis_results import (
 
 
 class IncrementalBatchPayload(TypedDict, total=False):
+    """增量批次的持久化字段，允许旧批次缺少分日期时间轴。"""
+
     group_id: str
     batch_id: str
     timestamp: float
@@ -51,6 +54,7 @@ class IncrementalBatchPayload(TypedDict, total=False):
     chat_quality_review: QualityReviewPayload | None
     last_message_timestamp: int
     participant_ids: list[str]
+    timeline: ActivityTimelinePayload
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,7 @@ class IncrementalBatch:
         chat_quality_review: 本批次提取的聊天质量锐评
         last_message_timestamp: 本批次最后一条消息的时间戳
         participant_ids: 本批次参与者 ID 列表
+        timeline: 按实际日期和本地整点分桶的活跃时间轴，旧批次可能缺失
     """
 
     group_id: str = ""
@@ -129,10 +134,15 @@ class IncrementalBatch:
     chat_quality_review: QualityReviewPayload | None = None
     last_message_timestamp: int = 0
     participant_ids: list[str] = field(default_factory=list[str])
+    timeline: ActivityTimeline | None = None
 
     def to_dict(self) -> IncrementalBatchPayload:
-        """序列化为字典，用于 KV 存储"""
-        return {
+        """序列化增量批次。
+
+        Returns:
+            可写入 KV 存储的批次数据，没有时间轴时省略该字段。
+        """
+        payload: IncrementalBatchPayload = {
             "group_id": self.group_id,
             "batch_id": self.batch_id,
             "timestamp": self.timestamp,
@@ -149,6 +159,9 @@ class IncrementalBatch:
             "last_message_timestamp": self.last_message_timestamp,
             "participant_ids": self.participant_ids,
         }
+        if self.timeline is not None:
+            payload["timeline"] = self.timeline.to_dict()
+        return payload
 
     @classmethod
     def from_dict(cls, data: object) -> IncrementalBatch:
@@ -262,6 +275,9 @@ class IncrementalBatch:
             chat_quality_review=quality,
             last_message_timestamp=last_timestamp,
             participant_ids=participant_ids,
+            timeline=ActivityTimeline.from_dict(
+                data.get("timeline"), hourly_counts=hourly_messages
+            ),
         )
 
     def get_summary(self) -> dict[str, object]:
@@ -302,6 +318,7 @@ class IncrementalState:
         total_token_usage: 累计 token 消耗
         last_analyzed_message_timestamp: 最后分析消息时间戳
         all_participant_ids: 所有参与者 ID 集合
+        timeline: 能确定全部消息的实际小时才提供的合并时间轴
     """
 
     # 标识信息
@@ -352,6 +369,7 @@ class IncrementalState:
     # 元数据
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
+    timeline: ActivityTimeline | None = None
 
     def get_peak_hours(self, top_n: int = 3) -> list[int]:
         """
@@ -363,6 +381,8 @@ class IncrementalState:
         Returns:
             list[int]: 活跃小时列表，按消息量降序
         """
+        if self.timeline is not None:
+            return [hour.hour for hour, _ in self.timeline.ranked_hours(top_n)]
         if not self.hourly_message_counts:
             return []
         sorted_hours = sorted(
@@ -379,11 +399,13 @@ class IncrementalState:
         Returns:
             str: 如 "20:00-21:00"
         """
+        if self.timeline is not None:
+            return self.timeline.peak_period
         peak = self.get_peak_hours(1)
         if not peak:
             return "未知"
         hour = peak[0]
-        return f"{hour:02d}:00-{hour + 1:02d}:00"
+        return f"{hour:02d}:00-{(hour + 1) % 24:02d}:00"
 
     def get_user_activity_ranking(self, top_n: int = 10) -> list[UserActivityRanking]:
         """

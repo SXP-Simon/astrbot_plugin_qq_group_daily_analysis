@@ -357,6 +357,7 @@ class IncrementalAnalysisService:
                 characters_count=characters_count,
                 hourly_msg_counts={str(k): v for k, v in hourly_msg_counts.items()},
                 hourly_char_counts={str(k): v for k, v in hourly_char_counts.items()},
+                timeline=statistics.activity_visualization.timeline,
                 user_stats=user_stats,
                 emoji_stats=emoji_stats,
                 topics=new_topics,

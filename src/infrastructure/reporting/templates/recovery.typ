@@ -12,12 +12,21 @@
   #parbreak()
   总字符数：#d.characters · 表情数：#d.emoji_count
   #parbreak()
-  最活跃时段：#d.peak
+  最活跃时段：#if d.at("peak_date", default: "") != "" [#d.peak_date ]#d.peak
   #parbreak()
-  #text(size:20*u,weight:"bold")[24 小时活跃度]
+  #text(size:20*u,weight:"bold")[分时活跃度]
   #parbreak()
-  #grid(columns:(1fr,1fr,1fr,1fr),gutter:8*u,..d.hours.enumerate().map(((hour,count)) => [#hour 时：#count]))
-  #parbreak()
+  #if d.at("period", default: "") != "" { text(size:14*u, d.period); parbreak() }
+  #let rows = d.at("activity_rows", default: ())
+  #if rows.len() == 0 {
+    let labels = range(d.hours.len()).map(i => (if i < 10 {"0"} else {""}) + str(i))
+    rows = ((caption: "", labels: labels, counts: d.hours),)
+  }
+  #for row in rows {
+    if row.caption != "" { text(size:14*u, weight:"bold", row.caption); parbreak() }
+    grid(columns:(1fr,1fr,1fr,1fr),gutter:8*u,..row.counts.enumerate().map(((i,count)) => [#row.labels.at(i) 时：#count]))
+    parbreak()
+  }
   #if d.topics.len()>0 {
     text(size:20*u,weight:"bold")[话题总结]
     parbreak()

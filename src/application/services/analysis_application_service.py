@@ -341,6 +341,8 @@ class AnalysisApplicationService:
         Raises:
             ValueError: 未找到平台适配器时抛出。
         """
+        # 等锁、补全群名或检查禁言都可能跨午夜，先固定本次请求的时间。
+        requested_at = dt.datetime.now()
         platform_id = self.bot_manager.resolve_platform_id(platform_id)
         trace = TraceContext.current()
         if not trace:
@@ -396,7 +398,7 @@ class AnalysisApplicationService:
             except Exception as e:
                 logger.warning(f"检查群 {group_id} 禁言状态时出错: {e}")
 
-            date_str = dt.datetime.now().strftime("%Y-%m-%d")
+            date_str = requested_at.strftime("%Y-%m-%d")
             pipeline = PipelineContext(
                 trace=trace,
                 checkpoint_store=self.checkpoint_store,
@@ -409,6 +411,9 @@ class AnalysisApplicationService:
             else:
                 days = int(days)
             max_count = self.config_manager.get_max_messages()
+            # 适配器按 Unix 秒回溯；用同一时刻确定历史键与窗口，不依赖渲染时间。
+            window_end = int(requested_at.timestamp())
+            window_start = max(0, window_end - max(1, days) * 86400)
 
             async with pipeline.step(
                 AnalysisStage.FETCH_MESSAGES, {"days": days, "max_count": max_count}
@@ -420,6 +425,7 @@ class AnalysisApplicationService:
                     days,
                     max_count,
                     str(actual_platform or platform_id or ""),
+                    since_ts=window_start,
                 )
             logger.info(
                 "消息拉取完成: group=%s, platform=%s, raw_count=%s, days=%s, max_count=%s",
@@ -430,6 +436,13 @@ class AnalysisApplicationService:
                 max_count,
             )
 
+            # 平台名额在过滤前消耗。历史页越界和等待期间新增的消息都不计入阈值。
+            limit_reached = len(raw_messages) >= max_count
+            raw_messages = [
+                message
+                for message in raw_messages
+                if window_start <= message.timestamp <= window_end
+            ]
             if not raw_messages:
                 skip_msg = f"在最近 {days} 天的时间窗口内未拉取到群聊聊天记录，已安全跳过本次分析"
                 logger.warning(f"群 {group_id} 在最近 {days} 天内无消息或无法获取")
@@ -466,10 +479,16 @@ class AnalysisApplicationService:
                     "threshold": threshold,
                 }
 
+            # 原始条数决定是否触顶；清洗掉机器人消息不代表更早的历史已经读完。
+            oldest = min(message.timestamp for message in raw_messages)
+            truncated = limit_reached and oldest > window_start
             statistics, user_activity = await self._calculate_daily_statistics(
                 pipeline,
                 unified_messages,
                 bot_self_ids,
+                window_start=oldest if truncated else window_start,
+                window_end=window_end,
+                truncated=truncated,
             )
 
             max_user_titles = self.config_manager.get_max_user_titles()
@@ -662,6 +681,8 @@ class AnalysisApplicationService:
         days: int,
         max_count: int,
         source_platform: str,
+        *,
+        since_ts: int | None = None,
     ) -> list[UnifiedMessage]:
         """执行 Fetch 阶段并记录拉取数量与原始文本体积。
 
@@ -672,12 +693,13 @@ class AnalysisApplicationService:
             days: 消息回溯天数。
             max_count: 最大拉取消息数。
             source_platform: 实际使用的平台标识。
+            since_ts: 日报请求的统计起点（Unix 秒），独立漫画不指定。
 
         Returns:
             list[UnifiedMessage]: 平台返回的统一消息列表。
         """
         raw_messages = await adapter.fetch_messages(
-            group_id=group_id, days=days, max_count=max_count
+            group_id=group_id, days=days, max_count=max_count, since_ts=since_ts
         )
         raw_data_size_kb = round(
             sum(
@@ -791,6 +813,10 @@ class AnalysisApplicationService:
         pipeline: PipelineContext,
         unified_messages: list[UnifiedMessage],
         bot_self_ids: list[str],
+        *,
+        window_start: int,
+        window_end: int,
+        truncated: bool,
     ) -> tuple[GroupStatistics, dict[str, UserActivityStats]]:
         """执行 Stats 阶段并记录统计聚合的关键指标。
 
@@ -798,6 +824,9 @@ class AnalysisApplicationService:
             pipeline: 当前分析的阶段与快照上下文。
             unified_messages: Clean 阶段产出的有效消息。
             bot_self_ids: 当前平台与配置识别出的机器人 ID。
+            window_start: 实际回溯起点（Unix 秒）。
+            window_end: 触发分析的时刻（Unix 秒）。
+            truncated: 是否因消息条数触顶而缩短了统计范围。
 
         Returns:
             tuple[GroupStatistics, dict[str, UserActivityStats]]: 群统计和用户活跃度。
@@ -806,6 +835,12 @@ class AnalysisApplicationService:
             statistics = await asyncio.to_thread(
                 self.statistics_service.calculate_group_statistics, unified_messages
             )
+            visualization = statistics.activity_visualization
+            if visualization.timeline is not None:
+                visualization.timeline = visualization.timeline.with_window(
+                    window_start, window_end, truncated=truncated
+                )
+                statistics.most_active_period = visualization.timeline.peak_period
             user_activity = await asyncio.to_thread(
                 self.analysis_domain_service.analyze_user_activity,
                 unified_messages,

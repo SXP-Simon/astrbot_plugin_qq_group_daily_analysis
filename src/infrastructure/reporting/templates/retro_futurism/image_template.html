@@ -702,8 +702,8 @@
                     <span class="meta-value">{{current_datetime}}</span>
                 </div>
                 <div class="meta-block">
-                    <div class="meta-label">Peak Window</div>
-                    <span class="meta-value">{{most_active_period}}</span>
+                    <div class="meta-label">Activity</div>
+                    <span class="meta-value">{{ activity_period | default(current_date, true) }}</span>
                 </div>
             </div>
         </header>
@@ -744,7 +744,8 @@
                     <span class="crt-btn crt-btn-3"></span>
                 </div>
                 <div class="crt-label">Peak Activity Window</div>
-                <div class="crt-value">{{most_active_period}}</div>
+                {% if peak_date %}<div class="meta-value">{{ peak_date }}</div>{% endif %}
+                <div class="crt-value">{{ peak_period | default(most_active_period) }}</div>
                 <div class="crt-sub">活跃序列 SCAN // 消息流强度 {{message_count}}</div>
             </div>
         </div>

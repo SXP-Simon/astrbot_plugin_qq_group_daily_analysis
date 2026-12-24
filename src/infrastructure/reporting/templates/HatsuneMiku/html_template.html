@@ -19,12 +19,12 @@
 {% set T = {
     'title': {'zh-Hans': '群聊日常分析看板', 'zh-Hant': '群聊日常分析看板', 'en': 'Group Chat Daily Report', 'ja': 'グループチャット日報'},
     'log': {'zh-Hans': '分析日志', 'zh-Hant': '分析日誌', 'en': 'Analysis Log', 'ja': '分析ログ'},
-    'k_msgs': {'zh-Hans': '今日消息数', 'zh-Hant': '今日訊息數', 'en': 'Messages Today', 'ja': '今日のメッセージ数'},
+    'k_msgs': {'zh-Hans': '消息总数', 'zh-Hant': '訊息總數', 'en': 'Messages', 'ja': 'メッセージ数'},
     'k_members': {'zh-Hans': '活跃成员数', 'zh-Hant': '活躍成員數', 'en': 'Active Members', 'ja': 'アクティブメンバー数'},
     'k_emoji': {'zh-Hans': '表情互动', 'zh-Hant': '表情互動', 'en': 'Emoji Reactions', 'ja': '絵文字リアクション'},
-    'k_chars': {'zh-Hans': '今日字数累计', 'zh-Hant': '今日字數累計', 'en': 'Characters Today', 'ja': '今日の累計文字数'},
+    'k_chars': {'zh-Hans': '累计字数', 'zh-Hant': '累計字數', 'en': 'Characters', 'ja': '累計文字数'},
     'k_peak': {'zh-Hans': '峰值活跃时间段', 'zh-Hant': '峰值活躍時段', 'en': 'Peak Activity Window', 'ja': 'ピーク時間帯'},
-    's_24h': {'zh-Hans': '24小时活动', 'zh-Hant': '24 小時活動', 'en': '24-Hour Activity', 'ja': '24時間のアクティビティ'},
+    's_24h': {'zh-Hans': '分时活跃度', 'zh-Hant': '分時活躍度', 'en': 'Hourly Activity', 'ja': '時間帯別のアクティビティ'},
     's_topics': {'zh-Hans': '话题总结', 'zh-Hant': '話題總結', 'en': 'Topics', 'ja': 'トピックまとめ'},
     's_users': {'zh-Hans': '群友画像', 'zh-Hant': '群友畫像', 'en': 'Member Portraits', 'ja': 'メンバープロフィール'},
     's_bible': {'zh-Hans': '今日圣经', 'zh-Hant': '今日聖經', 'en': 'Quote of the Day', 'ja': '今日の聖書'},
@@ -36,7 +36,7 @@
     'nav_label': {'zh-Hans': '报告导航', 'zh-Hant': '報告導覽', 'en': 'Report navigation', 'ja': 'レポート内ナビ'},
     'toggle_all': {'zh-Hans': '全部展开', 'zh-Hant': '全部展開', 'en': 'Expand all', 'ja': 'すべて展開'},
     'toggle_none': {'zh-Hans': '收起全部', 'zh-Hant': '收起全部', 'en': 'Collapse all', 'ja': 'すべて折りたたむ'},
-    's_24h_short': {'zh-Hans': '活动', 'zh-Hant': '活動', 'en': '24h', 'ja': '24時間'},
+    's_24h_short': {'zh-Hans': '活动', 'zh-Hant': '活動', 'en': 'Hours', 'ja': '時間帯'},
     's_topics_short': {'zh-Hans': '总结', 'zh-Hant': '總結', 'en': 'Topics', 'ja': 'トピック'},
     's_users_short': {'zh-Hans': '画像', 'zh-Hant': '畫像', 'en': 'Member', 'ja': 'メンバー'},
     's_bible_short': {'zh-Hans': '圣经', 'zh-Hant': '聖經', 'en': 'Quote', 'ja': '聖書'},
@@ -1901,7 +1901,7 @@
         #miku-nav.is-compact a,
         #miku-nav.is-compact .miku-nav-btn { padding: 5px 7px; }
     }
-    /* 英文/日文的导航短名比中文长（24-Hour / メンバー 这种），窄屏上原来会迫使顶栏折两行。
+    /* 英文/日文的导航短名比中文长（Hours / メンバー 这种），窄屏上原来会迫使顶栏折两行。
        这里只针对非中文语言再收内边距，争取一行放全；仍放不下才横滑。
        中文/繁体不加这些（免得改了现网观感）。 */
     @media (max-width: 430px) {
@@ -2075,6 +2075,8 @@
        改成独立元素 + JS 定位：摆进"图表上方的空白带"（图表顶到卡片顶之间，实测 37~53px），
        那里没有任何内容；横向还按卡片边界夹紧，长文本也不会被卡片的 overflow 裁掉。
        颜色跟着该柱子走：底色取柱子背景色，字色按亮度自动选深/浅。 */
+    /* 多日图表的气泡位于柱图上方，不能盖住当天的日期。 */
+    [data-activity-date] > .activity-date { padding: 12px 0 34px; }
     .miku-bar-hit {
         transition: transform 0.18s ease, filter 0.18s ease;
     }
@@ -2258,7 +2260,8 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="trending-up" aria-hidden="true" class="lucide lucide-trending-up" style="width: 20px; height: 20px;"><path d="M16 7h6v6"></path><path d="m22 7-8.5 8.5-5-5L2 17"></path></svg>
                     {{ T.k_peak[REPORT_LANG] }}
                 </div>
-                <div class="peak-time-text">{{most_active_period}}</div>
+                {% if peak_date %}<div class="peak-label">{{ peak_date }}</div>{% endif %}
+                <div class="peak-time-text">{{ peak_period | default(most_active_period) }}</div>
             </div>
 
             <div class="peak-image-container">
@@ -2276,6 +2279,7 @@
                     {{ T.s_24h[REPORT_LANG] }}
                 </div>
             </div>
+            {% if activity_period %}<div class="activity-period" style="margin-bottom: 12px;">{{ activity_period }}</div>{% endif %}
             <div class="card-common" style="padding: 20px 10px;">
                 {{hourly_chart_html | safe}}
             </div>
@@ -2678,7 +2682,7 @@
                 var titleEl = head.querySelector(".section-title-text");
                 var raw = titleEl ? titleEl.textContent.replace(/\s+/g, " ").trim() : "";
                 /* 中文标题去掉空格让导航更紧凑；含拉丁字母的标题（英文报告）必须保留词间空格，
-                   否则会连成 MemberPortraits / 24-HourActivity 这种读不出来的东西。 */
+                   否则会连成 MemberPortraits / HourlyActivity 这种读不出来的东西。 */
                 var isLatin = /[A-Za-z]/.test(raw);
                 var label = raw
                     ? (isLatin ? raw : raw.replace(/\s+/g, ""))
@@ -2790,29 +2794,30 @@
            ① 不再压住柱子上印的数值（原来是柱子伪元素，往上顶就盖住高柱子的数字）；
            ② 颜色跟着该柱子走，字色按亮度自动选深/浅；
            ③ 横向夹紧在宿主（卡片）内，长文本不会被裁。 */
-        var chart = document.querySelector(".miku-activity-chart");
-        var barTip = null;
-        var tipHost = null;
-        if (chart && chart.children.length >= 2) {
-            var columns = chart.children[0].children;
-            var labels = chart.children[1].children;
-            tipHost = chart.parentElement;
-            if (tipHost && getComputedStyle(tipHost).position === "static") {
-                tipHost.style.position = "relative";
-            }
-            barTip = document.createElement("div");
+        var charts = document.querySelectorAll(".miku-activity-chart");
+        if (charts.length) {
+            var barTip = document.createElement("div");
             barTip.className = "miku-bar-tip";
-            tipHost.appendChild(barTip);
-
-            Array.prototype.forEach.call(columns, function (column, i) {
-                var hourText = labels[i] ? (labels[i].textContent || "").replace(/[^0-9]/g, "") : "";
-                if (!hourText) return;
-                var bar = column.lastElementChild;
-                if (!bar || bar.tagName !== "DIV") return;
-                var countEl = column.querySelector("span");
-                var count = countEl ? (countEl.textContent || "").trim() : "0";
-                bar.classList.add("miku-bar-hit");
-                bar.setAttribute("data-tip", parseInt(hourText, 10) + " " + L.tipHour + count + L.tipCount);
+            charts.forEach(function (chart) {
+                if (chart.children.length < 2) return;
+                var columns = chart.children[0].children;
+                var labels = chart.children[1].children;
+                var host = chart.parentElement;
+                var date = host.getAttribute("data-activity-date");
+                if (getComputedStyle(host).position === "static") host.style.position = "relative";
+                Array.prototype.forEach.call(columns, function (column, i) {
+                    var hourText = labels[i] ? (labels[i].textContent || "").replace(/[^0-9]/g, "") : "";
+                    if (!hourText) return;
+                    var bar = column.lastElementChild;
+                    if (!bar || bar.tagName !== "DIV") return;
+                    var countEl = column.querySelector("span");
+                    var count = countEl ? (countEl.textContent || "").trim() : "0";
+                    bar.classList.add("miku-bar-hit");
+                    var columnDate = column.getAttribute("data-date") || date;
+                    var period = column.getAttribute("data-period");
+                    var label = period ? period + " · " : parseInt(hourText, 10) + " " + L.tipHour;
+                    bar.setAttribute("data-tip", (columnDate ? columnDate + " · " : "") + label + count + L.tipCount);
+                });
             });
 
             /* 浅底用深字、深底用白字（按相对亮度） */
@@ -2825,6 +2830,9 @@
             }
 
             function placeTip(bar) {
+                var chart = bar.closest(".miku-activity-chart");
+                var tipHost = chart.parentElement;
+                if (barTip.parentElement !== tipHost) tipHost.appendChild(barTip);
                 var hb = tipHost.getBoundingClientRect();
                 var cb = chart.getBoundingClientRect();
                 var bb = bar.getBoundingClientRect();
@@ -2857,7 +2865,7 @@
 
             /* 桌面：悬停也能看数值（仅真有悬停的设备） */
             if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-                Array.prototype.forEach.call(chart.querySelectorAll(".miku-bar-hit"), function (bar) {
+                Array.prototype.forEach.call(document.querySelectorAll(".miku-bar-hit"), function (bar) {
                     bar.addEventListener("mouseenter", function () { barTip.mikuFor = bar; placeTip(bar); });
                     bar.addEventListener("mouseleave", hideTip);
                 });
@@ -2976,7 +2984,7 @@
 <script id="miku-fit-oneline">
     /* ---------- 标题/标签尽量不折成两行：只有确实折了才逐档缩字号 ----------
        同一套模板要服务简体/繁体/英文，英文串普遍更长（Group Chat Daily Report、
-       CHARACTERS TODAY 这类），按中文调好的字号会折成两行。
+       ACTIVE MEMBERS 这类），按中文调好的字号会折成两行。
        判据是"实际渲染行数"（Range 量文本节点，忽略装饰图标），不是宽度——
        这些元素宽度会随内容自适应，比宽度会误判。
        本来就一行 → 完全不介入（中文/繁体因此零影响，长图产物与改造前逐字节一致）；
