@@ -2688,6 +2688,85 @@
         }
       }
     },
+    "/plugin-data/database/status": {
+      "get": {
+        "summary": "获取链路与快照数据库占用统计与生效维护策略",
+        "operationId": "getTraceDatabaseStatus",
+        "responses": {
+          "200": {
+            "description": "数据库占用统计与维护策略",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TraceDatabaseStatus"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "存储维护服务尚未初始化"
+          }
+        }
+      }
+    },
+    "/plugin-data/database/maintain": {
+      "post": {
+        "summary": "执行数据库过期清理、历史提示词瘦身或磁盘空间回收",
+        "operationId": "maintainTraceDatabase",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TraceDatabaseMaintainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "维护执行结果与更新后的数据库状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TraceDatabaseMaintainResult"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "维护参数格式无效"
+          },
+          "503": {
+            "description": "存储维护服务尚未初始化"
+          }
+        }
+      }
+    },
     "/plugin-data/config-backups": {
       "get": {
         "summary": "List configuration backups",
@@ -5815,6 +5894,339 @@
           "config_backups",
           "reports",
           "temp_files"
+        ]
+      },
+      "StorageMaintenancePolicy": {
+        "type": "object",
+        "properties": {
+          "auto_cleanup_enabled": {
+            "type": "boolean"
+          },
+          "cleanup_time": {
+            "type": "string"
+          },
+          "trace_retention_days": {
+            "type": "integer"
+          },
+          "trace_max_count": {
+            "type": "integer"
+          },
+          "slim_trace_payloads_enabled": {
+            "type": "boolean"
+          },
+          "slim_trace_payloads_after_days": {
+            "type": "integer"
+          },
+          "clean_llm_analysis_checkpoints": {
+            "type": "boolean"
+          },
+          "llm_analysis_retention_days": {
+            "type": "integer"
+          },
+          "auto_vacuum_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "auto_cleanup_enabled",
+          "cleanup_time",
+          "trace_retention_days",
+          "trace_max_count",
+          "slim_trace_payloads_enabled",
+          "slim_trace_payloads_after_days",
+          "clean_llm_analysis_checkpoints",
+          "llm_analysis_retention_days",
+          "auto_vacuum_enabled"
+        ]
+      },
+      "TraceStorageStats": {
+        "type": "object",
+        "properties": {
+          "db_bytes": {
+            "type": "integer"
+          },
+          "wal_bytes": {
+            "type": "integer"
+          },
+          "shm_bytes": {
+            "type": "integer"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "page_count": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "freelist_count": {
+            "type": "integer"
+          },
+          "reclaimable_bytes": {
+            "type": "integer"
+          },
+          "trace_count": {
+            "type": "integer"
+          },
+          "span_count": {
+            "type": "integer"
+          },
+          "slimmed_trace_count": {
+            "type": "integer"
+          },
+          "prompt_payload_bytes": {
+            "type": "integer"
+          },
+          "report_artifact_count": {
+            "type": "integer"
+          },
+          "checkpoint_count": {
+            "type": "integer"
+          },
+          "intermediate_checkpoint_count": {
+            "type": "integer"
+          },
+          "intermediate_checkpoint_bytes": {
+            "type": "integer"
+          },
+          "llm_analysis_checkpoint_count": {
+            "type": "integer"
+          },
+          "llm_analysis_checkpoint_bytes": {
+            "type": "integer"
+          },
+          "expired_checkpoint_count": {
+            "type": "integer"
+          },
+          "oldest_trace_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "db_bytes",
+          "wal_bytes",
+          "shm_bytes",
+          "size_bytes",
+          "page_count",
+          "page_size",
+          "freelist_count",
+          "reclaimable_bytes",
+          "trace_count",
+          "span_count",
+          "slimmed_trace_count",
+          "prompt_payload_bytes",
+          "report_artifact_count",
+          "checkpoint_count",
+          "intermediate_checkpoint_count",
+          "intermediate_checkpoint_bytes",
+          "llm_analysis_checkpoint_count",
+          "llm_analysis_checkpoint_bytes",
+          "expired_checkpoint_count",
+          "oldest_trace_at"
+        ]
+      },
+      "StorageMaintenanceLastRun": {
+        "type": "object",
+        "properties": {
+          "ran_at": {
+            "type": "number"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "startup",
+              "scheduled",
+              "manual"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "cleanup",
+              "slim",
+              "vacuum"
+            ]
+          },
+          "deleted_traces": {
+            "type": "integer"
+          },
+          "slimmed_traces": {
+            "type": "integer"
+          },
+          "slimmed_spans": {
+            "type": "integer"
+          },
+          "freed_payload_bytes": {
+            "type": "integer"
+          },
+          "deleted_intermediate_checkpoints": {
+            "type": "integer"
+          },
+          "deleted_llm_checkpoints": {
+            "type": "integer"
+          },
+          "before_bytes": {
+            "type": "integer"
+          },
+          "after_bytes": {
+            "type": "integer"
+          },
+          "reclaimed_bytes": {
+            "type": "integer"
+          },
+          "vacuum_mode": {
+            "type": "string"
+          },
+          "skipped_vacuum_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ran_at",
+          "trigger",
+          "action",
+          "deleted_traces",
+          "slimmed_traces",
+          "slimmed_spans",
+          "freed_payload_bytes",
+          "deleted_intermediate_checkpoints",
+          "deleted_llm_checkpoints",
+          "before_bytes",
+          "after_bytes",
+          "reclaimed_bytes",
+          "vacuum_mode",
+          "skipped_vacuum_reason"
+        ]
+      },
+      "TraceDatabaseStatus": {
+        "type": "object",
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/TraceStorageStats"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/StorageMaintenancePolicy"
+          },
+          "active_task_count": {
+            "type": "integer"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorageMaintenanceLastRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stats",
+          "policy",
+          "active_task_count",
+          "last_run"
+        ]
+      },
+      "TraceDatabaseMaintainRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "cleanup",
+              "slim",
+              "vacuum"
+            ],
+            "default": "cleanup"
+          },
+          "clean_llm_analysis_checkpoints": {
+            "type": "boolean"
+          },
+          "force_vacuum": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TraceDatabaseMaintainResult": {
+        "type": "object",
+        "properties": {
+          "ran_at": {
+            "type": "number"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "startup",
+              "scheduled",
+              "manual"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "cleanup",
+              "slim",
+              "vacuum"
+            ]
+          },
+          "deleted_traces": {
+            "type": "integer"
+          },
+          "slimmed_traces": {
+            "type": "integer"
+          },
+          "slimmed_spans": {
+            "type": "integer"
+          },
+          "freed_payload_bytes": {
+            "type": "integer"
+          },
+          "deleted_intermediate_checkpoints": {
+            "type": "integer"
+          },
+          "deleted_llm_checkpoints": {
+            "type": "integer"
+          },
+          "before_bytes": {
+            "type": "integer"
+          },
+          "after_bytes": {
+            "type": "integer"
+          },
+          "reclaimed_bytes": {
+            "type": "integer"
+          },
+          "vacuum_mode": {
+            "type": "string"
+          },
+          "skipped_vacuum_reason": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TraceDatabaseStatus"
+          }
+        },
+        "required": [
+          "ran_at",
+          "trigger",
+          "action",
+          "deleted_traces",
+          "slimmed_traces",
+          "slimmed_spans",
+          "freed_payload_bytes",
+          "deleted_intermediate_checkpoints",
+          "deleted_llm_checkpoints",
+          "before_bytes",
+          "after_bytes",
+          "reclaimed_bytes",
+          "vacuum_mode",
+          "skipped_vacuum_reason",
+          "status"
         ]
       },
       "IncrementalGroupDirectoryItem": {

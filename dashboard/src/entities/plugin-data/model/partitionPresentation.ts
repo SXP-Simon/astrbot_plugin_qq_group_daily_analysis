@@ -127,7 +127,7 @@ export const partitionPresentation: Record<
     empty: "暂无头像缓存。",
   },
   state: {
-    capabilities: ["数据库占用", "任务 / 批次 / 快照入口"],
+    capabilities: ["数据库占用", "清理与空间回收", "任务 / 批次 / 快照入口"],
     filters: [{ value: "db,sqlite,sqlite3,db-wal,db-shm", label: "数据库" }, ...jsonFilters],
     empty: "暂无状态文件；分析任务运行后会按需创建。",
   },

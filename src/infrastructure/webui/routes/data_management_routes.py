@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, TypedDict
 from ....application.services.task_guard import DuplicateGroupTaskError
 from ....domain.value_objects.group_session import GroupSession
 from ....shared.constants import PLUGIN_NAME
+from ....shared.type_guards import is_string_mapping
 from ....utils.logger import logger
 from ...config.config_backup_reader import ConfigBackupReader
 from ..web_compat import WebApiResponse, error_response, json_response, request
@@ -33,10 +34,14 @@ if TYPE_CHECKING:
     from ....application.services.analysis_application_service import (
         AnalysisApplicationService,
     )
+    from ....application.services.storage_maintenance_service import (
+        StorageMaintenanceService,
+    )
     from ....domain.repositories.persistence_repository import (
         ICheckpointStore,
         IIncrementalStore,
     )
+    from ....domain.value_objects.storage_maintenance import MaintenanceAction
     from ...persistence.trace_sqlite_store import TraceSQLiteStore
 
 
@@ -63,10 +68,12 @@ class DataManagementRoutes:
         trace_store: TraceSQLiteStore,
         analysis_service: AnalysisApplicationService | None = None,
         report_output_dir: Path | None = None,
+        storage_maintenance_service: StorageMaintenanceService | None = None,
     ) -> None:
         self.trace_store = trace_store
         self.analysis_service = analysis_service
         self.report_output_dir = report_output_dir
+        self.storage_maintenance_service = storage_maintenance_service
 
     @asynccontextmanager
     async def _mutation_guard(
@@ -190,6 +197,69 @@ class DataManagementRoutes:
         except Exception as e:
             logger.error(f"获取插件数据概览异常: {e}", exc_info=True)
             return error_response(str(e), status_code=500)
+
+    async def api_get_database_status(self) -> WebApiResponse:
+        """获取链路与快照数据库（traces.db）存储占用、生效策略及最近维护记录。"""
+        service = self.storage_maintenance_service
+        if service is None:
+            return error_response("存储维护服务尚未初始化", status_code=503)
+        try:
+            status = await service.get_status()
+            return json_response({"status": "ok", "data": status})
+        except Exception as e:
+            logger.error(f"获取数据库存储状态异常: {e}", exc_info=True)
+            return error_response("暂时无法读取数据库存储状态", status_code=500)
+
+    async def api_maintain_database(self) -> WebApiResponse:
+        """执行链路与快照数据库清理、历史提示词瘦身或空间回收。"""
+        service = self.storage_maintenance_service
+        if service is None:
+            return error_response("存储维护服务尚未初始化", status_code=503)
+        try:
+            try:
+                raw_body: object = await request.json()
+            except Exception:
+                raw_body = {}
+            if not is_string_mapping(raw_body):
+                return error_response("维护请求体必须是 JSON 对象", status_code=400)
+
+            raw_action = raw_body.get("action", "cleanup")
+            if raw_action not in ("cleanup", "slim", "vacuum"):
+                return error_response(
+                    "维护动作必须是 cleanup、slim 或 vacuum", status_code=400
+                )
+            action: MaintenanceAction = (
+                "cleanup"
+                if raw_action == "cleanup"
+                else ("slim" if raw_action == "slim" else "vacuum")
+            )
+
+            clean_llm_override: bool | None = None
+            if "clean_llm_analysis_checkpoints" in raw_body:
+                raw_clean_llm = raw_body["clean_llm_analysis_checkpoints"]
+                if raw_clean_llm is not None and not isinstance(raw_clean_llm, bool):
+                    return error_response(
+                        "clean_llm_analysis_checkpoints 必须是布尔值", status_code=400
+                    )
+                clean_llm_override = raw_clean_llm
+
+            force_vacuum = False
+            if "force_vacuum" in raw_body:
+                raw_force = raw_body["force_vacuum"]
+                if not isinstance(raw_force, bool):
+                    return error_response("force_vacuum 必须是布尔值", status_code=400)
+                force_vacuum = raw_force
+
+            result = await service.run_maintenance(
+                action=action,
+                trigger="manual",
+                clean_llm_analysis_override=clean_llm_override,
+                force_vacuum=force_vacuum,
+            )
+            return json_response({"status": "ok", "data": result})
+        except Exception as e:
+            logger.error(f"执行数据库维护异常: {e}", exc_info=True)
+            return error_response(f"执行数据库维护失败: {e}", status_code=500)
 
     async def api_clear_avatar_cache(self) -> WebApiResponse:
         """清空头像缓存目录"""

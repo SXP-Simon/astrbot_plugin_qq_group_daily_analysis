@@ -16,6 +16,7 @@ const promptDetailSchema = z.object({
   prompt_tokens: z.number().nonnegative().optional().catch(undefined),
   completion_tokens: z.number().nonnegative().optional().catch(undefined),
   retry_count: z.number().int().nonnegative().optional().catch(undefined),
+  slimmed: z.boolean().optional().catch(undefined),
 });
 
 export type PromptDetail = z.infer<typeof promptDetailSchema>;

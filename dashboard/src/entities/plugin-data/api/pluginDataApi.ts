@@ -12,6 +12,9 @@ import {
   IncrementalBatchItem,
   CheckpointsListResponse,
   CheckpointDetail,
+  TraceDatabaseStatus,
+  TraceDatabaseMaintainRequest,
+  TraceDatabaseMaintainResult,
 } from "@/entities/plugin-data/model/types";
 
 export * from "@/entities/plugin-data/model/types";
@@ -218,4 +221,22 @@ export async function deleteCheckpoint(
     trace_id: traceId || "",
   });
   return extractData<{ deleted: boolean }>(res)?.deleted ?? false;
+}
+
+// ---------------- 数据库清理与空间回收 API ----------------
+
+export async function fetchTraceDatabaseStatus(): Promise<TraceDatabaseStatus> {
+  const res = await apiGet<TraceDatabaseStatus>("plugin-data/database/status");
+  const data = extractData<TraceDatabaseStatus>(res);
+  if (!data) throw new Error("数据库状态响应为空，请刷新重试。");
+  return data;
+}
+
+export async function maintainTraceDatabase(
+  payload: TraceDatabaseMaintainRequest,
+): Promise<TraceDatabaseMaintainResult> {
+  const res = await apiPost<TraceDatabaseMaintainResult>("plugin-data/database/maintain", payload);
+  const data = extractData<TraceDatabaseMaintainResult>(res);
+  if (!data) throw new Error("数据库维护响应为空，请稍后重试。");
+  return data;
 }

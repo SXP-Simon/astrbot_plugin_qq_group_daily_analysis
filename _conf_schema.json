@@ -2747,6 +2747,84 @@
             }
         }
     },
+    "storage_maintenance": {
+        "description": "数据清理与维护",
+        "type": "object",
+        "hint": "控制链路与快照数据库（traces.db）的定时清理、大体积提示词瘦身及磁盘空间回收策略，防止长期运行导致数据库自然膨胀。",
+        "items": {
+            "auto_cleanup_enabled": {
+                "type": "bool",
+                "description": "启用定时数据清理",
+                "default": true,
+                "hint": "开启后将在每日设定时间自动执行数据库过期记录清理与空间回收，并在插件启动对账完成后自动补扫一次过期数据。"
+            },
+            "cleanup_time": {
+                "type": "string",
+                "description": "每日定时清理时间",
+                "default": "04:00",
+                "hint": "每天自动执行清理与空间回收的时间，24小时制 HH:MM（建议设置在业务低峰期，如凌晨 04:00）。",
+                "condition": {
+                    "auto_cleanup_enabled": true
+                }
+            },
+            "trace_retention_days": {
+                "type": "int",
+                "description": "链路与重跑快照保留天数",
+                "default": 14,
+                "min": 7,
+                "max": 365,
+                "hint": "保留最近 N 天的分析链路记录（Trace）、清洗消息快照（CLEAN_MESSAGES）及增量批次快照，至少保留 7 天以支持失败重跑与问题排查。"
+            },
+            "trace_max_count": {
+                "type": "int",
+                "description": "链路记录最大保留条数",
+                "default": 5000,
+                "min": 100,
+                "max": 50000,
+                "hint": "超出该条数上限时按时间从旧到新清理历史链路记录，防止高频分析场景下数据库无限增长。"
+            },
+            "slim_trace_payloads_enabled": {
+                "type": "bool",
+                "description": "启用历史链路瘦身",
+                "default": true,
+                "hint": "开启后会自动剥离超过保留天数的历史链路中的大体积提示词与原始响应正文，仅保留任务状态、耗时、模型归属与 Token 统计。"
+            },
+            "slim_trace_payloads_after_days": {
+                "type": "int",
+                "description": "链路提示词保留天数",
+                "default": 7,
+                "min": 7,
+                "max": 365,
+                "hint": "超过该天数的历史链路将自动执行提示词正文瘦身，至少保留 7 天供近期排查与重跑核对。",
+                "condition": {
+                    "slim_trace_payloads_enabled": true
+                }
+            },
+            "clean_llm_analysis_checkpoints": {
+                "type": "bool",
+                "description": "清理历史 LLM 分析结果快照",
+                "default": false,
+                "hint": "默认关闭（长期保留 LLM 分析结果快照，支持历史报告换模板重绘与 LLM 工具查询）。开启后将按下方保留天数清理过期的 LLM 分析结果快照。"
+            },
+            "llm_analysis_retention_days": {
+                "type": "int",
+                "description": "LLM 分析结果快照保留天数",
+                "default": 30,
+                "min": 7,
+                "max": 365,
+                "hint": "仅在开启“清理历史 LLM 分析结果快照”时生效，默认保留 30 天（约 1 个月）。",
+                "condition": {
+                    "clean_llm_analysis_checkpoints": true
+                }
+            },
+            "auto_vacuum_enabled": {
+                "type": "bool",
+                "description": "清理后自动回收磁盘空间",
+                "default": true,
+                "hint": "清理完成后自动执行 WAL 截断与空闲页回收（空闲页占比过高时自动整理），使 traces.db 物理体积真正缩小。"
+            }
+        }
+    },
     "enabled_groups": {
         "type": "list",
         "description": "旧版启用群（仅供旧版迁移）",

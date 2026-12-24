@@ -15,6 +15,7 @@ import { FontManager } from "@/features/manage-typst-fonts/ui/FontManager";
 import { TemplatePackages } from "@/features/install-template/ui/TemplatePackages";
 import { TemplateInstallModal } from "@/features/install-template/ui/TemplateInstallModal";
 import { TemplateResources } from "@/features/manage-template-resources/ui/TemplateResources";
+import { TraceDatabaseMaintenancePanel } from "@/features/maintain-trace-database/ui/TraceDatabaseMaintenancePanel";
 import { ConfigBackupsViewer } from "@/features/view-config-backups/ui/ConfigBackupsViewer";
 import { DEFAULT_TEMPLATE_CDN_BASE_URL } from "@/entities/config/model/renderingConfig";
 
@@ -150,7 +151,13 @@ export function ManagedPartitionDrawer({
                 (partition.key === "custom_templates" && !vm.directory ? null : (
                   <Tabs
                     key={`${partition.key}:${vm.directory}:${manager.resourceSelection?.sequence || 0}`}
-                    defaultValue={partition.key === "template_resources" ? "download" : "files"}
+                    defaultValue={
+                      partition.key === "template_resources"
+                        ? "download"
+                        : partition.key === "state"
+                          ? "maintenance"
+                          : "files"
+                    }
                     onValueChange={(key) => {
                       manager.refresh();
                       if (key === "download") setResourceVersion((value) => value + 1);
@@ -159,6 +166,9 @@ export function ManagedPartitionDrawer({
                     <TabsList aria-label="分区管理方式" className="max-w-full overflow-x-auto">
                       {partition.key === "template_resources" && (
                         <TabsTrigger value="download">主题素材管理</TabsTrigger>
+                      )}
+                      {partition.key === "state" && (
+                        <TabsTrigger value="maintenance">清理与空间回收</TabsTrigger>
                       )}
                       <TabsTrigger value="files">
                         {partition.key === "template_resources"
@@ -181,6 +191,18 @@ export function ManagedPartitionDrawer({
                           onThemeChange={(theme) => vm.searchFiles(`${theme}/`)}
                           onUpload={(file, name) => void vm.prepareUpload(file, false, name)}
                           onChanged={manager.refresh}
+                        />
+                      </TabsContent>
+                    )}
+                    {partition.key === "state" && (
+                      <TabsContent value="maintenance">
+                        <TraceDatabaseMaintenancePanel
+                          onChanged={manager.refresh}
+                          onOpenConfig={
+                            manager.openConfigCategory
+                              ? () => manager.openConfigCategory?.("storage_maintenance")
+                              : undefined
+                          }
                         />
                       </TabsContent>
                     )}

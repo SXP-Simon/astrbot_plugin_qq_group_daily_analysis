@@ -104,7 +104,11 @@ function PromptRecordContent({ record }: { record: PromptRecord }) {
       {record.malformed ? (
         <p className="text-muted-foreground">这条记录的格式无法识别，可展开原始阶段记录查看。</p>
       ) : !hasText ? (
-        <p className="text-muted-foreground">这次调用未保存提示词或返回正文。</p>
+        <p className="text-muted-foreground">
+          {detail.slimmed
+            ? "历史链路已按维护策略瘦身：提示词与返回正文已回收，模型归属与 Token 统计已保留。"
+            : "这次调用未保存提示词或返回正文。"}
+        </p>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">保存的文本不代表已通过结果校验。</span>

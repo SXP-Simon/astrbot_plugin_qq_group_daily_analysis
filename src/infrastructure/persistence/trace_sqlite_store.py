@@ -19,9 +19,28 @@ from ...shared.constants import PROCESS_BOOT_ID, PROCESS_PID, AnalysisStage
 from ...shared.trace_context import strip_control_characters
 from ...shared.type_guards import is_object_list, is_string_mapping
 
+_HEAVY_PROMPT_TEXT_KEYS: tuple[str, ...] = (
+    "prompt",
+    "system_prompt",
+    "completion",
+    "initial_prompt",
+    "initial_completion",
+    "corrected_prompt",
+    "corrected_completion",
+)
+_LLM_ANALYSIS_CHECKPOINT_STAGES: tuple[str, ...] = (
+    "LLM_ANALYSIS",
+    "ON_DEMAND_ANALYSIS",
+)
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from ...domain.value_objects.storage_maintenance import (
+        TraceSlimResult,
+        TraceStorageStats,
+        TraceVacuumResult,
+    )
     from ...shared.trace_context import TraceContextSnapshot
 
 
@@ -322,7 +341,12 @@ class TraceSQLiteStore:
                 ),
             )
 
-            self._save_trace_spans(conn, trace_id, trace_dict)
+            self._save_trace_spans(
+                conn,
+                trace_id,
+                trace_dict,
+                has_extra_prompts=bool(extra_payload.get("llm_prompts")),
+            )
             self._save_trace_metrics(conn, trace_id, trace_dict)
 
             # 6. 同步写入结构化产物关联表 report_artifacts
@@ -426,6 +450,8 @@ class TraceSQLiteStore:
         conn: sqlite3.Connection,
         trace_id: str,
         trace_dict: TraceContextSnapshot | dict[str, object],
+        *,
+        has_extra_prompts: bool = False,
     ) -> None:
         """在当前快照事务内保存阶段记录，并按已持久化的任务终态收敛运行阶段。
 
@@ -433,6 +459,7 @@ class TraceSQLiteStore:
             conn: 调用方持有的同一事务连接。
             trace_id: 当前追踪标识。
             trace_dict: 包含阶段记录的快照。
+            has_extra_prompts: 链路扩展元数据是否已保存 llm_prompts，为真时避免在 LLM_ANALYSIS Span 重复落盘。
         """
         # 2. 写入 Spans (增量覆写)
         persisted_status_row = conn.execute(
@@ -467,6 +494,18 @@ class TraceSQLiteStore:
                 if isinstance(span_started_raw, (int, float))
                 else time.time()
             )
+            stage_name = str(span.get("stage_name", ""))
+            raw_payload = span.get("payload", {})
+            payload_to_save: object = raw_payload
+            if (
+                has_extra_prompts
+                and stage_name == AnalysisStage.LLM_ANALYSIS.value
+                and is_string_mapping(raw_payload)
+                and "prompts" in raw_payload
+            ):
+                payload_to_save = {
+                    k: v for k, v in raw_payload.items() if k != "prompts"
+                }
             conn.execute(
                 """
                 INSERT INTO trace_spans (
@@ -480,11 +519,11 @@ class TraceSQLiteStore:
                 (
                     span.get("span_id", f"{trace_id}_{span.get('stage_name')}"),
                     trace_id,
-                    str(span.get("stage_name", "")),
+                    stage_name,
                     span_status,
                     span_started,
                     span.get("duration_ms"),
-                    json.dumps(span.get("payload", {}), ensure_ascii=False),
+                    json.dumps(payload_to_save, ensure_ascii=False),
                 ),
             )
 
@@ -1615,35 +1654,320 @@ class TraceSQLiteStore:
 
         return provider_breakdown, model_breakdown
 
+    def _db_file_sizes(self) -> tuple[int, int, int]:
+        """读取主数据库文件、WAL 与 SHM 辅助文件的当前字节占用。"""
+        wal_path = self.db_path.with_name(f"{self.db_path.name}-wal")
+        shm_path = self.db_path.with_name(f"{self.db_path.name}-shm")
+        sizes: list[int] = []
+        for path in (self.db_path, wal_path, shm_path):
+            try:
+                sizes.append(path.stat().st_size if path.is_file() else 0)
+            except OSError:
+                sizes.append(0)
+        return sizes[0], sizes[1], sizes[2]
+
+    def get_storage_stats(self) -> TraceStorageStats:
+        """获取 traces.db 的文件占用、空闲页、链路提示词与阶段快照统计信息。
+
+        Returns:
+            TraceStorageStats: 数据库物理占用与分表体积明细。
+        """
+        db_bytes, wal_bytes, shm_bytes = self._db_file_sizes()
+        now = time.time()
+        with self._get_connection() as conn:
+            page_count = int(conn.execute("PRAGMA page_count;").fetchone()[0] or 0)
+            page_size = int(conn.execute("PRAGMA page_size;").fetchone()[0] or 0)
+            freelist_count = int(
+                conn.execute("PRAGMA freelist_count;").fetchone()[0] or 0
+            )
+
+            trace_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    MIN(started_at) AS oldest_started_at,
+                    SUM(CASE WHEN extra_json LIKE '%"prompts_slimmed_at"%' THEN 1 ELSE 0 END) AS slimmed_count,
+                    COALESCE(SUM(CASE WHEN extra_json LIKE '%"llm_prompts"%' THEN LENGTH(CAST(extra_json AS BLOB)) ELSE 0 END), 0) AS extra_prompt_bytes
+                FROM analysis_traces
+                """
+            ).fetchone()
+            span_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COALESCE(SUM(CASE WHEN stage_payload_json LIKE '%"prompts"%' THEN LENGTH(CAST(stage_payload_json AS BLOB)) ELSE 0 END), 0) AS span_prompt_bytes
+                FROM trace_spans
+                """
+            ).fetchone()
+            artifact_count = int(
+                conn.execute("SELECT COUNT(*) FROM report_artifacts").fetchone()[0] or 0
+            )
+
+            checkpoint_count = 0
+            intermediate_checkpoint_count = 0
+            intermediate_checkpoint_bytes = 0
+            llm_analysis_checkpoint_count = 0
+            llm_analysis_checkpoint_bytes = 0
+            expired_checkpoint_count = 0
+
+            has_checkpoints = (
+                conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'stage_checkpoints'"
+                ).fetchone()
+                is not None
+            )
+            if has_checkpoints:
+                placeholders = ",".join("?" for _ in _LLM_ANALYSIS_CHECKPOINT_STAGES)
+                cp_row = conn.execute(
+                    f"""
+                    SELECT
+                        COUNT(*) AS total,
+                        SUM(CASE WHEN stage_name NOT IN ({placeholders}) THEN 1 ELSE 0 END) AS inter_count,
+                        COALESCE(SUM(CASE WHEN stage_name NOT IN ({placeholders}) THEN LENGTH(CAST(data_json AS BLOB)) ELSE 0 END), 0) AS inter_bytes,
+                        SUM(CASE WHEN stage_name IN ({placeholders}) THEN 1 ELSE 0 END) AS llm_count,
+                        COALESCE(SUM(CASE WHEN stage_name IN ({placeholders}) THEN LENGTH(CAST(data_json AS BLOB)) ELSE 0 END), 0) AS llm_bytes,
+                        SUM(CASE WHEN expire_at < ? THEN 1 ELSE 0 END) AS expired_count
+                    FROM stage_checkpoints
+                    """,
+                    (
+                        *_LLM_ANALYSIS_CHECKPOINT_STAGES,
+                        *_LLM_ANALYSIS_CHECKPOINT_STAGES,
+                        *_LLM_ANALYSIS_CHECKPOINT_STAGES,
+                        *_LLM_ANALYSIS_CHECKPOINT_STAGES,
+                        now,
+                    ),
+                ).fetchone()
+                if cp_row:
+                    checkpoint_count = int(cp_row["total"] or 0)
+                    intermediate_checkpoint_count = int(cp_row["inter_count"] or 0)
+                    intermediate_checkpoint_bytes = int(cp_row["inter_bytes"] or 0)
+                    llm_analysis_checkpoint_count = int(cp_row["llm_count"] or 0)
+                    llm_analysis_checkpoint_bytes = int(cp_row["llm_bytes"] or 0)
+                    expired_checkpoint_count = int(cp_row["expired_count"] or 0)
+
+        oldest_raw = trace_row["oldest_started_at"] if trace_row else None
+        oldest_trace_at = (
+            float(oldest_raw) if isinstance(oldest_raw, (int, float)) else None
+        )
+        return {
+            "db_bytes": db_bytes,
+            "wal_bytes": wal_bytes,
+            "shm_bytes": shm_bytes,
+            "size_bytes": db_bytes + wal_bytes + shm_bytes,
+            "page_count": page_count,
+            "page_size": page_size,
+            "freelist_count": freelist_count,
+            "reclaimable_bytes": freelist_count * page_size,
+            "trace_count": int(trace_row["total"] or 0) if trace_row else 0,
+            "span_count": int(span_row["total"] or 0) if span_row else 0,
+            "slimmed_trace_count": (
+                int(trace_row["slimmed_count"] or 0) if trace_row else 0
+            ),
+            "prompt_payload_bytes": (
+                int(trace_row["extra_prompt_bytes"] or 0) if trace_row else 0
+            )
+            + (int(span_row["span_prompt_bytes"] or 0) if span_row else 0),
+            "report_artifact_count": artifact_count,
+            "checkpoint_count": checkpoint_count,
+            "intermediate_checkpoint_count": intermediate_checkpoint_count,
+            "intermediate_checkpoint_bytes": intermediate_checkpoint_bytes,
+            "llm_analysis_checkpoint_count": llm_analysis_checkpoint_count,
+            "llm_analysis_checkpoint_bytes": llm_analysis_checkpoint_bytes,
+            "expired_checkpoint_count": expired_checkpoint_count,
+            "oldest_trace_at": oldest_trace_at,
+        }
+
+    def slim_old_trace_payloads(self, days: int = 7) -> TraceSlimResult:
+        """瘦身超过指定天数的历史链路提示词正文，保留模型归属与 Token 元数据。
+
+        Args:
+            days: 完整提示词正文保留天数（默认 7 天）。
+
+        Returns:
+            TraceSlimResult: 瘦身命中的链路数、Span 数与释放的 JSON 字节数。
+        """
+        now = time.time()
+        cutoff_time = now - (max(1, days) * 86400)
+        slimmed_traces = 0
+        slimmed_spans = 0
+        freed_payload_bytes = 0
+
+        with self._get_connection() as conn:
+            trace_rows = conn.execute(
+                """
+                SELECT trace_id, extra_json
+                FROM analysis_traces
+                WHERE started_at < ?
+                  AND status != 'running'
+                  AND extra_json LIKE '%"llm_prompts"%'
+                """,
+                (cutoff_time,),
+            ).fetchall()
+
+            for row in trace_rows:
+                raw_json = str(row["extra_json"] or "")
+                extra = _load_json_object(raw_json)
+                llm_prompts = extra.get("llm_prompts")
+                if not is_string_mapping(llm_prompts):
+                    continue
+                changed = False
+                slimmed_map: dict[str, object] = {}
+                for key, entry in llm_prompts.items():
+                    if isinstance(entry, str):
+                        slimmed_map[key] = {"slimmed": True}
+                        changed = True
+                    elif is_string_mapping(entry):
+                        if any(
+                            text_key in entry for text_key in _HEAVY_PROMPT_TEXT_KEYS
+                        ):
+                            trimmed = {
+                                field_key: field_val
+                                for field_key, field_val in entry.items()
+                                if field_key not in _HEAVY_PROMPT_TEXT_KEYS
+                            }
+                            trimmed["slimmed"] = True
+                            slimmed_map[key] = trimmed
+                            changed = True
+                        else:
+                            slimmed_map[key] = entry
+                    else:
+                        slimmed_map[key] = entry
+
+                if not changed:
+                    continue
+
+                extra["llm_prompts"] = slimmed_map
+                extra["prompts_slimmed_at"] = round(now, 3)
+                new_json = json.dumps(extra, ensure_ascii=False)
+                conn.execute(
+                    "UPDATE analysis_traces SET extra_json = ? WHERE trace_id = ?",
+                    (new_json, str(row["trace_id"])),
+                )
+                slimmed_traces += 1
+                freed_payload_bytes += max(
+                    0, len(raw_json.encode("utf-8")) - len(new_json.encode("utf-8"))
+                )
+
+            span_rows = conn.execute(
+                """
+                SELECT s.span_id, s.stage_payload_json
+                FROM trace_spans s
+                INNER JOIN analysis_traces t ON s.trace_id = t.trace_id
+                WHERE t.started_at < ?
+                  AND t.status != 'running'
+                  AND s.stage_name = ?
+                  AND s.stage_payload_json LIKE '%"prompts"%'
+                """,
+                (cutoff_time, AnalysisStage.LLM_ANALYSIS.value),
+            ).fetchall()
+
+            for row in span_rows:
+                raw_span_json = str(row["stage_payload_json"] or "")
+                payload = _load_json_object(raw_span_json)
+                if "prompts" not in payload:
+                    continue
+                payload.pop("prompts", None)
+                new_span_json = json.dumps(payload, ensure_ascii=False)
+                conn.execute(
+                    "UPDATE trace_spans SET stage_payload_json = ? WHERE span_id = ?",
+                    (new_span_json, str(row["span_id"])),
+                )
+                slimmed_spans += 1
+                freed_payload_bytes += max(
+                    0,
+                    len(raw_span_json.encode("utf-8"))
+                    - len(new_span_json.encode("utf-8")),
+                )
+
+        return {
+            "slimmed_traces": slimmed_traces,
+            "slimmed_spans": slimmed_spans,
+            "freed_payload_bytes": freed_payload_bytes,
+        }
+
+    def reclaim_space(self, *, force_vacuum: bool = False) -> TraceVacuumResult:
+        """回收 SQLite 空闲页并截断 WAL 文件，使磁盘体积真正缩小。
+
+        Args:
+            force_vacuum: 为真时强制执行完整 VACUUM 整理；否则按空闲页占比自动选择增量回收或完整 VACUUM。
+
+        Returns:
+            TraceVacuumResult: 回收前后的字节变化与所采用的回收方式。
+        """
+        before_bytes = sum(self._db_file_sizes())
+        vacuum_mode = "wal_checkpoint"
+
+        conn = sqlite3.connect(str(self.db_path), timeout=15.0, isolation_level=None)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            page_count = int(conn.execute("PRAGMA page_count;").fetchone()[0] or 0)
+            page_size = int(conn.execute("PRAGMA page_size;").fetchone()[0] or 0)
+            freelist_count = int(
+                conn.execute("PRAGMA freelist_count;").fetchone()[0] or 0
+            )
+            auto_vacuum = int(conn.execute("PRAGMA auto_vacuum;").fetchone()[0] or 0)
+            reclaimable = freelist_count * page_size
+
+            needs_full_vacuum = force_vacuum or (
+                freelist_count > 0
+                and (
+                    auto_vacuum != 2
+                    or reclaimable >= 4 * 1024 * 1024
+                    or (page_count > 0 and freelist_count / page_count >= 0.15)
+                )
+            )
+            if needs_full_vacuum:
+                if auto_vacuum != 2:
+                    conn.execute("PRAGMA auto_vacuum = INCREMENTAL;")
+                conn.execute("VACUUM;")
+                vacuum_mode = "full_vacuum"
+            elif freelist_count > 0:
+                conn.execute("PRAGMA incremental_vacuum;")
+                vacuum_mode = "incremental_vacuum"
+
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        finally:
+            conn.close()
+
+        after_bytes = sum(self._db_file_sizes())
+        return {
+            "before_bytes": before_bytes,
+            "after_bytes": after_bytes,
+            "reclaimed_bytes": max(0, before_bytes - after_bytes),
+            "vacuum_mode": vacuum_mode,
+        }
+
     def cleanup_old_traces(self, days: int = 30, max_count: int = 20000) -> int:
-        """根据保留天数（默认30天）或最大条数上限清理旧的 Trace 数据，防止 SQLite 无限增长"""
+        """根据保留天数（默认30天）或最大条数上限清理旧的非运行中 Trace 数据。"""
         cutoff_time = time.time() - (days * 86400)
         deleted_count = 0
 
         with self._get_connection() as conn:
-            # 1. 按过期时间清理
+            # 1. 按过期时间清理（跳过仍在执行中的任务）
             cursor = conn.execute(
-                "DELETE FROM analysis_traces WHERE started_at < ?", (cutoff_time,)
+                "DELETE FROM analysis_traces WHERE started_at < ? AND status != 'running'",
+                (cutoff_time,),
             )
-            deleted_count += cursor.rowcount
+            deleted_count += max(0, cursor.rowcount)
 
             # 2. 按最大数量上限清理多余数据
-            total_count = conn.execute(
-                "SELECT COUNT(*) FROM analysis_traces"
-            ).fetchone()[0]
+            total_count = int(
+                conn.execute("SELECT COUNT(*) FROM analysis_traces").fetchone()[0] or 0
+            )
             if total_count > max_count:
                 excess = total_count - max_count
-                conn.execute(
+                excess_cursor = conn.execute(
                     """
                     DELETE FROM analysis_traces
                     WHERE trace_id IN (
                         SELECT trace_id FROM analysis_traces
+                        WHERE status != 'running'
                         ORDER BY started_at ASC LIMIT ?
                     );
                     """,
                     (excess,),
                 )
-                deleted_count += excess
+                deleted_count += max(0, excess_cursor.rowcount)
 
         return deleted_count
 

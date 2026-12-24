@@ -212,13 +212,13 @@ export function buildFieldZodSchema(
           return;
         }
         if (
-          fieldKey === "daily_schedule_time" &&
+          (fieldKey === "daily_schedule_time" || fieldKey === "cleanup_time") &&
           value &&
           !TIME_REGEX.test(value.trim().replace(/：/g, ":"))
         )
           ctx.addIssue({
             code: "custom",
-            message: "时间格式不正确，请输入 24 小时制 HH:MM 格式（如 23:30）",
+            message: "时间格式不正确，请输入 24 小时制 HH:MM 格式（如 04:00）",
           });
         if (fieldKey === "drawing_general_model" && value.trim()) {
           const separator = value.indexOf("/");

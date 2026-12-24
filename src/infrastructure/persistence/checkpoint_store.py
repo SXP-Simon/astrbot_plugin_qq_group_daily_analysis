@@ -13,6 +13,10 @@ from typing import TYPE_CHECKING
 
 from ...domain.repositories.persistence_repository import ICheckpointStore
 
+LLM_ANALYSIS_CHECKPOINT_STAGES: frozenset[str] = frozenset(
+    {"LLM_ANALYSIS", "ON_DEMAND_ANALYSIS"}
+)
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -21,6 +25,7 @@ if TYPE_CHECKING:
         CheckpointGroupPayload,
         CheckpointSummaryPayload,
     )
+    from ...domain.value_objects.storage_maintenance import CheckpointCleanupResult
 
 
 class CheckpointStore(ICheckpointStore):
@@ -97,7 +102,10 @@ class CheckpointStore(ICheckpointStore):
             checkpoint_id = f"{group_id}_{date_str}_{stage_name}"
 
         now = time.time()
-        expire_at = now + ttl_seconds
+        effective_ttl = (
+            int(ttl_seconds) if type(ttl_seconds) in (int, float) else 86400 * 30
+        )
+        expire_at = now + effective_ttl
 
         with self._get_connection() as conn:
             conn.execute(
@@ -581,3 +589,59 @@ class CheckpointStore(ICheckpointStore):
                 "DELETE FROM stage_checkpoints WHERE expire_at < ?", (now,)
             )
             return cursor.rowcount
+
+    def cleanup_by_policy(
+        self,
+        *,
+        trace_retention_days: int = 14,
+        clean_llm_analysis: bool = False,
+        llm_analysis_retention_days: int = 30,
+    ) -> CheckpointCleanupResult:
+        """按存储维护策略分类清理阶段快照。
+
+        - 中间/重跑快照（CLEAN_MESSAGES、增量批次等）：清理超过保留天数或已过期的记录。
+        - LLM 分析结果快照（LLM_ANALYSIS / ON_DEMAND_ANALYSIS）：默认不清理；
+          仅在显式开启时清理超过保留天数或已过期的记录。
+
+        Args:
+            trace_retention_days: 中间/重跑快照保留天数。
+            clean_llm_analysis: 是否清理历史 LLM 分析结果快照。
+            llm_analysis_retention_days: LLM 分析结果快照保留天数。
+
+        Returns:
+            CheckpointCleanupResult: 分类清理统计结果。
+        """
+        now = time.time()
+        intermediate_cutoff = now - (max(1, trace_retention_days) * 86400)
+        llm_cutoff = now - (max(1, llm_analysis_retention_days) * 86400)
+        llm_stages = sorted(LLM_ANALYSIS_CHECKPOINT_STAGES)
+        placeholders = ",".join("?" for _ in llm_stages)
+
+        with self._get_connection() as conn:
+            intermediate_cursor = conn.execute(
+                f"""
+                DELETE FROM stage_checkpoints
+                WHERE stage_name NOT IN ({placeholders})
+                  AND (created_at < ? OR expire_at < ?)
+                """,
+                (*llm_stages, intermediate_cutoff, now),
+            )
+            deleted_intermediate = max(0, intermediate_cursor.rowcount)
+
+            deleted_llm_analysis = 0
+            if clean_llm_analysis:
+                llm_cursor = conn.execute(
+                    f"""
+                    DELETE FROM stage_checkpoints
+                    WHERE stage_name IN ({placeholders})
+                      AND (created_at < ? OR expire_at < ?)
+                    """,
+                    (*llm_stages, llm_cutoff, now),
+                )
+                deleted_llm_analysis = max(0, llm_cursor.rowcount)
+
+        return {
+            "deleted_intermediate": deleted_intermediate,
+            "deleted_llm_analysis": deleted_llm_analysis,
+            "total_deleted": deleted_intermediate + deleted_llm_analysis,
+        }

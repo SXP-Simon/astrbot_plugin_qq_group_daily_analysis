@@ -431,6 +431,11 @@ class IncrementalAnalysisService:
         if self.checkpoint_store:
             try:
                 cur_trace_id = pipeline.trace.trace_id if pipeline.trace else ""
+                ttl_seconds = (
+                    self.config_manager.get_trace_checkpoint_ttl_seconds()
+                    if "config_manager" in self.__dict__
+                    else 86400 * 14
+                )
                 await asyncio.to_thread(
                     self.checkpoint_store.save_checkpoint,
                     group_id=group_id,
@@ -438,6 +443,7 @@ class IncrementalAnalysisService:
                     stage_name=f"INCREMENTAL_BATCH_{batch.batch_id[:8]}",
                     data=batch.to_dict(),
                     trace_id=cur_trace_id,
+                    ttl_seconds=ttl_seconds,
                 )
             except Exception as e:
                 logger.warning(f"保存增量批次 Checkpoint 失败: {e}")

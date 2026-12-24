@@ -35,6 +35,9 @@ from .src.application.services.message_processing_service import (
     MessageProcessingService,
 )
 from .src.application.services.report_query_service import ReportQueryService
+from .src.application.services.storage_maintenance_service import (
+    StorageMaintenanceService,
+)
 from .src.application.services.task_lifecycle_service import TaskLifecycleService
 from .src.application.services.template_command_service import (
     TemplateCommandService,
@@ -117,6 +120,7 @@ class GroupDailyAnalysis(Star):
     event_dedup_store: EventDeduplicationStore
     checkpoint_store: CheckpointStore
     active_task_manager: ActiveTaskManager
+    storage_maintenance_service: StorageMaintenanceService
     webui_bridge: PluginPageWebUIBridge
     crash_recovery_service: CrashRecoveryService
     settings_command_handler: SettingsCommandHandler
@@ -239,6 +243,21 @@ class GroupDailyAnalysis(Star):
             comic_preview_cache=comic_preview_cache,
         )
 
+        # 1.2 WebUI 控制台与 Task Reaper 孤儿回收器
+        self.active_task_manager = ActiveTaskManager(
+            lifecycle_service=self.task_lifecycle_service,
+        )
+        TraceContext.set_active_task_manager(self.active_task_manager)
+        self.active_task_manager.start_reaper(interval_seconds=30, timeout_seconds=300)
+
+        # 1.3 数据库定时清理与空间回收服务
+        self.storage_maintenance_service = StorageMaintenanceService(
+            trace_store=self.trace_store,
+            checkpoint_store=self.checkpoint_store,
+            config_manager=self.config_manager,
+            active_task_manager=self.active_task_manager,
+        )
+
         # 调度与发送
         self.message_sender = MessageSender(self.bot_manager, self.config_manager)
         self.auto_scheduler = AutoScheduler(
@@ -248,14 +267,9 @@ class GroupDailyAnalysis(Star):
             self.report_generator,
             cast("HostHtmlRenderer", self).html_render,
             plugin_instance=self,
+            storage_maintenance_service=self.storage_maintenance_service,
         )
 
-        # 1.2 WebUI 控制台与 Task Reaper 孤儿回收器
-        self.active_task_manager = ActiveTaskManager(
-            lifecycle_service=self.task_lifecycle_service,
-        )
-        TraceContext.set_active_task_manager(self.active_task_manager)
-        self.active_task_manager.start_reaper(interval_seconds=30, timeout_seconds=300)
         self.webui_bridge = PluginPageWebUIBridge(
             context=context,
             trace_store=self.trace_store,
@@ -265,6 +279,7 @@ class GroupDailyAnalysis(Star):
             report_output_dir=plugin_data_dir / "reports",
             auto_scheduler=self.auto_scheduler,
             comic_preview_cache=comic_preview_cache,
+            storage_maintenance_service=self.storage_maintenance_service,
         )
         self.webui_bridge.register_routes()
 
@@ -408,11 +423,31 @@ class GroupDailyAnalysis(Star):
                     await self.auto_scheduler.start_incremental_trigger()
 
                 crash_recovery = getattr(self, "crash_recovery_service", None)
-                if crash_recovery:
+                storage_maintenance = getattr(self, "storage_maintenance_service", None)
+                if crash_recovery or storage_maintenance:
                     try:
                         loop = asyncio.get_running_loop()
+
+                        async def _startup_recovery_and_maintenance() -> None:
+                            if crash_recovery:
+                                await crash_recovery.recover_crashed_tasks()
+                            if (
+                                not self._terminating
+                                and storage_maintenance is not None
+                                and self.config_manager.get_storage_auto_cleanup_enabled()
+                            ):
+                                try:
+                                    await storage_maintenance.run_maintenance(
+                                        action="cleanup",
+                                        trigger="startup",
+                                    )
+                                except Exception as maint_err:
+                                    logger.warning(
+                                        f"[数据维护] 启动后过期数据清理失败: {maint_err}"
+                                    )
+
                         recovery_task = loop.create_task(
-                            crash_recovery.recover_crashed_tasks()
+                            _startup_recovery_and_maintenance()
                         )
                         self._background_tasks.add(recovery_task)
                         recovery_task.add_done_callback(self._background_tasks.discard)

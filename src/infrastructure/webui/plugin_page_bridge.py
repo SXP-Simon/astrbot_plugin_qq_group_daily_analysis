@@ -45,6 +45,9 @@ if TYPE_CHECKING:
     from ...application.services.analysis_application_service import (
         AnalysisApplicationService,
     )
+    from ...application.services.storage_maintenance_service import (
+        StorageMaintenanceService,
+    )
     from ..persistence.trace_sqlite_store import TraceSQLiteStore
     from ..platform.template_preview.comic_preview_cache import ComicPreviewCache
     from ..reporting.dispatcher import ReportDispatcher
@@ -75,6 +78,7 @@ class PluginPageWebUIBridge:
         report_output_dir: Path | None = None,
         auto_scheduler: AutoScheduler | None = None,
         comic_preview_cache: ComicPreviewCache | None = None,
+        storage_maintenance_service: StorageMaintenanceService | None = None,
     ):
         self.context = context
         self.trace_store = trace_store
@@ -83,6 +87,7 @@ class PluginPageWebUIBridge:
         self.report_dispatcher = report_dispatcher
         self.report_output_dir = report_output_dir
         self.auto_scheduler = auto_scheduler
+        self.storage_maintenance_service = storage_maintenance_service
         TraceContext.set_active_task_manager(self.active_task_manager)
 
         # 实例化各领域路由子模块
@@ -127,6 +132,7 @@ class PluginPageWebUIBridge:
             trace_store=self.trace_store,
             analysis_service=self.analysis_service,
             report_output_dir=self.report_output_dir,
+            storage_maintenance_service=self.storage_maintenance_service,
         )
         self.comic_routes = ComicRoutes(comic_preview_cache)
         self.managed_file_routes = ManagedFileRoutes(self.report_output_dir)
@@ -524,6 +530,18 @@ class PluginPageWebUIBridge:
                 ["GET"],
                 "Read a configuration backup",
             ),
+            (
+                f"/{PLUGIN_NAME}/plugin-data/database/status",
+                self.data_management_routes.api_get_database_status,
+                ["GET"],
+                "Get traces.db storage breakdown and maintenance policy",
+            ),
+            (
+                f"/{PLUGIN_NAME}/plugin-data/database/maintain",
+                self.data_management_routes.api_maintain_database,
+                ["POST"],
+                "Run traces.db cleanup, prompt slimming, or space reclamation",
+            ),
             # 7. 增量批次与 Checkpoint 观测及 CRUD 管理
             (
                 f"/{PLUGIN_NAME}/data/incremental/groups",
@@ -699,6 +717,12 @@ class PluginPageWebUIBridge:
 
     async def api_get_plugin_data_overview(self) -> WebApiResponse:
         return await self.data_management_routes.api_get_plugin_data_overview()
+
+    async def api_get_database_status(self) -> WebApiResponse:
+        return await self.data_management_routes.api_get_database_status()
+
+    async def api_maintain_database(self) -> WebApiResponse:
+        return await self.data_management_routes.api_maintain_database()
 
     async def api_clear_avatar_cache(self) -> WebApiResponse:
         return await self.data_management_routes.api_clear_avatar_cache()

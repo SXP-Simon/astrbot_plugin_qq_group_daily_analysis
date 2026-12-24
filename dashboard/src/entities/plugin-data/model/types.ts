@@ -15,3 +15,10 @@ export type CheckpointDetail = components["schemas"]["CheckpointDetail"];
 
 export type IncrementalGroupDirectoryItem = components["schemas"]["IncrementalGroupDirectoryItem"];
 export type IncrementalGroupDirectory = components["schemas"]["IncrementalGroupDirectory"];
+
+export type StorageMaintenancePolicy = components["schemas"]["StorageMaintenancePolicy"];
+export type TraceStorageStats = components["schemas"]["TraceStorageStats"];
+export type StorageMaintenanceLastRun = components["schemas"]["StorageMaintenanceLastRun"];
+export type TraceDatabaseStatus = components["schemas"]["TraceDatabaseStatus"];
+export type TraceDatabaseMaintainRequest = components["schemas"]["TraceDatabaseMaintainRequest"];
+export type TraceDatabaseMaintainResult = components["schemas"]["TraceDatabaseMaintainResult"];

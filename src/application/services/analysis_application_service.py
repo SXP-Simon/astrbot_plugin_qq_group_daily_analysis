@@ -592,6 +592,7 @@ class AnalysisApplicationService:
                     ],
                 },
                 trace_id=trace_id,
+                ttl_seconds=self.config_manager.get_trace_checkpoint_ttl_seconds(),
             )
         except Exception as e:
             logger.warning(f"保存前置 Checkpoint 失败: {e}")
@@ -642,6 +643,7 @@ class AnalysisApplicationService:
                         ),
                         data=self._serialize_analysis_result(analysis_result),
                         trace_id=trace_id,
+                        ttl_seconds=self.config_manager.get_llm_analysis_checkpoint_ttl_seconds(),
                     )
                 except Exception as e:
                     logger.warning(f"保存分析 Checkpoint 失败: {e}")
