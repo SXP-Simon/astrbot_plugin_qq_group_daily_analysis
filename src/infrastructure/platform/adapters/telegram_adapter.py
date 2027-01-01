@@ -115,7 +115,11 @@ class TelegramAdapter(PlatformAdapter[object]):
     async def get_group_list(self) -> list[str]:
         """保留调度入口的空列表回退。"""
         try:
-            return await self.get_directory_groups()
+            registry = getattr(self._plugin_instance, "platform_group_registry", None)
+            if registry is None:
+                return []
+            groups: list[str] = await registry.get_all_group_ids(self._platform_id)
+            return sorted(set(groups))
         except Exception as exc:
             logger.warning("[Telegram] 获取群列表失败：%s", type(exc).__name__)
             return []
@@ -161,8 +165,12 @@ class TelegramAdapter(PlatformAdapter[object]):
         registry = getattr(self._plugin_instance, "platform_group_registry", None)
         if registry is None:
             raise RuntimeError("群注册表未就绪")
-        groups: list[str] = await registry.get_all_group_ids(self._platform_id)
-        return list(set(groups))
+        # 旧版注册表仅提供宽松读取接口。
+        read = getattr(
+            registry, "get_telegram_directory_ids", registry.get_all_group_ids
+        )
+        groups: list[str] = await read(self._platform_id)
+        return sorted(set(groups))
 
     @property
     def _telegram_client(self) -> TelegramClientProtocol | None:

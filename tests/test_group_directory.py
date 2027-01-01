@@ -149,6 +149,51 @@ async def test_remote_channels_do_not_read_or_count_local_history():
 
 
 @pytest.mark.asyncio
+async def test_telegram_directory_reports_corrupt_registry_without_losing_scheduler_fallback():
+    from src.infrastructure.persistence.platform_group_registry import (
+        PlatformGroupRegistry,
+    )
+    from src.infrastructure.platform.adapters.telegram_adapter import TelegramAdapter
+
+    kv = {}
+    registry = PlatformGroupRegistry(NS(get_kv_data=AsyncMock(side_effect=kv.get)))
+    adapter = TelegramAdapter(
+        NS(),
+        {"platform_id": "tg", "plugin_instance": NS(platform_group_registry=registry)},
+    )
+    manager = NS(
+        get_all_adapters=lambda: {"tg": adapter},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    service = NS(
+        bot_manager=manager,
+        is_target_allowed=lambda *a: True,
+        config_manager=NS(should_save_group_history=lambda *a: True),
+    )
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(message_history_manager=NS(get=AsyncMock(return_value=[]))),
+        NS(
+            analysis_service=service,
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    assert await adapter.get_directory_groups() == []
+    kv["telegram_seen_groups_v1"] = {"platforms": {"tg": {"-100#42": {}}}}
+    kv["platform_seen_groups_v1"] = {"platforms": {"other": [], "tg": {"-200": {}}}}
+    assert sorted(await adapter.get_directory_groups()) == ["-100#42", "-200"]
+    for broken in ([], {}, {"platforms": []}, {"platforms": {"tg": None}}):
+        kv["platform_seen_groups_v1"] = broken
+        result = (await routes.list_groups())["data"]["data"]
+        assert result["failed_platforms"] == ["tg"] and result["warnings"]
+        assert await adapter.get_group_list() == ["-100#42"]
+    kv.clear()
+    kv["telegram_seen_groups_v1"] = {"platforms": "invalid"}
+    with pytest.raises(ValueError):
+        await adapter.get_directory_groups()
+
+
+@pytest.mark.asyncio
 async def test_directory_distinguishes_empty_group_list_from_adapter_failure():
     from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
 
