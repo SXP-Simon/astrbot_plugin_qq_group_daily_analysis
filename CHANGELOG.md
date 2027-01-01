@@ -1,5 +1,21 @@
 # 更新日志 (CHANGELOG)
 
+## [v6.4.0] - 新增群聊管理与多平台消息权限检测
+
+**如果 QQ 群消息已经缓存，分析仍显示 0 条**，请到「群聊管理」选择原机器人和目标群，点击该行的「发起分析」。旧任务续跑会沿用原标识，误填数字群号的任务需要重新发起，无需删除缓存。 [#336](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/336) [#338](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/338)
+
+### 群聊管理
+
+* 总览的「今日群聊」改为「今日分析群数」。新增「群聊管理」页面，按机器人实例查看已发现的群、今日缓存、最近缓存时间和自动分析状态。部分实例读取失败时会显示排查提示，其他实例仍可查看。
+* QQ 官方机器人成功缓存消息后才能自动发现群聊，也可使用 `/sid` 返回的群 OpenID 或完整群会话 ID 手动登记。登记不会开启自动分析、绕过群名单或补回历史消息。
+* 「检测权限」按需查询 QQ 的消息接收设置、Telegram 的群成员身份或隐私模式、Discord 的频道权限。OneBot、飞书和 Satori 最多试读一条历史，不保存消息内容。返回空列表时会提示无法确认。详见 [各平台的群聊来源与检测范围](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/blob/v6.4.0/README.md#平台支持与要求)。
+
+### 兼容性与修复
+
+* 群分析遵守 AstrBot 会话、平台与全局配置中的插件禁用名单。文件组件与插件存储改用宿主公开接口。 [#329](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/329) [#335](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/335)
+* 适配新版 QQ 官方客户端的群资料查询、图片素材上传与释放，以及模板和群漫画预览按钮。报告发送前取消任务时也会清理已上传的临时素材。 [#331](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/331) [#333](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/333) [#334](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/334) [#337](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/337)
+* 普通缓存和启动日志不再生成无效的「查看任务」链接。任务记录已清理时仍可查看已取回的日志，详情请求失败时会提示重试。 [#330](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/330) [#332](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/332)
+
 ## [v6.3.0] - 支持定时清理分析记录，群漫画可单独设置宽高比与分辨率
 
 **升级前请注意，插件默认在启动时和每天 04:00 清理 `traces.db`。** 如需保留完整的历史提示词、模型原始响应或重跑快照，请在升级前备份插件数据目录。
