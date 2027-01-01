@@ -26,6 +26,7 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
     data: {
       groups: [
         { ...row, platform: "qq", platform_type: "qq_official" },
+        { ...row, platform: "dc", platform_type: "discord", group_name: "文字频道", today: null },
         { ...row, platform: "tg", platform_type: "telegram", today: null },
       ],
       qq_platforms: ["qq"],
@@ -40,6 +41,8 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
   render(<GroupDirectoryPage active revision={0} onAnalyze={onAnalyze} />);
   fireEvent.click(await screen.findByRole("button", { name: "检测权限" }));
   expect(await screen.findByText("全部消息")).toBeInTheDocument();
+  expect(screen.getByText("无需本地缓存")).toBeInTheDocument();
+  expect(screen.getByText("频道历史")).toBeInTheDocument();
   expect(screen.getByText("200+")).toBeInTheDocument();
   expect(apiPost).toHaveBeenCalledWith("group-directory/manage", {
     action: "check",

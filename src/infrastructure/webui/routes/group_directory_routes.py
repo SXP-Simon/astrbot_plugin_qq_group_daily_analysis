@@ -23,6 +23,9 @@ if TYPE_CHECKING:
     from .task_routes import TaskRoutes
 
 
+_LOCAL_HISTORY = {"telegram", "qq_official", "qq_official_webhook", "satori"}
+
+
 class DirectoryCommand(BaseModel):
     """只允许在精确的 QQ 实例上操作单个群。"""
 
@@ -163,6 +166,7 @@ class GroupDirectoryRoutes:
                     continue
                 allowed = service.is_target_allowed(gid, pid)
                 seen = (pid, gid) in discovered
+                kind = adapters[pid].get_platform_name()
                 auto: bool | None = None
                 if plans and plans.loaded and not plans.load_error:
                     decision = plans.resolve(sid, now, for_volume=True)
@@ -179,31 +183,28 @@ class GroupDirectoryRoutes:
                 rows.append(
                     DirectoryEntry(
                         platform=pid,
-                        platform_type=adapters[pid].platform_name,
+                        platform_type=kind,
                         group_id=gid,
                         group_name=names.get((pid, gid), gid),
                         manual=(pid, gid) in saved,
                         discovered=seen,
                         allowed=allowed,
                         auto=auto,
-                        saving=service.config_manager.should_save_group_history(
-                            sid, gid
-                        ),
+                        saving=kind in _LOCAL_HISTORY
+                        and service.config_manager.should_save_group_history(sid, gid),
                         today=None,
                         last_at=None,
                     )
                 )
-            await asyncio.gather(
-                *(
-                    self._history(row, midnight)
-                    for row in rows
-                    if row["discovered"] and row["allowed"]
-                )
-            )
-            if any(
-                row["today"] is None and row["discovered"] and row["allowed"]
+            local = [
+                row
                 for row in rows
-            ):
+                if row["platform_type"] in _LOCAL_HISTORY
+                and row["discovered"]
+                and row["allowed"]
+            ]
+            await asyncio.gather(*(self._history(row, midnight) for row in local))
+            if any(row["today"] is None for row in local):
                 warnings.append("部分群的缓存统计暂时不可用，请刷新重试。")
             return json_response(
                 {

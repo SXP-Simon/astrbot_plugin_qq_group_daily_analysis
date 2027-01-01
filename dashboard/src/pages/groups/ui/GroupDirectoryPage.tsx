@@ -17,6 +17,20 @@ import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { useGroupDirectory, sessionKey } from "@/pages/groups/model/useGroupDirectory";
 
+const sources = new Map([
+  ["qq_official", "本地缓存"],
+  ["qq_official_webhook", "本地缓存"],
+  ["telegram", "本地缓存"],
+  ["satori", "本地 + 远程"],
+  ["onebot", "平台历史"],
+  ["aiocqhttp", "平台历史"],
+  ["lark", "平台历史"],
+  ["discord", "频道历史"],
+  ["discord_bot", "频道历史"],
+]);
+function usesCache(type: string) {
+  return ["qq_official", "qq_official_webhook", "telegram", "satori"].includes(type);
+}
 const modes = { all: "全部消息", only_mention: "仅 @ 消息", mention_and_context: "@ 及上下文" };
 const columns =
   "lg:grid lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_7rem] lg:items-center lg:gap-3";
@@ -59,6 +73,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
       );
     })
     .sort((a, b) => (b.last_at ?? 0) - (a.last_at ?? 0));
+  const local = rows.filter((row) => row.discovered && usesCache(row.platform_type));
   const summary = [
     {
       title: "已发现群聊",
@@ -66,10 +81,10 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
       icon: IconUsersGroup,
     },
     {
-      title: "今日活跃群聊",
-      value: rows.filter((row) => Number(row.today) > 0).length,
+      title: "今日有缓存的群",
+      value: local.length ? local.filter((row) => Number(row.today) > 0).length : undefined,
       icon: IconMessageCircle,
-      partial: rows.some((row) => row.discovered && row.today === null),
+      partial: local.some((row) => row.today === null),
     },
     {
       title: "已启用自动分析",
@@ -186,7 +201,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
         aria-busy={loading}
       >
         <div className={"hidden bg-muted px-5 py-3 text-muted-foreground " + columns}>
-          {["群聊与实例", "QQ 消息权限", "今日缓存", "最近缓存", "自动分析", "操作"].map(
+          {["群聊与实例", "消息来源", "QQ 消息权限", "今日缓存", "自动分析", "操作"].map(
             (label) => (
               <span key={label}>{label}</span>
             ),
@@ -237,6 +252,10 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   </div>
                 </div>
                 <div>
+                  <span className="block text-xs text-muted-foreground lg:hidden">消息来源</span>
+                  {sources.get(row.platform_type) ?? "未知"}
+                </div>
+                <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">QQ 消息权限</span>
                   {qq && row.allowed ? (
                     <>
@@ -269,14 +288,23 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 </div>
                 <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">今日缓存</span>
-                  <strong className="tabular-nums">
-                    {row.today === null ? "—" : row.today > 200 ? "200+" : row.today}
-                  </strong>
-                  {!row.saving && <div className="text-xs text-muted-foreground">缓存关闭</div>}
-                </div>
-                <div>
-                  <span className="block text-xs text-muted-foreground lg:hidden">最近缓存</span>
-                  {row.last_at ? clock.format(row.last_at * 1000) : "—"}
+                  {usesCache(row.platform_type) ? (
+                    <>
+                      <strong className="tabular-nums">
+                        {row.today === null ? "—" : row.today > 200 ? "200+" : row.today}
+                      </strong>
+                      {!row.saving && <div className="text-xs text-muted-foreground">缓存关闭</div>}
+                      {row.last_at && (
+                        <div className="text-xs text-muted-foreground">
+                          最近 {clock.format(row.last_at * 1000)}
+                        </div>
+                      )}
+                    </>
+                  ) : sources.has(row.platform_type) ? (
+                    "无需本地缓存"
+                  ) : (
+                    "—"
+                  )}
                 </div>
                 <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">自动分析</span>
@@ -318,8 +346,9 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           })}
       </section>
       <p className="text-xs leading-5 text-muted-foreground">
-        显示 {displayed.length} / {rows.length} 个会话。今日活跃按本地缓存统计，每群最多显示 200+
-        条。— 表示暂无数据，≥ 表示部分数据不可用。今日分析群数按分析记录中的群标识去重。
+        显示 {displayed.length} / {rows.length} 个会话。仅统计本地缓存，超过 200 条显示
+        200+。平台历史和频道历史在分析时读取。— 表示暂无数据，≥
+        表示部分数据不可用。今日分析群数按分析记录中的群标识去重。
       </p>
       <Dialog
         open={!!draft}

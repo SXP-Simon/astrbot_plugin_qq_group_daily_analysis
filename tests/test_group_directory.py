@@ -38,7 +38,8 @@ async def test_manual_entry_never_becomes_a_discovery_or_schedule():
         )
     )
     other = NS(
-        platform_name="telegram", get_group_list=AsyncMock(return_value=["shared"])
+        get_platform_name=lambda: "telegram",
+        get_group_list=AsyncMock(return_value=["shared"]),
     )
     manager = NS(
         plugin_instance=plugin,
@@ -96,3 +97,28 @@ async def test_manual_entry_never_becomes_a_discovery_or_schedule():
     data = (await routes.list_groups())["data"]["data"]
     assert data["warnings"] and len(data["groups"]) == 1
     assert data["groups"][0]["today"] is None
+
+
+@pytest.mark.asyncio
+async def test_remote_channels_do_not_read_or_count_local_history():
+    from src.infrastructure.platform.adapters.discord_adapter import DiscordAdapter
+
+    adapter = DiscordAdapter(NS())
+    history = AsyncMock()
+    manager = NS(
+        get_all_adapters=lambda: {"dc": adapter},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(message_history_manager=NS(get=history)),
+        NS(
+            analysis_service=NS(bot_manager=manager, is_target_allowed=lambda *a: True),
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    with patch.object(adapter, "get_group_list", AsyncMock(return_value=["channel"])):
+        data = (await routes.list_groups())["data"]["data"]
+    assert data["groups"][0]["platform_type"] == "discord"
+    assert data["groups"][0]["today"] is None and not data["warnings"]
+    history.assert_not_awaited()
