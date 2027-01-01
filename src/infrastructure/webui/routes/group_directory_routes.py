@@ -125,12 +125,24 @@ class GroupDirectoryRoutes:
         """
         try:
             async with self._reads, asyncio.timeout(6):
+                # 排队或等待宿主读取时，群名单和会话的插件开关都可能发生变化。
+                pid, gid = row["platform"], row["group_id"]
+                service = self.tasks.analysis_service
+                if not service or not service.is_target_allowed(gid, pid):
+                    row["history_status"] = "unavailable"
+                    return
                 records = await self.context.message_history_manager.get(
-                    platform_id=row["platform"],
-                    user_id=row["group_id"],
+                    platform_id=pid,
+                    user_id=gid,
                     page=1,
                     page_size=201,
                 )
+                if (
+                    self.tasks.analysis_service is not service
+                    or not service.is_target_allowed(gid, pid)
+                ):
+                    row["history_status"] = "unavailable"
+                    return
             # 宿主 SQLite 以 UTC 写入，读回的时间可能不带时区。
             times = [
                 (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)).timestamp()
@@ -156,8 +168,14 @@ class GroupDirectoryRoutes:
     async def history(self) -> WebApiResponse:
         """按页补查缓存数据，逐项验证发现记录与当前授权。
 
+        Args:
+            无。请求体提供一至四个目标会话。
+
         Returns:
             各会话的统计或失败状态，未授权的目标不查询历史。
+
+        Raises:
+            无。服务未就绪或请求无效时返回对应的错误响应。
         """
         service = self.tasks.analysis_service
         if not service:

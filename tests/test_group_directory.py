@@ -1,5 +1,6 @@
 """群目录的会话隔离、授权与 QQ 接收设置。"""
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
@@ -197,6 +198,29 @@ async def test_compact_directory_checks_access_again_and_isolates_retry():
         history.assert_awaited_once_with(
             platform_id="tg", user_id="-1#7", page=1, page_size=201
         )
+        # 两个会话都先通过校验。第一个正在读取、第二个仍在排队时停用插件。
+        started = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def read_history(**kwargs):
+            started.set()
+            await resume.wait()
+            return [NS(created_at=datetime.now(UTC))]
+
+        routes._reads = asyncio.Semaphore(1)
+        history.reset_mock()
+        history.side_effect = read_history
+        service.is_target_allowed = lambda *a: True
+        req.json.return_value = {"targets": targets[:2]}
+        task = asyncio.create_task(routes.history())
+        await asyncio.wait_for(started.wait(), timeout=2)
+        service.is_target_allowed = lambda *a: False
+        resume.set()
+        denied = (await task)["data"]["data"]["groups"]
+        assert history.await_count == 1
+        assert all(row["history_status"] == "unavailable" for row in denied)
+        assert all(row["today"] is None and row["last_at"] is None for row in denied)
+
         req.json.return_value = {"targets": targets * 2}
         assert (await routes.history())["status_code"] == 400
 
