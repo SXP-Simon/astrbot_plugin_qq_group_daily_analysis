@@ -60,7 +60,7 @@ export function OverviewPage({
   const difference = metrics && yesterday !== undefined ? metrics.today_traces - yesterday : null;
   const peak = Math.max(1, ...daily.map((point) => point.request_count));
   const summaries = [
-    ["今日群聊", metrics?.today_active_groups, "个"],
+    ["今日分析群数", metrics?.today_active_groups, "个"],
     ["历史运行", metrics?.total_traces, "次"],
     ["成功率", metrics?.success_rate, "%"],
   ];

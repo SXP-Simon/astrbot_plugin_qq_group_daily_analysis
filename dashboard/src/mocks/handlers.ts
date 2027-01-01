@@ -49,7 +49,51 @@ const mockUploads = new Map<
 >();
 const cancelledUploads = new Set<string>();
 
+const manualGroups = new Set<string>();
 export const mockHandlers = {
+  "GET group-directory": () => ({
+    status: "ok",
+    data: {
+      qq_platforms: ["qq_official_main"],
+      warnings: [],
+      groups: [
+        ...mockGroups.map((group, i) => ({
+          ...group,
+          group_id: group.platform === "qq_official_main" ? "EXAMPLE_QQ_OPENID" : group.group_id,
+          platform_type:
+            mockConnectedPlatforms.find((item) => item.id === group.platform)?.type ?? "",
+          manual: false,
+          discovered: true,
+          allowed: true,
+          auto: i % 2 === 0,
+          saving: true,
+          today: 42 + i,
+          last_at: Date.now() / 1000 - 300 * i,
+        })),
+        ...Array.from(manualGroups, (group_id) => ({
+          platform: "qq_official_main",
+          platform_type: "qq_official",
+          group_id,
+          group_name: group_id,
+          manual: true,
+          discovered: false,
+          allowed: true,
+          auto: false,
+          saving: true,
+          today: null,
+          last_at: null,
+        })),
+      ],
+    },
+  }),
+  "POST group-directory/manage": (body?: Record<string, unknown>) => {
+    const id = String(body?.group_id);
+    if (body?.action === "check")
+      return { status: "ok", data: { setting: "all", group_name: "模拟 QQ 群" } };
+    if (body?.action === "remove") manualGroups.delete(id);
+    if (body?.action === "register" && id !== "EXAMPLE_QQ_OPENID") manualGroups.add(id);
+    return { status: "ok", data: { saved: true } };
+  },
   "POST plugin-data/files/upload/start": (body?: Record<string, unknown>) => {
     const id = String(body?.download_id || ""),
       name = String(body?.name || ""),
