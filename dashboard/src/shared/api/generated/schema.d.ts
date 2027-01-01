@@ -3352,7 +3352,10 @@ export interface operations {
     };
     getTraceDetail: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Return null instead of HTTP 404 for a missing trace. */
+                missing_ok?: "1";
+            };
             header?: never;
             path: {
                 trace_id: string;
@@ -3369,9 +3372,16 @@ export interface operations {
                 content: {
                     "application/json": {
                         status?: string;
-                        data?: components["schemas"]["TraceRecord"];
+                        data?: components["schemas"]["TraceRecord"] | null;
                     };
                 };
+            };
+            /** @description Trace not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1085,9 +1085,16 @@ def generate_openapi_spec() -> dict[str, object]:
                             "in": "path",
                             "required": True,
                             "schema": {"type": "string"},
-                        }
+                        },
+                        {
+                            "name": "missing_ok",
+                            "in": "query",
+                            "description": "Return null instead of HTTP 404 for a missing trace.",
+                            "schema": {"type": "string", "enum": ["1"]},
+                        },
                     ],
                     "responses": {
+                        "404": {"description": "Trace not found"},
                         "200": {
                             "description": "Trace details",
                             "content": {
@@ -1097,13 +1104,18 @@ def generate_openapi_spec() -> dict[str, object]:
                                         "properties": {
                                             "status": {"type": "string"},
                                             "data": {
-                                                "$ref": "#/components/schemas/TraceRecord"
+                                                "anyOf": [
+                                                    {
+                                                        "$ref": "#/components/schemas/TraceRecord"
+                                                    },
+                                                    {"type": "null"},
+                                                ]
                                             },
                                         },
                                     }
                                 }
                             },
-                        }
+                        },
                     },
                 }
             },
