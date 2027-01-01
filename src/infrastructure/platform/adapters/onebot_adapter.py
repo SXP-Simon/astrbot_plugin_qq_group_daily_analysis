@@ -220,18 +220,14 @@ class OneBotAdapter(
                         )
                     break
 
-                if not is_string_mapping(result) or "messages" not in result:
-                    logger.debug(
-                        f"OneBot 分页拉取：API 调用返回空或无效数据，停止回溯。群: {group_id}"
+                raw_messages = self._history_page(result)
+                if raw_messages is None:
+                    logger.warning(
+                        f"OneBot 历史查询失败或响应格式异常，停止回溯。群: {group_id}"
                     )
                     break
 
-                raw_messages = result.get("messages", [])
-                messages = (
-                    [item for item in raw_messages if is_string_mapping(item)]
-                    if is_object_list(raw_messages)
-                    else []
-                )
+                messages = [item for item in raw_messages if is_string_mapping(item)]
                 if not messages:
                     logger.debug(
                         f"OneBot 分页拉取：获取到 0 条消息，停止回溯。群: {group_id}"
@@ -639,6 +635,26 @@ class OneBotAdapter(
             logger.debug("[OneBot] 获取群列表失败：%s", type(exc).__name__)
             return []
 
+    @staticmethod
+    def _history_page(result: object) -> list[object] | None:
+        """兼容客户端已解包的历史页和保留动作响应外层的历史页。
+
+        Args:
+            result: get_group_msg_history 的返回值。
+
+        Returns:
+            消息列表，空列表表示无记录，失败或结构异常时返回 None。
+        """
+        if (
+            not is_string_mapping(result)
+            or result.get("status") not in (None, "ok")
+            or result.get("retcode") not in (None, 0, "0")
+        ):
+            return None
+        page = result if "messages" in result else result.get("data")
+        messages = page.get("messages") if is_string_mapping(page) else None
+        return messages if is_object_list(messages) else None
+
     async def check_group_access(self, group_id: str) -> str:
         """按当前驱动试读一条历史，不记录消息内容。
 
@@ -651,14 +667,8 @@ class OneBotAdapter(
         driver = await self._ensure_driver()
         params = driver.build_history_params(group_id=group_id, count=1, anchor_id=None)
         result = await self.bot.call_action("get_group_msg_history", **params)
-        if (
-            not is_string_mapping(result)
-            or result.get("status") == "failed"
-            or result.get("retcode") not in (None, 0, "0")
-        ):
-            return "unknown"
-        messages = result.get("messages")
-        if not is_object_list(messages):
+        messages = self._history_page(result)
+        if messages is None:
             return "unknown"
         if not messages:
             return "history_empty"

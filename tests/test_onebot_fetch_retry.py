@@ -67,6 +67,24 @@ def make_adapter(bot: FakeOneBot) -> OneBotAdapter:
     return adapter
 
 
+def test_history_probe_and_fetch_share_onebot_envelope_handling():
+    page = {"messages": [make_message("-101", int(datetime.now().timestamp()), "历史")]}
+    for response, expected in (
+        (page, "history_available"),
+        ({"status": "ok", "retcode": "0", "data": page}, "history_available"),
+        ({"data": {"messages": []}}, "history_empty"),
+        ({"status": "failed", "data": page}, "unknown"),
+        ({"retcode": 100, "messages": page["messages"]}, "unknown"),
+        ({"data": {"messages": None}}, "unknown"),
+    ):
+        adapter = make_adapter(FakeOneBot([response, response]))
+        assert asyncio.run(adapter.check_group_access("123456")) == expected
+        messages = asyncio.run(adapter.fetch_messages("123456", max_count=1))
+        assert [item.message_id for item in messages] == (
+            ["-101"] if expected == "history_available" else []
+        )
+
+
 def test_fetch_messages_retries_failed_page(monkeypatch):
     now = int(datetime.now().timestamp())
     bot = FakeOneBot(
