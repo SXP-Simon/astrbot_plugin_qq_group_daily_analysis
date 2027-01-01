@@ -74,23 +74,25 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
     })
     .sort((a, b) => (b.last_at ?? 0) - (a.last_at ?? 0));
   const local = rows.filter((row) => row.discovered && usesCache(row.platform_type));
+  const incomplete = Boolean(data?.failed_platforms?.length);
   const summary = [
     {
       title: "已发现群聊",
       value: rows.filter((row) => row.discovered).length,
       icon: IconUsersGroup,
+      partial: incomplete,
     },
     {
       title: "今日有缓存的群",
       value: local.length ? local.filter((row) => Number(row.today) > 0).length : undefined,
       icon: IconMessageCircle,
-      partial: local.some((row) => row.today === null),
+      partial: incomplete || local.some((row) => row.today === null),
     },
     {
       title: "已启用自动分析",
       value: rows.filter((row) => row.auto).length,
       icon: IconClock,
-      partial: rows.some((row) => row.auto === null),
+      partial: incomplete || rows.some((row) => row.auto === null),
     },
     { title: "今日分析群数", value: analyzed, icon: IconChartBar },
   ];
@@ -215,7 +217,9 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           <div className="p-8 text-center text-muted-foreground">
             {rows.length
               ? "没有匹配的群聊，请调整筛选条件。"
-              : "暂未发现群聊，请确认机器人在线并已启用插件。"}
+              : incomplete
+                ? "部分群列表未能读取，请检查上方提示后刷新。"
+                : "暂未发现群聊。请确认插件已在目标群启用。Telegram 和 Satori 需要先成功缓存群消息。"}
           </div>
         ) : null}
         {!loading &&

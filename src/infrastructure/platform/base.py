@@ -172,6 +172,14 @@ class PlatformAdapter(
         """获取平台能力的便捷入口。"""
         return self.capabilities
 
+    async def get_directory_groups(self) -> list[str]:
+        """读取管理页群列表，允许调用方区分异常与空列表。
+
+        Returns:
+            当前实例的群或频道标识。默认沿用已有适配器接口。
+        """
+        return await self.get_group_list()
+
     def get_platform_name(self) -> str:
         """获取当前适配器的平台标识名称。"""
         return self.capabilities.platform_name

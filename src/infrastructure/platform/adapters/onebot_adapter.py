@@ -632,28 +632,45 @@ class OneBotAdapter(
             return None
 
     async def get_group_list(self) -> list[str]:
-        """获取当前机器人已加入的所有群组 ID 列表。"""
+        """保留调度入口的空列表回退。"""
         try:
-            result = await self.bot.call_action("get_group_list")
-            groups: list[dict[str, object]] = []
-            if is_object_list(result):
-                groups = [g for g in result if is_string_mapping(g)]
-            elif is_string_mapping(result):
-                data = result.get("data")
-                if is_object_list(data):
-                    groups = [g for g in data if is_string_mapping(g)]
-                elif is_string_mapping(data):
-                    raw = data.get("group_list") or data.get("list")
-                    if is_object_list(raw):
-                        groups = [g for g in raw if is_string_mapping(g)]
-                if not groups:
-                    raw = result.get("group_list") or result.get("list")
-                    if is_object_list(raw):
-                        groups = [g for g in raw if is_string_mapping(g)]
-            return [str(g.get("group_id", "")) for g in groups if g.get("group_id")]
-        except Exception as e:
-            logger.debug(f"[OneBot] 获取群列表失败: {e}")
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.debug("[OneBot] 获取群列表失败：%s", type(exc).__name__)
             return []
+
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
+
+        Returns:
+            群组或频道标识列表。
+        """
+        result = await self.bot.call_action("get_group_list")
+        candidates: list[object] = [result]
+        if is_string_mapping(result):
+            if result.get("status") == "failed" or result.get("retcode") not in (
+                None,
+                0,
+                "0",
+            ):
+                raise RuntimeError("OneBot 拒绝群列表查询")
+            data = result.get("data")
+            candidates.append(data)
+            for container in (data, result):
+                if is_string_mapping(container):
+                    candidates.extend(
+                        (container.get("group_list"), container.get("list"))
+                    )
+        for raw in candidates:
+            if is_object_list(raw):
+                groups = [
+                    str(item["group_id"])
+                    for item in raw
+                    if is_string_mapping(item) and item.get("group_id")
+                ]
+                if groups or not raw:
+                    return groups
+        raise RuntimeError("OneBot 群列表响应无法识别")
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
         """拉取整个群组成员列表。"""

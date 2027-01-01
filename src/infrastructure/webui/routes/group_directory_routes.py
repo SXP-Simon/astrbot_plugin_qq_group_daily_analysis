@@ -125,15 +125,37 @@ class GroupDirectoryRoutes:
                     warnings.append("手动登记暂时无法读取，已保留自动发现的群聊。")
                     logger.warning("读取手动登记失败：%s", type(exc).__name__)
 
+            failures: list[str] = []
+            if not adapters:
+                warnings.append("未找到可用的机器人实例，请检查平台连接并刷新。")
+
             async def collect(pid: str) -> None:
+                kind = adapters[pid].get_platform_name()
                 try:
                     async with asyncio.timeout(5):
-                        ids = await adapters[pid].get_group_list()
+                        ids = await adapters[pid].get_directory_groups()
                     discovered.update((pid, gid) for gid in ids if gid)
                 except Exception as exc:
-                    warnings.append(f"{pid} 的群列表读取失败")
+                    failures.append(pid)
+                    reason = "超时" if isinstance(exc, TimeoutError) else "失败"
+                    hint = {
+                        "onebot": "请检查协议端连接及 get_group_list 支持情况。",
+                        "discord": "请检查机器人连接、服务器和频道可见性。",
+                        "lark": "请检查飞书应用的群列表权限和网络连接。",
+                    }.get(
+                        kind,
+                        "请检查插件数据存储和群注册表。"
+                        if kind in _LOCAL_HISTORY
+                        else "请检查平台连接。",
+                    )
+                    warnings.append(f"{pid} 的群列表读取{reason}。{hint}")
                     logger.warning(
-                        "群列表读取失败：平台=%s，原因=%s", pid, type(exc).__name__
+                        "群列表读取%s：实例=%s，平台=%s，原因=%s。%s",
+                        reason,
+                        pid,
+                        kind,
+                        type(exc).__name__,
+                        hint,
                     )
 
             await asyncio.gather(*(collect(pid) for pid in adapters))
@@ -217,6 +239,7 @@ class GroupDirectoryRoutes:
                             if isinstance(adapter, QQOfficialAdapter)
                         ],
                         "warnings": warnings,
+                        "failed_platforms": sorted(failures),
                     },
                 }
             )

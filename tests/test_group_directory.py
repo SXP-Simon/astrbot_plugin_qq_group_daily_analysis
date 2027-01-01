@@ -39,7 +39,7 @@ async def test_manual_entry_never_becomes_a_discovery_or_schedule():
     )
     other = NS(
         get_platform_name=lambda: "telegram",
-        get_group_list=AsyncMock(return_value=["shared"]),
+        get_directory_groups=AsyncMock(return_value=["shared"]),
     )
     manager = NS(
         plugin_instance=plugin,
@@ -117,8 +117,33 @@ async def test_remote_channels_do_not_read_or_count_local_history():
             trace_store=NS(get_distinct_groups=lambda **kw: []),
         ),
     )
-    with patch.object(adapter, "get_group_list", AsyncMock(return_value=["channel"])):
+    with patch.object(
+        adapter, "get_directory_groups", AsyncMock(return_value=["channel"])
+    ):
         data = (await routes.list_groups())["data"]["data"]
     assert data["groups"][0]["platform_type"] == "discord"
     assert data["groups"][0]["today"] is None and not data["warnings"]
     history.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_directory_distinguishes_empty_group_list_from_adapter_failure():
+    from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
+
+    query = AsyncMock(return_value={"data": {"group_list": []}})
+    adapter = OneBotAdapter(NS(call_action=query))
+    manager = NS(get_all_adapters=lambda: {"ob": adapter})
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(),
+        NS(
+            analysis_service=NS(bot_manager=manager),
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    assert not (await routes.list_groups())["data"]["data"]["warnings"]
+    query.return_value = {"status": "failed", "data": []}
+    assert (await routes.list_groups())["data"]["data"]["failed_platforms"] == ["ob"]
+    query.side_effect = TimeoutError
+    assert "超时" in (await routes.list_groups())["data"]["data"]["warnings"][0]
+    assert await adapter.get_group_list() == []

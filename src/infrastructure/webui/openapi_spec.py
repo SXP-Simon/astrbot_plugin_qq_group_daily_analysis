@@ -1756,6 +1756,10 @@ def generate_openapi_spec() -> dict[str, object]:
                                 "$ref": "#/components/schemas/GroupDirectoryItem"
                             },
                         },
+                        "failed_platforms": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                        },
                         "qq_platforms": {"type": "array", "items": {"type": "string"}},
                         "warnings": {"type": "array", "items": {"type": "string"}},
                     },

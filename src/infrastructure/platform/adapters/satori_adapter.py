@@ -415,28 +415,30 @@ class SatoriAdapter(PlatformAdapter["SatoriClientProtocol"]):
     # ==================== IGroupInfoRepository 接口实现 ====================
 
     async def get_group_list(self) -> list[str]:
-        """获取已记录的群组 ID 列表。
+        """保留调度入口的空列表回退。"""
+        try:
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.warning("[Satori] 获取群列表失败：%s", type(exc).__name__)
+            return []
+
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
 
         Returns:
-            群组 ID 字符串列表。
+            群组或频道标识列表。
         """
-        groups: list[str] = []
-        if self._plugin_instance:
-            registry = getattr(self._plugin_instance, "platform_group_registry", None)
-            if registry is not None:
-                get_all_group_ids: Callable[[str], object] | None = getattr(
-                    registry, "get_all_group_ids", None
-                )
-                if callable(get_all_group_ids):
-                    try:
-                        res = get_all_group_ids(self.platform_id)
-                        kv_groups = await res if is_object_awaitable(res) else res
-                        if is_object_collection(kv_groups):
-                            groups.extend([str(gid) for gid in kv_groups])
-                    except Exception as exc:
-                        logger.warning("[Satori] 从群注册表读取群列表失败: %s", exc)
-
-        return sorted(set(groups))
+        registry = getattr(self._plugin_instance, "platform_group_registry", None)
+        get_ids: Callable[[str], object] | None = getattr(
+            registry, "get_all_group_ids", None
+        )
+        if not callable(get_ids):
+            raise RuntimeError("群注册表未就绪")
+        pending = get_ids(self.platform_id)
+        groups = await pending if is_object_awaitable(pending) else pending
+        if not is_object_collection(groups):
+            raise RuntimeError("群注册表格式异常")
+        return sorted({str(gid) for gid in groups})
 
     async def get_group_info(self, group_id: str) -> UnifiedGroup | None:
         """通过 Satori HTTP API `/guild.get` 查询群组元数据。

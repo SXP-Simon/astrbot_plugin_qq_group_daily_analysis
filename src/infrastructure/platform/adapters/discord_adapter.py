@@ -586,21 +586,27 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
             return None
 
     async def get_group_list(self) -> list[str]:
-        """列出机器人所在服务器中所有可访问的文本频道 ID。"""
-        if not discord:
+        """保留调度入口的空列表回退。"""
+        try:
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.warning("[Discord] 获取群列表失败：%s", type(exc).__name__)
             return []
 
-        try:
-            client = self._discord_client
-            if not client:
-                return []
-            channel_ids: list[str] = []
-            for guild in client.guilds:
-                for channel in guild.text_channels:
-                    channel_ids.append(str(channel.id))
-            return channel_ids
-        except Exception:
-            return []
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
+
+        Returns:
+            群组或频道标识列表。
+        """
+        client = self._discord_client if discord else None
+        if not client:
+            raise RuntimeError("Discord 客户端未就绪")
+        return [
+            str(channel.id)
+            for guild in client.guilds
+            for channel in guild.text_channels
+        ]
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
         """

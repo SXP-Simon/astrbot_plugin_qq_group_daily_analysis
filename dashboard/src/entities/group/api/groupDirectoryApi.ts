@@ -7,6 +7,7 @@ export type Directory = components["schemas"]["GroupDirectory"];
 export type Command = components["schemas"]["GroupDirectoryCommand"];
 
 const schema: z.ZodType<Directory> = z.object({
+  failed_platforms: z.array(z.string()).optional(),
   qq_platforms: z.array(z.string()),
   warnings: z.array(z.string()),
   groups: z.array(

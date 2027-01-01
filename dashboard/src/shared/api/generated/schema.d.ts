@@ -1359,6 +1359,7 @@ export interface components {
         };
         GroupDirectory: {
             groups: components["schemas"]["GroupDirectoryItem"][];
+            failed_platforms?: string[];
             qq_platforms: string[];
             warnings: string[];
         };

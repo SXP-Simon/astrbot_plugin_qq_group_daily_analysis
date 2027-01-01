@@ -738,13 +738,22 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
         raise RuntimeError("QQ 未返回可识别的消息接收设置")
 
     async def get_group_list(self) -> list[str]:
-        if isinstance(self._plugin_instance, PluginHostProtocol):
-            try:
-                res = await self._plugin_instance.get_seen_group_ids(self.platform_id)
-                return list(res)
-            except Exception as exc:
-                logger.warning("[QQOfficial] 获取已见群列表失败: %s", exc)
-        return []
+        """保留调度入口的空列表回退。"""
+        try:
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.warning("[QQOfficial] 获取群列表失败：%s", type(exc).__name__)
+            return []
+
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
+
+        Returns:
+            群组或频道标识列表。
+        """
+        if not isinstance(self._plugin_instance, PluginHostProtocol):
+            raise RuntimeError("群注册表未就绪")
+        return list(await self._plugin_instance.get_seen_group_ids(self.platform_id))
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
         return []
