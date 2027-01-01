@@ -1,5 +1,21 @@
 # 更新日志 (CHANGELOG)
 
+## [v6.5.0] - 群聊管理支持分页筛选、异常重试和分批加载
+
+群聊较多时，可以先搜索群名或群标识，再按平台、机器人实例、权限状态和自动分析状态缩小范围。升级后沿用现有配置、登记记录和消息缓存。 [#339](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/339)
+
+### 群聊管理
+
+* 桌面端默认每页 20 条，手机端默认每页 10 条，支持修改每页条数和跳页。首次加载显示骨架屏，刷新时保留列表。直接打开群聊管理也能读取「今日分析群数」。
+* 优先查询当前页的本地缓存，每批最多 4 个会话。翻页时复用已查询的统计。要在全部会话中查找缓存异常或按最近缓存时间排序，请先点「补齐全部统计」。
+* 同类异常合并展示。展开「查看详情」可选择单个机器人实例重试，或筛选异常会话、重试失败的缓存统计。提示「请刷新目录」时请先刷新并核对群名单和插件开关。
+* 已停用插件的会话会显示停用状态。读取缓存前后都会复核授权，排队期间失去权限的会话会跳过读取，读取期间失去权限的会话不返回缓存条数和最近消息时间。
+
+### 平台兼容与在线演示
+
+* OneBot 兼容两种群历史响应格式，缺少有效分页标识时停止回溯，避免反复拉取同一页。Telegram 群登记数据损坏时会提示读取失败，便于与空群列表区分。
+* [六平台演示](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=demo) 新增 [500 个会话](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=large)、[部分实例超时](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=partial)和[全部离线](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=offline)场景。演示站按文件内容生成资源名，减少升级后仍加载旧脚本或样式的问题。
+
 ## [v6.4.0] - 新增群聊管理与多平台消息权限检测
 
 **如果 QQ 群消息已经缓存，分析仍显示 0 条**，请到「群聊管理」选择原机器人和目标群，点击该行的「发起分析」。旧任务续跑会沿用原标识，误填数字群号的任务需要重新发起，无需删除缓存。 [#336](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/336) [#338](https://github.com/SXP-Simon/astrbot_plugin_qq_group_daily_analysis/pull/338)
