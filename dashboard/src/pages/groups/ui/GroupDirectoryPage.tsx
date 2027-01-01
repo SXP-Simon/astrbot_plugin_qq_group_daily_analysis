@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   IconUsersGroup,
   IconMessageCircle,
@@ -10,12 +9,11 @@ import {
 } from "@tabler/icons-react";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
 import type { GroupItem } from "@/entities/group/model/types";
-import type { Command } from "@/entities/group/api/groupDirectoryApi";
 import { Button } from "@/shared/ui/button";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
-import { useGroupDirectory, sessionKey } from "@/pages/groups/model/useGroupDirectory";
+import { useGroupDirectory, sessionKey, usesCache } from "@/pages/groups/model/useGroupDirectory";
 
 const sources = new Map([
   ["qq_official", "本地缓存"],
@@ -28,9 +26,12 @@ const sources = new Map([
   ["discord", "频道历史"],
   ["discord_bot", "频道历史"],
 ]);
-function usesCache(type: string) {
-  return ["qq_official", "qq_official_webhook", "telegram", "satori"].includes(type);
-}
+const summaryIcons = {
+  discovered: IconUsersGroup,
+  cached: IconMessageCircle,
+  automatic: IconClock,
+  analyzed: IconChartBar,
+};
 const checkTips = new Map([
   [
     "telegram",
@@ -94,94 +95,56 @@ interface Props {
 }
 
 export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Props) {
-  const { data, loading, error, checks, check, save, saving } = useGroupDirectory(active, revision);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("");
-  const [draft, setDraft] = useState<Command>();
-  const [notice, setNotice] = useState("");
-  const rows = data?.groups ?? [];
-  const instances = Array.from(
-    new Set([...rows.map((row) => row.platform), ...(data?.qq_platforms ?? [])]),
-  );
-  const selected = instances.includes(filter) ? filter : "";
-  const showQQ = !!data?.qq_platforms.length && (!selected || data.qq_platforms.includes(selected));
-  const selectedType = rows.find((row) => row.platform === selected)?.platform_type;
-  const displayed = rows
-    .filter((row) => {
-      const result = checks[sessionKey(row)];
-      return (
-        (!selected || selected === row.platform) &&
-        [
-          row.group_id,
-          row.group_name,
-          row.platform,
-          typeof result === "object" ? result.group_name : "",
-        ].some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))
-      );
-    })
-    .sort((a, b) => (b.last_at ?? 0) - (a.last_at ?? 0));
-  const local = rows.filter((row) => row.discovered && usesCache(row.platform_type));
-  const incomplete = Boolean(data?.failed_platforms?.length);
-  const summary = [
-    {
-      title: "已发现群聊",
-      value: rows.filter((row) => row.discovered).length,
-      icon: IconUsersGroup,
-      partial: incomplete,
-    },
-    {
-      title: "今日有缓存的群",
-      value: local.length ? local.filter((row) => Number(row.today) > 0).length : undefined,
-      icon: IconMessageCircle,
-      partial: incomplete || local.some((row) => row.today === null),
-    },
-    {
-      title: "已启用自动分析",
-      value: rows.filter((row) => row.auto).length,
-      icon: IconClock,
-      partial: incomplete || rows.some((row) => row.auto === null),
-    },
-    { title: "今日分析群数", value: analyzed, icon: IconChartBar },
-  ];
-  async function submit() {
-    if (!draft) return;
-    const prefix = draft.platform + ":GroupMessage:";
-    const id = draft.group_id.trim();
-    const group_id = id.startsWith(prefix) ? id.slice(prefix.length) : id;
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(group_id) || /^\d{5,12}$/.test(group_id)) {
-      setNotice("请填写群 OpenID 或所选实例的完整会话 ID，不能使用数字群号。");
-      return;
-    }
-    try {
-      await save({ ...draft, group_id });
-      if (draft.action === "register") {
-        setFilter(draft.platform);
-        setQuery(group_id);
-      }
-      setDraft(undefined);
-    } catch {
-      setNotice("保存失败，请检查机器人连接、群名单和插件开关后重试。");
-    }
-  }
+  const {
+    data,
+    loading,
+    error,
+    checks,
+    check,
+    saving,
+    query,
+    setQuery,
+    setFilter,
+    draft,
+    setDraft,
+    notice,
+    setNotice,
+    rows,
+    instances,
+    selected,
+    showQQ,
+    selectedType,
+    displayed,
+    incomplete,
+    summary,
+    submit,
+  } = useGroupDirectory(active, revision, analyzed);
   return (
     <div className="grid min-w-0 gap-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {summary.map(({ title, value, icon: Icon, partial }) => (
-          <div
-            key={title}
-            className="rounded-2xl border border-solid border-border bg-card p-4 shadow-sm"
-          >
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="rounded-lg bg-primary-soft p-1.5 text-primary-ink">
-                <Icon size={17} />
-              </span>
-              {title}
+        {summary.map(({ title, value, icon, partial }) => {
+          const Icon = summaryIcons[icon];
+          return (
+            <div
+              key={title}
+              className="rounded-2xl border border-solid border-border bg-card p-4 shadow-sm"
+            >
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="rounded-lg bg-primary-soft p-1.5 text-primary-ink">
+                  <Icon size={17} />
+                </span>
+                {title}
+              </div>
+              <div className="mt-2 text-3xl font-semibold tabular-nums">
+                {!data || value == null || (partial && !value)
+                  ? "—"
+                  : partial
+                    ? "≥ " + value
+                    : value}
+              </div>
             </div>
-            <div className="mt-2 text-3xl font-semibold tabular-nums">
-              {!data || value == null || (partial && !value) ? "—" : partial ? "≥ " + value : value}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {showQQ ? (
         <div className="flex items-start gap-2 rounded-xl bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-ink">
