@@ -612,6 +612,26 @@ h2 {
 .console-section .section-heading p {
   margin-top: 20px;
 }
+.scenario-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 20px;
+}
+.scenario-links a {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--foreground);
+  font-size: 14px;
+  padding: 10px 15px;
+  text-decoration: none;
+}
+.scenario-links a:hover,
+.scenario-links a:focus-visible {
+  color: var(--primary);
+  border-color: currentColor;
+}
 .console-notes {
   display: flex;
   gap: 28px;

@@ -22,6 +22,9 @@ test("Pages 首页和演示均可部署到仓库子路径，入口引用的本�
       assert.ok(existsSync(local), `缺失本地资源：${reference}`);
     }
   }
+  const home = readFileSync(join(site, "index.html"), "utf8");
+  for (const scenario of ["demo", "large", "partial", "offline"])
+    assert.ok(home.includes("./demo/?groups=" + scenario));
   const demo = readFileSync(join(site, "demo/index.html"), "utf8");
   for (const html of [demo, readFileSync(join(site, "index.html"), "utf8")]) {
     assert.match(html, /src="\.\/assets\/[^"]+-[\w-]{8,}\.js"/);

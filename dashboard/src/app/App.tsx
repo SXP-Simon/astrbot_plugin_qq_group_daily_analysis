@@ -46,7 +46,15 @@ import { PlatformTypesContext } from "@/entities/group/model/PlatformTypesContex
 import { fetchConnectedPlatforms } from "@/entities/task/api/taskApi";
 
 export const App: React.FC = () => {
-  const { page: activeTab, visited, navigate } = usePageNavigation("overview");
+  const {
+    page: activeTab,
+    visited,
+    navigate,
+  } = usePageNavigation(
+    import.meta.env.MODE === "pages" && new URLSearchParams(window.location.search).has("groups")
+      ? "groups"
+      : "overview",
+  );
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
   const [providerBrands, setProviderBrands] = useState<ReadonlyMap<string, string>>(
     () => new Map(),

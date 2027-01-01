@@ -27,6 +27,8 @@ export const mockConnectedPlatforms: ConnectedPlatform[] = [
     type: "qq_official",
     label: "QQ 官方机器人原生实例",
   },
+  { id: "lark_main", display_name: "飞书", type: "lark", label: "飞书应用机器人" },
+  { id: "satori_main", display_name: "Satori", type: "satori", label: "Satori 协议端" },
 ];
 
 export const mockActiveTasks: ActiveTask[] = [

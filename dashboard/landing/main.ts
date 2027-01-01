@@ -157,6 +157,11 @@ function applyAppearance() {
   target.searchParams.set("theme", theme);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-demo]"))
     link.href = target.href;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-scenario]")) {
+    const url = new URL(target);
+    url.searchParams.set("groups", link.dataset.scenario ?? "demo");
+    link.href = url.href;
+  }
   if (frame && frame.src !== target.href) frame.src = target.href;
 }
 appearance?.addEventListener("click", () => {
