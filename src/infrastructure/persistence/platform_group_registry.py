@@ -98,6 +98,37 @@ class PlatformGroupRegistry:
                 )
             return sorted(groups)
 
+    async def get_telegram_directory_ids(self, platform_id: str) -> list[str]:
+        """严格读取 Telegram 目录，保留旧版登记的群和话题。
+
+        Args:
+            platform_id: 要查询的机器人实例。
+
+        Returns:
+            两份注册表中该实例的群和话题标识，首次使用时为空。
+
+        Raises:
+            ValueError: 缺少实例标识，或已存储的注册表结构异常。
+        """
+        key = platform_id.strip()
+        if not key:
+            raise ValueError("Telegram 实例标识为空")
+        groups: set[str] = set()
+        async with self._lock:
+            for source in (self._KV_KEY, self._LEGACY_TELEGRAM_KEY):
+                registry = await self.plugin.get_kv_data(source, None)
+                if registry is None:
+                    continue
+                platforms = (
+                    registry.get("platforms") if is_string_mapping(registry) else None
+                )
+                if not is_string_mapping(platforms) or not is_string_mapping(
+                    platforms.get(key, {})
+                ):
+                    raise ValueError(f"群注册表 {source} 结构异常")
+                groups.update(self._extract_groups(registry, key))
+        return sorted(groups)
+
     @staticmethod
     def _extract_groups(registry: object, platform_id: str | None) -> set[str]:
         if not is_string_mapping(registry):

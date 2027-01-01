@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { JSDOM } from "jsdom";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -21,7 +22,14 @@ test("Pages 首页和演示均可部署到仓库子路径，入口引用的本�
       assert.ok(existsSync(local), `缺失本地资源：${reference}`);
     }
   }
+  const home = readFileSync(join(site, "index.html"), "utf8");
+  for (const scenario of ["demo", "large", "partial", "offline"])
+    assert.ok(home.includes("./demo/?groups=" + scenario));
   const demo = readFileSync(join(site, "demo/index.html"), "utf8");
+  for (const html of [demo, readFileSync(join(site, "index.html"), "utf8")]) {
+    assert.match(html, /src="\.\/assets\/[^"]+-[\w-]{8,}\.js"/);
+    assert.match(html, /href="\.\/assets\/[^"]+-[\w-]{8,}\.css"/);
+  }
   assert.match(demo, /<script defer/);
   assert.doesNotMatch(demo, /type="module"/);
 });
@@ -38,7 +46,14 @@ test("介绍页使用打包素材，正式 Pages 脚本不含开发服务器地�
     readFileSync(new URL("../landing/images.json", import.meta.url), "utf8"),
   );
   for (const path of Object.values(images)) {
-    assert.ok(existsSync(join(site, path)), `缺失本站图片：${path}`);
+    const hash = createHash("sha256")
+      .update(readFileSync(new URL("../../" + path, import.meta.url)))
+      .digest("hex")
+      .slice(0, 12);
+    assert.ok(
+      existsSync(join(site, path.replace(/(\.[^.]+)$/, "-" + hash + "$1"))),
+      `缺失本站图片：${path}`,
+    );
   }
 });
 
@@ -91,7 +106,8 @@ test("介绍页按 CDN、GitHub Raw、本站的顺序加载图片，切换后沿
   }
   sources.length = 0;
   document.querySelector('[data-chapter="quality"]').click();
-  assert.deepEqual(sources, [local + "ATRI-demo.webp"]);
+  assert.equal(sources.length, 1);
+  assert.match(sources[0].slice(local.length), /^ATRI-demo-[a-f0-9]{12}\.webp$/);
   document.querySelector('.cover-picker [data-report="miku"]').click();
   await new Promise((resolve) => setImmediate(resolve));
   const cdn =

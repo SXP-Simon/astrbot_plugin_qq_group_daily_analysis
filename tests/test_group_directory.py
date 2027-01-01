@@ -16,6 +16,16 @@ async def test_qq_state_is_explicit_and_unknown_is_not_all():
     adapter = QQOfficialAdapter(NS(platform=None, groups=NS(bot_state=query)))
     assert await adapter.get_group_receive_setting("gid") == "only_mention"
     query.assert_awaited_once_with(group_openid="gid")
+    for setting in ("all", "mention_and_context"):
+        query.return_value = {"recv_msg_setting": setting}
+        assert await adapter.get_group_receive_setting("gid") == setting
+
+    # QQ 的 bot_state 约定字符串枚举，主动发消息的权限也不能说明接收范围。
+    for value in (None, 0, 1, 2, True, "1", "future_mode"):
+        query.return_value = {"allow_proactive_msg": True, "recv_msg_setting": value}
+        with pytest.raises(RuntimeError):
+            await adapter.get_group_receive_setting("gid")
+
     query.return_value = {"allow_proactive_msg": True}
     with pytest.raises(RuntimeError):
         await adapter.get_group_receive_setting("gid")
@@ -104,11 +114,91 @@ async def test_manual_entry_never_becomes_a_discovery_or_schedule():
         and discovered["group_name"] == "技术群"
     )
     history.assert_awaited_once()
+    manager.is_plugin_enabled = lambda *a, **kw: False
+    service.is_target_allowed = lambda *a: False
+    disabled = (await routes.list_groups())["data"]["data"]["groups"]
+    assert len(disabled) == 2
+    for row in disabled:
+        assert row["plugin_enabled"] is False and not row["allowed"]
+        assert row["auto"] is False and not row["saving"]
+        assert row["group_name"] == row["group_id"]
+        assert row["today"] is None and row["last_at"] is None
+    history.assert_awaited_once()
+    other.check_group_access.reset_mock()
+    assert (await run("check", "tg"))["status_code"] == 403
+    other.check_group_access.assert_not_awaited()
+    assert (await run("register"))["status_code"] == 403
     assert (await run("remove"))["status_code"] == 200
+    manager.is_plugin_enabled = lambda *a, **kw: True
+    service.is_target_allowed = lambda *a: True
     history.side_effect = TimeoutError
     data = (await routes.list_groups())["data"]["data"]
     assert data["warnings"] and len(data["groups"]) == 1
     assert data["groups"][0]["today"] is None
+
+
+@pytest.mark.asyncio
+async def test_compact_directory_checks_access_again_and_isolates_retry():
+    tg = NS(
+        get_platform_name=lambda: "telegram",
+        get_directory_groups=AsyncMock(return_value=["-1#7", "-2"]),
+    )
+    ob = NS(
+        get_platform_name=lambda: "onebot",
+        get_directory_groups=AsyncMock(side_effect=TimeoutError),
+    )
+    manager = NS(
+        get_all_adapters=lambda: {"tg": tg, "ob": ob},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    service = NS(
+        bot_manager=manager,
+        is_target_allowed=lambda *a: True,
+        config_manager=NS(should_save_group_history=lambda *a: True),
+    )
+    history = AsyncMock(side_effect=TimeoutError)
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(message_history_manager=NS(get=history)),
+        NS(
+            analysis_service=service,
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    with patch.object(directory, "request") as req:
+        req.query = {"view": "compact"}
+        data = (await routes.list_groups())["data"]["data"]
+        assert data["issues"][0]["code"] == "timeout"
+        assert all(row["history_status"] == "pending" for row in data["groups"])
+        history.assert_not_awaited()
+        req.query["platform"] = "ob"
+        ob.get_directory_groups.side_effect = None
+        ob.get_directory_groups.return_value = ["-1#7"]
+        assert not (await routes.list_groups())["data"]["data"]["issues"]
+        tg.get_directory_groups.assert_awaited_once()
+        service.is_target_allowed = lambda gid, pid: gid != "-2"
+        targets = [
+            {"platform": pid, "group_id": gid}
+            for pid, gid in (
+                ("tg", "-1#7"),
+                ("tg", "-2"),
+                ("ob", "-1#7"),
+                ("tg", "unseen"),
+            )
+        ]
+        req.json = AsyncMock(return_value={"targets": targets})
+        rows = (await routes.history())["data"]["data"]["groups"]
+        assert [r["history_status"] for r in rows] == [
+            "timeout",
+            "unavailable",
+            "unavailable",
+            "unavailable",
+        ]
+        history.assert_awaited_once_with(
+            platform_id="tg", user_id="-1#7", page=1, page_size=201
+        )
+        req.json.return_value = {"targets": targets * 2}
+        assert (await routes.history())["status_code"] == 400
 
 
 @pytest.mark.asyncio
@@ -136,6 +226,51 @@ async def test_remote_channels_do_not_read_or_count_local_history():
     assert data["groups"][0]["platform_type"] == "discord"
     assert data["groups"][0]["today"] is None and not data["warnings"]
     history.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_telegram_directory_reports_corrupt_registry_without_losing_scheduler_fallback():
+    from src.infrastructure.persistence.platform_group_registry import (
+        PlatformGroupRegistry,
+    )
+    from src.infrastructure.platform.adapters.telegram_adapter import TelegramAdapter
+
+    kv = {}
+    registry = PlatformGroupRegistry(NS(get_kv_data=AsyncMock(side_effect=kv.get)))
+    adapter = TelegramAdapter(
+        NS(),
+        {"platform_id": "tg", "plugin_instance": NS(platform_group_registry=registry)},
+    )
+    manager = NS(
+        get_all_adapters=lambda: {"tg": adapter},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    service = NS(
+        bot_manager=manager,
+        is_target_allowed=lambda *a: True,
+        config_manager=NS(should_save_group_history=lambda *a: True),
+    )
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(message_history_manager=NS(get=AsyncMock(return_value=[]))),
+        NS(
+            analysis_service=service,
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    assert await adapter.get_directory_groups() == []
+    kv["telegram_seen_groups_v1"] = {"platforms": {"tg": {"-100#42": {}}}}
+    kv["platform_seen_groups_v1"] = {"platforms": {"other": [], "tg": {"-200": {}}}}
+    assert sorted(await adapter.get_directory_groups()) == ["-100#42", "-200"]
+    for broken in ([], {}, {"platforms": []}, {"platforms": {"tg": None}}):
+        kv["platform_seen_groups_v1"] = broken
+        result = (await routes.list_groups())["data"]["data"]
+        assert result["failed_platforms"] == ["tg"] and result["warnings"]
+        assert await adapter.get_group_list() == ["-100#42"]
+    kv.clear()
+    kv["telegram_seen_groups_v1"] = {"platforms": "invalid"}
+    with pytest.raises(ValueError):
+        await adapter.get_directory_groups()
 
 
 @pytest.mark.asyncio
@@ -214,13 +349,14 @@ async def test_membership_and_channel_checks_do_not_claim_delivery():
 async def test_discord_directory_waits_for_client_cache_and_supports_legacy_client():
     from src.infrastructure.platform.adapters import discord_adapter
 
-    client = NS(user=None, guilds=[], is_ready=lambda: False)
+    guild = NS(text_channels=[NS(id=1001), NS(id=1002)])
+    client = NS(user=None, guilds=[guild], is_ready=lambda: False)
     adapter = discord_adapter.DiscordAdapter(client)
     with patch.object(discord_adapter, "discord", NS()):
         with pytest.raises(RuntimeError, match="首次连接"):
             await adapter.get_directory_groups()
         del client.is_ready
-        assert await adapter.get_directory_groups() == []
+        assert await adapter.get_directory_groups() == ["1001", "1002"]
 
 
 @pytest.mark.asyncio

@@ -522,6 +522,9 @@ class LarkAdapter(PlatformAdapter[Client]):
 
         Returns:
             可确认的检测结果，缺少证据时不推断授权。
+
+        Raises:
+            Exception: 飞书客户端无法完成历史查询。
         """
         request = (
             ListMessageRequest.builder()

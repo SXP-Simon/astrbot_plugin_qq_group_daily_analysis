@@ -220,18 +220,14 @@ class OneBotAdapter(
                         )
                     break
 
-                if not is_string_mapping(result) or "messages" not in result:
-                    logger.debug(
-                        f"OneBot 分页拉取：API 调用返回空或无效数据，停止回溯。群: {group_id}"
+                raw_messages = self._history_page(result)
+                if raw_messages is None:
+                    logger.warning(
+                        f"OneBot 历史查询失败或响应格式异常，停止回溯。群: {group_id}"
                     )
                     break
 
-                raw_messages = result.get("messages", [])
-                messages = (
-                    [item for item in raw_messages if is_string_mapping(item)]
-                    if is_object_list(raw_messages)
-                    else []
-                )
+                messages = [item for item in raw_messages if is_string_mapping(item)]
                 if not messages:
                     logger.debug(
                         f"OneBot 分页拉取：获取到 0 条消息，停止回溯。群: {group_id}"
@@ -261,7 +257,10 @@ class OneBotAdapter(
                     msg_time = raw_msg.get("time", 0)
                     if not isinstance(msg_time, (int, float)):
                         continue
-                    msg_id = str(raw_msg.get("message_id", ""))
+                    raw_id = raw_msg.get("message_id")
+                    if not isinstance(raw_id, (str, int)) or isinstance(raw_id, bool):
+                        continue
+                    msg_id = str(raw_id).strip()
 
                     # 使用集合去重分页重叠消息，避免消息量较大时反复线性扫描。
                     if not msg_id or msg_id in seen_raw_ids:
@@ -282,6 +281,13 @@ class OneBotAdapter(
                     )
                     break
 
+                # 部分协议端把空值或 0 解释为从最新页开始，负数则可能是有效消息 ID。
+                if not new_anchor_id or str(new_anchor_id).strip() in ("", "0"):
+                    logger.warning(
+                        "OneBot 历史页缺少有效分页标识，保留已获取的消息。群: %s",
+                        group_id,
+                    )
+                    break
                 if current_anchor_id and str(new_anchor_id) == str(current_anchor_id):
                     logger.debug(
                         "OneBot 分页拉取：消息锚点未发生有效位移，可能已到达历史尽头。"
@@ -632,12 +638,42 @@ class OneBotAdapter(
             return None
 
     async def get_group_list(self) -> list[str]:
-        """保留调度入口的空列表回退。"""
+        """读取调度可用的群列表。
+
+        Args:
+            无。
+
+        Returns:
+            当前实例的群或频道标识，读取失败时返回空列表。
+
+        Raises:
+            无。调度入口会捕获读取异常。
+        """
         try:
             return await self.get_directory_groups()
         except Exception as exc:
             logger.debug("[OneBot] 获取群列表失败：%s", type(exc).__name__)
             return []
+
+    @staticmethod
+    def _history_page(result: object) -> list[object] | None:
+        """兼容客户端已解包的历史页和保留动作响应外层的历史页。
+
+        Args:
+            result: get_group_msg_history 的返回值。
+
+        Returns:
+            消息列表，空列表表示无记录，失败或结构异常时返回 None。
+        """
+        if (
+            not is_string_mapping(result)
+            or result.get("status") not in (None, "ok")
+            or result.get("retcode") not in (None, 0, "0")
+        ):
+            return None
+        page = result if "messages" in result else result.get("data")
+        messages = page.get("messages") if is_string_mapping(page) else None
+        return messages if is_object_list(messages) else None
 
     async def check_group_access(self, group_id: str) -> str:
         """按当前驱动试读一条历史，不记录消息内容。
@@ -647,18 +683,16 @@ class OneBotAdapter(
 
         Returns:
             可确认的检测结果，缺少证据时不推断授权。
+
+        Raises:
+            ValueError: 群标识不是数字。
+            Exception: 协议端调用失败。
         """
         driver = await self._ensure_driver()
         params = driver.build_history_params(group_id=group_id, count=1, anchor_id=None)
         result = await self.bot.call_action("get_group_msg_history", **params)
-        if (
-            not is_string_mapping(result)
-            or result.get("status") == "failed"
-            or result.get("retcode") not in (None, 0, "0")
-        ):
-            return "unknown"
-        messages = result.get("messages")
-        if not is_object_list(messages):
+        messages = self._history_page(result)
+        if messages is None:
             return "unknown"
         if not messages:
             return "history_empty"
@@ -672,8 +706,14 @@ class OneBotAdapter(
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 
+        Args:
+            无。
+
         Returns:
             群组或频道标识列表。
+
+        Raises:
+            RuntimeError: 协议端拒绝请求或返回的群列表无法识别。
         """
         result = await self.bot.call_action("get_group_list")
         candidates: list[object] = [result]

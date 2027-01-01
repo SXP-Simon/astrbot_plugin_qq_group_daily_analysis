@@ -67,6 +67,24 @@ def make_adapter(bot: FakeOneBot) -> OneBotAdapter:
     return adapter
 
 
+def test_history_probe_and_fetch_share_onebot_envelope_handling():
+    page = {"messages": [make_message("-101", int(datetime.now().timestamp()), "历史")]}
+    for response, expected in (
+        (page, "history_available"),
+        ({"status": "ok", "retcode": "0", "data": page}, "history_available"),
+        ({"data": {"messages": []}}, "history_empty"),
+        ({"status": "failed", "data": page}, "unknown"),
+        ({"retcode": 100, "messages": page["messages"]}, "unknown"),
+        ({"data": {"messages": None}}, "unknown"),
+    ):
+        adapter = make_adapter(FakeOneBot([response, response]))
+        assert asyncio.run(adapter.check_group_access("123456")) == expected
+        messages = asyncio.run(adapter.fetch_messages("123456", max_count=1))
+        assert [item.message_id for item in messages] == (
+            ["-101"] if expected == "history_available" else []
+        )
+
+
 def test_fetch_messages_retries_failed_page(monkeypatch):
     now = int(datetime.now().timestamp())
     bot = FakeOneBot(
@@ -240,6 +258,20 @@ def test_fetch_messages_handles_ascending_and_descending_batch_orders(monkeypatc
     assert len(messages) == 4
     # 最终输出统一按时间升序排序
     assert [m.message_id for m in messages] == ["600", "600.5", "601", "602"]
+
+
+def test_fetch_messages_stops_when_page_has_no_usable_anchor():
+    now = int(datetime.now().timestamp())
+    for anchor in (None, 0, "0"):
+        broken = make_message("invalid", now - 20, "缺少分页标识")
+        broken.update(message_id=anchor, message_seq=anchor)
+        page = {"messages": [broken, make_message("702", now - 10, "保留本页")]}
+        bot = FakeOneBot([{"data": page}, {"messages": []}])
+        adapter = make_adapter(bot)
+        result = asyncio.run(adapter.fetch_messages("123456", days=1, max_count=10))
+        assert bot.history_call_count == 1
+        ids = [msg.message_id for msg in result]
+        assert "702" in ids and "None" not in ids
 
 
 def test_fetch_messages_stops_on_stalled_anchor(monkeypatch):

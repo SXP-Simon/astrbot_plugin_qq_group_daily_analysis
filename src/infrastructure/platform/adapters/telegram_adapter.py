@@ -113,9 +113,23 @@ class TelegramAdapter(PlatformAdapter[object]):
         return TELEGRAM_CAPABILITIES
 
     async def get_group_list(self) -> list[str]:
-        """保留调度入口的空列表回退。"""
+        """读取调度可用的群列表。
+
+        Args:
+            无。
+
+        Returns:
+            当前实例的群或频道标识，读取失败时返回空列表。
+
+        Raises:
+            无。调度入口会捕获读取异常。
+        """
         try:
-            return await self.get_directory_groups()
+            registry = getattr(self._plugin_instance, "platform_group_registry", None)
+            if registry is None:
+                return []
+            groups: list[str] = await registry.get_all_group_ids(self._platform_id)
+            return sorted(set(groups))
         except Exception as exc:
             logger.warning("[Telegram] 获取群列表失败：%s", type(exc).__name__)
             return []
@@ -128,6 +142,10 @@ class TelegramAdapter(PlatformAdapter[object]):
 
         Returns:
             可确认的检测结果，缺少证据时不推断授权。
+
+        Raises:
+            ValueError: 群标识无法转换为聊天编号。
+            Exception: 机器人身份或群成员查询失败。
         """
         client = self._telegram_client
         if client is None:
@@ -155,14 +173,25 @@ class TelegramAdapter(PlatformAdapter[object]):
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 
+        Args:
+            无。
+
         Returns:
             群组或频道标识列表。
+
+        Raises:
+            RuntimeError: 注册表尚未就绪。
+            ValueError: 当前实例标识为空或注册表结构损坏。
         """
         registry = getattr(self._plugin_instance, "platform_group_registry", None)
         if registry is None:
             raise RuntimeError("群注册表未就绪")
-        groups: list[str] = await registry.get_all_group_ids(self._platform_id)
-        return list(set(groups))
+        # 旧版注册表仅提供宽松读取接口。
+        read = getattr(
+            registry, "get_telegram_directory_ids", registry.get_all_group_ids
+        )
+        groups: list[str] = await read(self._platform_id)
+        return sorted(set(groups))
 
     @property
     def _telegram_client(self) -> TelegramClientProtocol | None:

@@ -1187,6 +1187,20 @@ def generate_openapi_spec() -> dict[str, object]:
                 "get": {
                     "summary": "获取群聊和缓存概况",
                     "operationId": "getGroupDirectory",
+                    "parameters": [
+                        {
+                            "name": "view",
+                            "in": "query",
+                            "schema": {"type": "string", "enum": ["compact"]},
+                            "description": "先返回目录，按页补查缓存",
+                        },
+                        {
+                            "name": "platform",
+                            "in": "query",
+                            "schema": {"type": "string"},
+                            "description": "仅重试指定实例的轻量目录",
+                        },
+                    ],
                     "responses": {
                         "200": {
                             "description": "操作成功",
@@ -1198,6 +1212,66 @@ def generate_openapi_spec() -> dict[str, object]:
                                             "status": {"type": "string"},
                                             "data": {
                                                 "$ref": "#/components/schemas/GroupDirectory"
+                                            },
+                                        },
+                                        "required": ["status", "data"],
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
+            },
+            "/group-directory/history": {
+                "post": {
+                    "summary": "补查已发现且有授权的会话缓存",
+                    "operationId": "getGroupDirectoryHistory",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["targets"],
+                                    "properties": {
+                                        "targets": {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "maxItems": 4,
+                                            "items": {
+                                                "type": "object",
+                                                "required": ["platform", "group_id"],
+                                                "properties": {
+                                                    "platform": {"type": "string"},
+                                                    "group_id": {"type": "string"},
+                                                },
+                                            },
+                                        }
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "各会话统计结果",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "status": {"type": "string"},
+                                            "data": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "groups": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "$ref": "#/components/schemas/GroupHistorySummary"
+                                                        },
+                                                    }
+                                                },
+                                                "required": ["groups"],
                                             },
                                         },
                                         "required": ["status", "data"],
@@ -1729,6 +1803,29 @@ def generate_openapi_spec() -> dict[str, object]:
                         },
                     },
                 },
+                "GroupHistoryStatus": {
+                    "type": ["string", "null"],
+                    "enum": ["pending", "ok", "timeout", "failed", "unavailable", None],
+                },
+                "GroupHistorySummary": {
+                    "type": "object",
+                    "properties": {
+                        "platform": {"type": "string"},
+                        "group_id": {"type": "string"},
+                        "today": {"type": ["integer", "null"]},
+                        "last_at": {"type": ["number", "null"]},
+                        "history_status": {
+                            "$ref": "#/components/schemas/GroupHistoryStatus"
+                        },
+                    },
+                    "required": [
+                        "platform",
+                        "group_id",
+                        "today",
+                        "last_at",
+                        "history_status",
+                    ],
+                },
                 "GroupDirectoryItem": {
                     "type": "object",
                     "properties": {
@@ -1738,6 +1835,13 @@ def generate_openapi_spec() -> dict[str, object]:
                         "group_name": {"type": "string"},
                         "manual": {"type": "boolean"},
                         "discovered": {"type": "boolean"},
+                        "history_status": {
+                            "$ref": "#/components/schemas/GroupHistoryStatus"
+                        },
+                        "plugin_enabled": {
+                            "type": "boolean",
+                            "description": "宿主是否为该会话启用插件，旧版响应可能省略",
+                        },
                         "allowed": {"type": "boolean"},
                         "auto": {"type": ["boolean", "null"]},
                         "saving": {"type": "boolean"},
@@ -1768,6 +1872,21 @@ def generate_openapi_spec() -> dict[str, object]:
                             "type": "array",
                             "items": {
                                 "$ref": "#/components/schemas/GroupDirectoryItem"
+                            },
+                        },
+                        "issues": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "platform": {"type": "string"},
+                                    "code": {
+                                        "type": "string",
+                                        "enum": ["timeout", "failed"],
+                                    },
+                                    "hint": {"type": "string"},
+                                },
+                                "required": ["platform", "code", "hint"],
                             },
                         },
                         "failed_platforms": {

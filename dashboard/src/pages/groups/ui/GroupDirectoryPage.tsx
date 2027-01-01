@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   IconUsersGroup,
   IconMessageCircle,
@@ -8,14 +7,18 @@ import {
   IconSearch,
   IconInfoCircle,
 } from "@tabler/icons-react";
+import { DirectoryIssues } from "./DirectoryIssues";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
 import type { GroupItem } from "@/entities/group/model/types";
-import type { Command } from "@/entities/group/api/groupDirectoryApi";
 import { Button } from "@/shared/ui/button";
 import { NativeSelect } from "@/shared/ui/native-select";
+import { InlineSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
-import { useGroupDirectory, sessionKey } from "@/pages/groups/model/useGroupDirectory";
+import { useState } from "react";
+import { Pagination } from "@/shared/ui/pagination";
+import { sessionKey, usesCache, cacheFailed, pageSizes } from "@/pages/groups/model/directoryList";
+import { useGroupDirectory } from "@/pages/groups/model/useGroupDirectory";
 
 const sources = new Map([
   ["qq_official", "本地缓存"],
@@ -28,9 +31,12 @@ const sources = new Map([
   ["discord", "频道历史"],
   ["discord_bot", "频道历史"],
 ]);
-function usesCache(type: string) {
-  return ["qq_official", "qq_official_webhook", "telegram", "satori"].includes(type);
-}
+const summaryIcons = {
+  discovered: IconUsersGroup,
+  cached: IconMessageCircle,
+  automatic: IconClock,
+  analyzed: IconChartBar,
+};
 const checkTips = new Map([
   [
     "telegram",
@@ -79,6 +85,37 @@ const failures = {
 };
 const columns =
   "lg:grid lg:grid-cols-[minmax(0,2fr)_0.9fr_1.25fr_1fr_0.8fr_7rem] lg:items-center lg:gap-3";
+const rowLayout =
+  "grid grid-cols-2 items-start gap-4 border-0 border-t border-solid border-border px-5 py-4 first:border-t-0 " +
+  columns;
+
+// 复用真实行的断点和列宽，手机端按双列卡片占位。
+function DirectorySkeleton() {
+  return (
+    <div aria-hidden="true" className="loading-placeholder">
+      {Array.from({ length: 5 }, (_, index) => (
+        <div key={index} className={rowLayout}>
+          <div className="col-span-2 flex gap-2 lg:col-span-1">
+            <InlineSkeleton className="size-7 shrink-0 rounded-full" />
+            <div className="grid flex-1 grid-cols-1 gap-2 py-0.5">
+              <InlineSkeleton className="h-4 w-2/3" />
+              <InlineSkeleton className="h-3 w-4/5" />
+              <InlineSkeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+          {[false, true, true, false].map((twoLines, column) => (
+            <div key={column} className="grid gap-1 py-px lg:gap-2">
+              <InlineSkeleton className="h-3 w-16 lg:hidden" />
+              <InlineSkeleton className="h-3.5 w-14" />
+              {twoLines && <InlineSkeleton className="h-3 w-20" />}
+            </div>
+          ))}
+          <InlineSkeleton className="col-span-2 h-8 w-20 rounded-full lg:col-span-1" />
+        </div>
+      ))}
+    </div>
+  );
+}
 const clock = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit",
   day: "2-digit",
@@ -89,119 +126,147 @@ const clock = new Intl.DateTimeFormat("zh-CN", {
 interface Props {
   active: boolean;
   revision: number;
-  analyzed?: number;
   onAnalyze: (group: GroupItem) => void;
 }
 
-export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Props) {
-  const { data, loading, error, checks, check, save, saving } = useGroupDirectory(active, revision);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("");
-  const [draft, setDraft] = useState<Command>();
-  const [notice, setNotice] = useState("");
-  const rows = data?.groups ?? [];
-  const instances = Array.from(
-    new Set([...rows.map((row) => row.platform), ...(data?.qq_platforms ?? [])]),
-  );
-  const selected = instances.includes(filter) ? filter : "";
-  const showQQ = !!data?.qq_platforms.length && (!selected || data.qq_platforms.includes(selected));
-  const selectedType = rows.find((row) => row.platform === selected)?.platform_type;
-  const displayed = rows
-    .filter((row) => {
-      const result = checks[sessionKey(row)];
-      return (
-        (!selected || selected === row.platform) &&
-        [
-          row.group_id,
-          row.group_name,
-          row.platform,
-          typeof result === "object" ? result.group_name : "",
-        ].some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))
-      );
-    })
-    .sort((a, b) => (b.last_at ?? 0) - (a.last_at ?? 0));
-  const local = rows.filter((row) => row.discovered && usesCache(row.platform_type));
-  const incomplete = Boolean(data?.failed_platforms?.length);
-  const summary = [
-    {
-      title: "已发现群聊",
-      value: rows.filter((row) => row.discovered).length,
-      icon: IconUsersGroup,
-      partial: incomplete,
-    },
-    {
-      title: "今日有缓存的群",
-      value: local.length ? local.filter((row) => Number(row.today) > 0).length : undefined,
-      icon: IconMessageCircle,
-      partial: incomplete || local.some((row) => row.today === null),
-    },
-    {
-      title: "已启用自动分析",
-      value: rows.filter((row) => row.auto).length,
-      icon: IconClock,
-      partial: incomplete || rows.some((row) => row.auto === null),
-    },
-    { title: "今日分析群数", value: analyzed, icon: IconChartBar },
-  ];
-  async function submit() {
-    if (!draft) return;
-    const prefix = draft.platform + ":GroupMessage:";
-    const id = draft.group_id.trim();
-    const group_id = id.startsWith(prefix) ? id.slice(prefix.length) : id;
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(group_id) || /^\d{5,12}$/.test(group_id)) {
-      setNotice("请填写群 OpenID 或所选实例的完整会话 ID，不能使用数字群号。");
-      return;
-    }
-    try {
-      await save({ ...draft, group_id });
-      if (draft.action === "register") {
-        setFilter(draft.platform);
-        setQuery(group_id);
-      }
-      setDraft(undefined);
-    } catch {
-      setNotice("保存失败，请检查机器人连接、群名单和插件开关后重试。");
-    }
-  }
+export function GroupDirectoryPage({ active, revision, onAnalyze }: Props) {
+  const {
+    selectedKind,
+    platformNames,
+    status,
+    autoFilter,
+    sort,
+    reset,
+    anchor,
+    page,
+    pageSize,
+    pages,
+    goPage,
+    offset,
+    total,
+    issueGroups,
+    retryCount,
+    attention,
+    restricted,
+    failedChecks,
+    cacheErrors,
+    retryHistory,
+    retryInstance,
+    retrying,
+    checkedAt,
+    remaining,
+    localCount,
+    complete,
+    setComplete,
+    setKind,
+    setStatus,
+    setAuto,
+    setSort,
+    data,
+    loading,
+    initialLoading,
+    error,
+    checks,
+    check,
+    saving,
+    query,
+    setQuery,
+    setFilter,
+    draft,
+    setDraft,
+    notice,
+    setNotice,
+    rows,
+    instances,
+    selected,
+    showQQ,
+    selectedType,
+    displayed,
+    incomplete,
+    summary,
+    submit,
+  } = useGroupDirectory(active, revision);
+  const [expanded, setExpanded] = useState(false);
+  const [copyNotice, setCopyNotice] = useState("");
   return (
-    <div className="grid min-w-0 gap-5">
+    <div className="grid min-w-0 gap-3 sm:gap-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {summary.map(({ title, value, icon: Icon, partial }) => (
-          <div
-            key={title}
-            className="rounded-2xl border border-solid border-border bg-card p-4 shadow-sm"
-          >
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="rounded-lg bg-primary-soft p-1.5 text-primary-ink">
-                <Icon size={17} />
-              </span>
-              {title}
+        {summary.map(({ title, value, icon, partial, waiting }) => {
+          const Icon = summaryIcons[icon];
+          return (
+            <div
+              key={title}
+              aria-busy={waiting}
+              className="rounded-2xl border border-solid border-border bg-card p-2.5 shadow-sm sm:p-4"
+            >
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="rounded-lg bg-primary-soft p-1.5 text-primary-ink">
+                  <Icon size={17} />
+                </span>
+                {title}
+              </div>
+              <div className="mt-1 text-2xl sm:text-3xl font-semibold tabular-nums">
+                {waiting ? (
+                  <InlineSkeleton className="w-[2.5ch]" />
+                ) : value == null || (partial && !value) ? (
+                  "—"
+                ) : partial ? (
+                  "≥ " + value
+                ) : (
+                  value
+                )}
+              </div>
             </div>
-            <div className="mt-2 text-3xl font-semibold tabular-nums">
-              {!data || value == null || (partial && !value) ? "—" : partial ? "≥ " + value : value}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
-      {showQQ ? (
-        <div className="flex items-start gap-2 rounded-xl bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-ink">
-          <IconInfoCircle className="mt-0.5 shrink-0" size={19} />
-          <div>
-            QQ
-            官方机器人在成功缓存群消息后发现群聊。刚入群时，请确认该群在消息保存范围内，发一条机器人能收到的消息后刷新，或用
-            /sid 返回的群 OpenID 手动登记。
-          </div>
+      <details className="group text-sm text-muted-foreground">
+        <summary className="cursor-pointer">群聊发现与权限检测说明</summary>
+        <div className="mt-2 grid gap-2">
+          {showQQ ? (
+            <div className="flex items-start gap-2 rounded-xl bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-ink">
+              <IconInfoCircle className="mt-0.5 shrink-0" size={19} />
+              <div>
+                QQ
+                官方机器人在成功缓存群消息后发现群聊。刚入群时，请确认该群在消息保存范围内，发一条机器人能收到的消息后刷新，或用
+                /sid 返回的群 OpenID 手动登记。
+              </div>
+            </div>
+          ) : null}
+          {(!selected || !showQQ) && (
+            <div className="text-sm leading-6 text-muted-foreground">
+              {selectedType
+                ? (checkTips.get(selectedType) ?? "当前平台暂不支持检测。")
+                : "检测仅针对当前实例。Telegram 查看管理员身份或隐私模式，Discord 查看频道权限，OneBot、飞书和 Satori 最多试读一条历史。检测不会保存消息。"}
+            </div>
+          )}
         </div>
-      ) : null}
-      {(!selected || !showQQ) && (
-        <div className="text-sm leading-6 text-muted-foreground">
-          {selectedType
-            ? (checkTips.get(selectedType) ?? "当前平台暂不支持检测。")
-            : "检测仅针对当前实例。Telegram 查看管理员身份或隐私模式，Discord 查看频道权限，OneBot、飞书和 Satori 最多试读一条历史。检测不会保存消息。"}
-        </div>
+      </details>
+      {data && (attention > 0 || data.warnings.length > 0 || incomplete || retryCount > 0) && (
+        <DirectoryIssues
+          {...{
+            issueGroups,
+            attention,
+            restricted,
+            failedChecks,
+            cacheErrors,
+            retryCount,
+            retryHistory,
+            retryInstance,
+            retrying,
+            loading,
+            reset,
+            status,
+          }}
+          failedInstances={data.failed_platforms?.length ?? 0}
+          warnings={data.warnings}
+        />
       )}
-      <div className="grid items-center gap-3 sm:grid-cols-[1fr_minmax(10rem,15rem)_auto]">
-        <div className="relative">
+      <div
+        ref={anchor}
+        className="grid scroll-mt-24 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+      >
+        <div className="relative col-span-2 sm:col-span-2 lg:col-span-3">
           <IconSearch size={17} className="absolute left-3 top-3 text-muted-foreground" />
           <Input
             aria-label="搜索群聊"
@@ -211,18 +276,83 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             className="pl-10"
           />
         </div>
-        <NativeSelect
-          aria-label="筛选机器人实例"
-          value={selected}
-          onChange={(e) => setFilter(e.target.value)}
+        <Button
+          className="sm:hidden"
+          variant="outline"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
         >
-          <option value="">全部机器人实例</option>
-          {instances.map((pid) => (
-            <option key={pid} value={pid}>
-              {pid}
-            </option>
-          ))}
-        </NativeSelect>
+          {expanded ? "收起筛选" : "筛选与排序"}
+          {[selectedKind, selected, status, autoFilter, sort].filter(Boolean).length > 0
+            ? " · 已选"
+            : ""}
+        </Button>
+        <div className={expanded ? "contents" : "hidden sm:contents"}>
+          <NativeSelect
+            aria-label="筛选平台"
+            value={selectedKind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            <option value="">全部平台</option>
+            {platformNames.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="筛选机器人实例"
+            value={selected}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">全部机器人实例</option>
+            {instances.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="筛选会话状态"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">全部状态</option>
+            {[
+              "需关注",
+              "缓存异常",
+              "权限受限",
+              "检测失败",
+              "未检测",
+              "检测通过",
+              "无法确认",
+              "插件已停用",
+              "名单限制",
+            ].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="筛选自动分析"
+            value={autoFilter}
+            onChange={(e) => setAuto(e.target.value)}
+          >
+            <option value="">自动分析 · 全部</option>
+            <option>已启用</option>
+            <option>未启用</option>
+            <option>未知</option>
+          </NativeSelect>
+          <NativeSelect
+            aria-label="会话排序"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="">默认排序</option>
+            <option>最近缓存</option>
+            <option>群名</option>
+            <option>需关注优先</option>
+            <option>自动分析优先</option>
+          </NativeSelect>
+          <Button variant="ghost" onClick={() => reset()}>
+            重置筛选
+          </Button>
+        </div>
         {showQQ && data && (
           <Button
             variant="outline"
@@ -246,40 +376,107 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           {error}
         </div>
       )}
-      {data?.warnings.map((warning) => (
-        <div role="status" key={warning} className="text-sm text-destructive">
-          {warning}
+      {initialLoading && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <LoadingState
+            className="min-h-[2.375rem]"
+            slowAfterMs={3000}
+            slowMessage="仍在等待平台返回群聊列表…"
+          >
+            正在读取群聊目录…
+          </LoadingState>
+          <div aria-hidden="true" className="flex items-center gap-2">
+            <InlineSkeleton className="h-8 w-16 rounded-full" />
+            <InlineSkeleton className="w-10" />
+            <InlineSkeleton className="h-8 w-16 rounded-full" />
+          </div>
         </div>
-      ))}
+      )}
+      {data && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div role="status" className="text-muted-foreground">
+            {total > 0 && `显示 ${offset + 1}–${offset + displayed.length} 条 · `}匹配 {total} /{" "}
+            {rows.length} 个会话
+            {remaining > 0 && (
+              <div className="text-xs">
+                已查询缓存 {localCount - remaining} / {localCount}，未查部分不计入统计。
+                <button
+                  type="button"
+                  className="cursor-pointer border-0 bg-transparent text-primary-ink underline"
+                  disabled={loading}
+                  onClick={() => setComplete(!complete)}
+                >
+                  {complete ? "仅统计当前页" : "补齐全部统计"}
+                </button>
+              </div>
+            )}
+          </div>
+          {loading && <LoadingState>正在刷新…</LoadingState>}
+          {pages > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loading || page === 1}
+                onClick={() => goPage(page - 1)}
+              >
+                上一页
+              </Button>
+              <span>
+                {page} / {pages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={loading || page === pages}
+                onClick={() => goPage(page + 1)}
+              >
+                下一页
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {copyNotice && (
+        <span role="status" className="text-sm">
+          {copyNotice}
+        </span>
+      )}
       <section
-        className="min-w-0 overflow-hidden rounded-2xl border border-solid border-border bg-card text-sm"
+        className="relative min-w-0 overflow-clip rounded-2xl border border-solid border-border bg-card text-sm"
         aria-label="群聊列表"
         aria-busy={loading}
       >
-        <div className={"hidden bg-muted px-5 py-3 text-muted-foreground " + columns}>
+        <div
+          className={"sticky top-0 z-10 hidden bg-muted px-5 py-3 text-muted-foreground " + columns}
+        >
           {["群聊与实例", "消息来源", "消息接收与权限", "今日缓存", "自动分析", "操作"].map(
             (label) => (
               <span key={label}>{label}</span>
             ),
           )}
         </div>
-        {loading ? (
-          <div role="status" className="p-8 text-center">
-            正在读取群聊和缓存…
-          </div>
+        {loading && data && (
+          <LoadingState overlay aria-hidden="true">
+            正在更新群聊目录…
+          </LoadingState>
+        )}
+        {initialLoading ? (
+          <DirectorySkeleton />
         ) : data && !displayed.length ? (
           <div className="p-8 text-center text-muted-foreground">
             {rows.length
               ? "没有匹配的群聊，请调整筛选条件。"
               : incomplete
-                ? "部分群列表未能读取，请检查上方提示后刷新。"
+                ? "群列表未能读取，请展开上方提示后重试。"
                 : "暂未发现群聊。请确认插件已在目标群启用。Telegram 和 Satori 需要先成功缓存群消息。"}
           </div>
         ) : null}
-        {!loading &&
+        {data &&
           displayed.map((row) => {
             const key = sessionKey(row);
-            const result = checks[key];
+            const disabled = row.plugin_enabled === false;
+            const result = disabled ? undefined : checks[key];
             const name =
               typeof result === "object" && result.group_name !== row.group_id
                 ? result.group_name
@@ -292,13 +489,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 : undefined;
             const id = { platform: row.platform, group_id: row.group_id };
             return (
-              <article
-                key={key}
-                className={
-                  "grid grid-cols-2 items-start gap-4 border-0 border-t border-solid border-border px-5 py-4 first:border-t-0 " +
-                  columns
-                }
-              >
+              <article key={key} className={rowLayout}>
                 <div className="col-span-2 flex min-w-0 gap-2 lg:col-span-1">
                   <PlatformIcon platform={row.platform_type} className="mt-0.5 size-7" />
                   <div className="min-w-0 space-y-1">
@@ -306,7 +497,22 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                       {name === row.group_id ? "未获取群名" : name}
                     </div>
                     <div className="break-all font-mono text-xs text-muted-foreground">
-                      {row.group_id}
+                      <button
+                        type="button"
+                        title="复制群标识"
+                        aria-label={"复制群标识 " + row.group_id}
+                        className="max-w-full cursor-pointer break-all border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground hover:underline"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(row.group_id);
+                            setCopyNotice("已复制群标识");
+                          } catch {
+                            setCopyNotice("浏览器未允许复制，请选中群标识手动复制。");
+                          }
+                        }}
+                      >
+                        {row.group_id}
+                      </button>
                     </div>
                     <div className="break-all text-xs text-muted-foreground">
                       {row.platform}
@@ -322,18 +528,34 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   <span className="block text-xs text-muted-foreground lg:hidden">
                     消息接收与权限
                   </span>
-                  {row.allowed && sources.has(row.platform_type) ? (
+                  {disabled ? (
+                    <span title="请在 AstrBot 的会话配置中启用本插件">插件已停用</span>
+                  ) : row.allowed && sources.has(row.platform_type) ? (
                     <>
                       <div
                         role="status"
                         className={
-                          hint &&
-                          typeof result === "object" &&
-                          ["denied", "not_member", "auth_failed", "not_found"].includes(
-                            result.setting,
-                          )
-                            ? "text-destructive"
-                            : ""
+                          typeof result === "object"
+                            ? ["denied", "not_member", "auth_failed", "not_found"].includes(
+                                result.setting,
+                              )
+                              ? "text-destructive"
+                              : [
+                                    "privacy_on",
+                                    "only_mention",
+                                    "mention_and_context",
+                                    "timeout",
+                                    "rate_limited",
+                                    "history_empty",
+                                    "unknown",
+                                  ].includes(result.setting)
+                                ? "text-warning"
+                                : result.setting === "unsupported"
+                                  ? "text-muted-foreground"
+                                  : "text-success"
+                            : result && result !== "pending"
+                              ? "text-destructive"
+                              : "text-muted-foreground"
                         }
                       >
                         {typeof result === "object"
@@ -344,10 +566,15 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                               ? failures[result]
                               : "未检测"}
                       </div>
+                      {result && result !== "pending" && checkedAt[key] && (
+                        <div className="text-xs text-muted-foreground">
+                          检测于 {clock.format(checkedAt[key])}
+                        </div>
+                      )}
                       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
                       <button
                         type="button"
-                        disabled={result === "pending"}
+                        disabled={loading || result === "pending"}
                         className="mt-1 cursor-pointer border-0 bg-transparent p-0 text-xs text-primary-ink underline underline-offset-4"
                         onClick={() => void check({ ...id, action: "check" })}
                       >
@@ -362,10 +589,34 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 </div>
                 <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">今日缓存</span>
-                  {usesCache(row.platform_type) ? (
+                  {disabled ? (
+                    "—"
+                  ) : usesCache(row.platform_type) ? (
                     <>
                       <strong className="tabular-nums">
-                        {row.today === null ? "—" : row.today > 200 ? "200+" : row.today}
+                        {cacheFailed(row) ? (
+                          <span className="text-destructive">
+                            {row.history_status === "timeout"
+                              ? "查询超时"
+                              : row.history_status === "unavailable"
+                                ? "请刷新目录"
+                                : "统计失败"}
+                          </span>
+                        ) : row.history_status === "pending" ? (
+                          <span aria-busy="true" className="block">
+                            <span className="sr-only">正在统计缓存</span>
+                            <InlineSkeleton className="w-8" />
+                            <span className="block h-4 text-xs">
+                              <InlineSkeleton className="w-24" />
+                            </span>
+                          </span>
+                        ) : row.today === null ? (
+                          "—"
+                        ) : row.today > 200 ? (
+                          "200+"
+                        ) : (
+                          row.today
+                        )}
                       </strong>
                       {!row.saving && <div className="text-xs text-muted-foreground">缓存关闭</div>}
                       {row.last_at && (
@@ -383,21 +634,23 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">自动分析</span>
                   <span className={row.auto ? "text-success" : "text-muted-foreground"}>
-                    {!row.allowed
-                      ? "名单限制"
-                      : !row.discovered
-                        ? "仅登记"
-                        : row.auto === null
-                          ? "未知"
-                          : row.auto
-                            ? "已启用"
-                            : "未启用"}
+                    {disabled
+                      ? "未启用"
+                      : !row.allowed
+                        ? "名单限制"
+                        : !row.discovered
+                          ? "仅登记"
+                          : row.auto === null
+                            ? "未知"
+                            : row.auto
+                              ? "已启用"
+                              : "未启用"}
                   </span>
                 </div>
                 <div className="col-span-2 flex flex-wrap gap-1 lg:col-span-1">
                   <Button
                     size="sm"
-                    disabled={!row.allowed}
+                    disabled={loading || disabled || !row.allowed}
                     onClick={() => onAnalyze({ ...id, group_name: name })}
                   >
                     发起分析
@@ -405,6 +658,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   {row.manual && (
                     <Button
                       variant="ghost"
+                      disabled={loading}
                       size="sm"
                       onClick={() => {
                         setNotice("");
@@ -419,8 +673,19 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             );
           })}
       </section>
+      {data && total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          pageSizes={pageSizes}
+          disabled={loading}
+          loading={loading}
+          onChange={goPage}
+        />
+      )}
       <p className="text-xs leading-5 text-muted-foreground">
-        显示 {displayed.length} / {rows.length} 个会话。仅统计本地缓存，超过 200 条显示
+        摘要按全部已加载会话统计。仅统计本地缓存，超过 200 条显示
         200+。平台历史和频道历史在分析时读取。— 表示暂无数据，≥
         表示部分数据不可用。今日分析群数按分析记录中的群标识去重。
       </p>
