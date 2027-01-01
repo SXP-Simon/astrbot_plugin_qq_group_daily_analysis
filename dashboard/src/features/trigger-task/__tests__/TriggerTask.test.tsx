@@ -17,10 +17,12 @@ import {
   type ConnectedPlatform,
   type TriggerTaskResult,
 } from "@/entities/task/api/taskApi";
+import { fetchSeenQqGroups } from "@/entities/group/api/groupApi";
 import { fetchProviderList } from "@/entities/trace/api/traceApi";
 import { fetchReportTemplates } from "@/entities/report/api/reportApi";
 import type { GroupItem } from "@/entities/group/model/types";
 
+vi.mock("@/entities/group/api/groupApi", () => ({ fetchSeenQqGroups: vi.fn() }));
 vi.mock("@/entities/task/api/taskApi", () => ({
   fetchConnectedPlatforms: vi.fn(),
   triggerNewTask: vi.fn(),
@@ -86,6 +88,83 @@ beforeEach(() => {
     { id: "ATRI", label: "亚托莉", has_image: true },
   ]);
   vi.mocked(triggerNewTask).mockResolvedValue({ status: "ok", trace_id: "new-task" });
+});
+
+it("QQ 官方机器人使用已登记的 OpenID 提交，数字群号无法误触发", async () => {
+  vi.mocked(fetchConnectedPlatforms).mockResolvedValue([
+    { id: "official", type: "qq_official_webhook", display_name: "官方", label: "官方" },
+  ]);
+  vi.mocked(fetchSeenQqGroups).mockResolvedValue([
+    { group_id: "GROUP_OPENID", group_name: "示例", platform: "official" },
+  ]);
+  render(<Fixture />);
+  fireEvent.click(screen.getByRole("button", { name: "发起分析" }));
+  const input = await screen.findByRole("textbox", { name: "群 OpenID" });
+  fireEvent.change(input, { target: { value: "123456789" } });
+  expect(screen.getByRole("button", { name: "开始分析" })).toBeDisabled();
+  expect(screen.getByText(/数字群号无法匹配/)).toBeVisible();
+  expect(fetchSeenQqGroups).toHaveBeenCalledWith("official");
+  fireEvent.change(screen.getByRole("combobox", { name: "已登记的 QQ 群" }), {
+    target: { value: "GROUP_OPENID" },
+  });
+  expect(input).toHaveValue("GROUP_OPENID");
+  fireEvent.change(input, { target: { value: "ANOTHER" } });
+  expect(screen.getByRole("textbox", { name: "群名称（选填）" })).toHaveValue("");
+  fireEvent.change(screen.getByRole("combobox", { name: "已登记的 QQ 群" }), {
+    target: { value: "GROUP_OPENID" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "开始分析" }));
+  await waitFor(() =>
+    expect(triggerNewTask).toHaveBeenCalledWith(
+      "GROUP_OPENID",
+      "示例",
+      "official",
+      undefined,
+      undefined,
+    ),
+  );
+});
+
+it("只有一个官方实例时可直接手输尚无分析记录的 OpenID", async () => {
+  vi.mocked(fetchConnectedPlatforms).mockResolvedValue([
+    { id: "official", type: "qq_official", display_name: "官方", label: "官方" },
+  ]);
+  vi.mocked(fetchSeenQqGroups).mockResolvedValue([]);
+  render(<Fixture />);
+  fireEvent.click(screen.getByRole("button", { name: "发起分析" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "群 OpenID" }), {
+    target: { value: "NEW_OPENID" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "开始分析" }));
+  await waitFor(() =>
+    expect(triggerNewTask).toHaveBeenCalledWith("NEW_OPENID", "", "official", undefined, undefined),
+  );
+});
+
+it("切换实例后忽略旧请求，OneBot 仍可使用数字群号", async () => {
+  vi.mocked(fetchConnectedPlatforms).mockResolvedValue([
+    { id: "official", type: "qq_official", display_name: "官方", label: "官方" },
+    ...platforms,
+  ]);
+  const pending = deferred<GroupItem[]>();
+  vi.mocked(fetchSeenQqGroups).mockReturnValue(pending.promise);
+  render(<Fixture />);
+  fireEvent.click(screen.getByRole("button", { name: "发起分析" }));
+  const platform = screen.getByRole("combobox", { name: "平台" });
+  await waitFor(() => expect(platform).toBeEnabled());
+  fireEvent.change(platform, { target: { value: "official" } });
+  fireEvent.change(platform, { target: { value: "qq-main" } });
+  await act(async () =>
+    pending.resolve([{ group_id: "OLD", group_name: "其他实例", platform: "official" }]),
+  );
+  expect(screen.queryByText(/其他实例/)).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "群号 / 会话标识" }), {
+    target: { value: "123456789" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "开始分析" }));
+  await waitFor(() =>
+    expect(triggerNewTask).toHaveBeenCalledWith("123456789", "", "qq-main", undefined, undefined),
+  );
 });
 
 it("保留所有输入与指定选项，等待提交时不能重复发送或关闭，成功后恢复入口焦点", async () => {

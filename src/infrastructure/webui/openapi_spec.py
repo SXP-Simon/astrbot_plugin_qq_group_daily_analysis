@@ -1192,11 +1192,17 @@ def generate_openapi_spec() -> dict[str, object]:
                             "name": "by_session",
                             "in": "query",
                             "schema": {"type": "boolean"},
-                        }
+                        },
+                        {
+                            "name": "qq_platform_id",
+                            "in": "query",
+                            "description": "指定 QQ 官方机器人实例时，仅返回该实例已登记且有分析权限的群，忽略 by_session。",
+                            "schema": {"type": "string"},
+                        },
                     ],
                     "responses": {
                         "200": {
-                            "description": "历史群聊的标识、名称和平台实例",
+                            "description": "历史群聊或指定 QQ 官方机器人已登记群聊的标识、名称和平台实例",
                             "content": {
                                 "application/json": {
                                     "schema": {

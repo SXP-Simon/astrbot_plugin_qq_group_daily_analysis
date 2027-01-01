@@ -218,8 +218,43 @@ class TraceRoutes:
             return error_response("知晓状态未能保存，请稍后重试。", status_code=500)
 
     async def api_get_distinct_groups(self) -> WebApiResponse:
-        """获取所有有历史分析记录的群组列表（用于下拉快速筛选）"""
+        """默认按历史记录筛选群聊，指定 QQ 实例时只列出其已登记且允许分析的群。"""
         try:
+            qq_instance = request.query.get("qq_platform_id")
+            if qq_instance is not None:
+                service = self.analysis_service
+                if not service:
+                    return error_response("分析服务未初始化", status_code=503)
+                # 精确匹配实例，防止同一协议下不同机器人的群标识混用。
+                adapter = service.bot_manager.get_all_adapters().get(qq_instance)
+                if not adapter or adapter.platform_name not in (
+                    "qq_official",
+                    "qq_official_webhook",
+                ):
+                    return error_response(
+                        "请选择已连接的 QQ 官方机器人实例", status_code=400
+                    )
+                seen = await adapter.get_group_list()
+                # 历史记录只补充同实例群名，失败任务里填错的群号不能成为候选。
+                history = await asyncio.to_thread(
+                    self.trace_store.get_distinct_groups, by_session=True
+                )
+                names = {
+                    item["group_id"]: item["group_name"]
+                    for item in history
+                    if item["platform"] == qq_instance
+                }
+                options = [
+                    {
+                        "group_id": gid,
+                        "group_name": names.get(gid, gid),
+                        "platform": qq_instance,
+                    }
+                    for gid in dict.fromkeys(seen)
+                    if gid and service.is_target_allowed(gid, qq_instance)
+                ]
+                return json_response({"status": "ok", "data": options})
+
             groups = await asyncio.to_thread(
                 self.trace_store.get_distinct_groups,
                 by_session=request.query.get("by_session") == "true",

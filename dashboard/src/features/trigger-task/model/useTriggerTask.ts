@@ -74,8 +74,15 @@ export function useTriggerTask(groups: GroupItem[] = [], onSuccess?: () => void)
     inferred.current = { name: "", platform: "" };
     setOpen(true);
   };
-  const handleGroupIdChange = (value: string) => {
+  const handleGroupIdChange = (value: string, selected?: GroupItem) => {
     setGroupId(value);
+    if (selected) {
+      const name = selected.group_name === value ? "" : selected.group_name;
+      setGroupName(name);
+      setPlatform(selected.platform);
+      inferred.current = { name, platform: "" };
+      return;
+    }
     const inferPlatform = platform === "auto" || platform === inferred.current.platform;
     const platformType = connectedPlatforms.find((item) => item.id === platform)?.type ?? platform;
     const matches = groups.filter(
@@ -116,7 +123,9 @@ export function useTriggerTask(groups: GroupItem[] = [], onSuccess?: () => void)
       const response = await triggerNewTask(
         id,
         groupName.trim(),
-        platform,
+        platform === "auto" && connectedPlatforms.length === 1
+          ? connectedPlatforms[0].id
+          : platform,
         providerId === "auto" ? undefined : providerId,
         templateName === "auto" ? undefined : templateName,
       );

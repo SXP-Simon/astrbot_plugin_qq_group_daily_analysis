@@ -3438,6 +3438,8 @@ export interface operations {
         parameters: {
             query?: {
                 by_session?: boolean;
+                /** @description 指定 QQ 官方机器人实例时，仅返回该实例已登记且有分析权限的群，忽略 by_session。 */
+                qq_platform_id?: string;
             };
             header?: never;
             path?: never;
@@ -3445,7 +3447,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 历史群聊的标识、名称和平台实例 */
+            /** @description 历史群聊或指定 QQ 官方机器人已登记群聊的标识、名称和平台实例 */
             200: {
                 headers: {
                     [name: string]: unknown;
