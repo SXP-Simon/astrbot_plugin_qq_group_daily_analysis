@@ -128,6 +128,27 @@ async def test_missing_etag_does_not_complete_upload(upload_api):
 
 
 @pytest.mark.asyncio
+async def test_native_images_only_release_owned_references_after_success():
+    images = SimpleNamespace(
+        upload=AsyncMock(return_value={"url": REFERENCE, "image_id": "own"}),
+        delete=AsyncMock(side_effect=[TimeoutError(), None]),
+    )
+    adapter = QQOfficialAdapter(SimpleNamespace(images=images, platform=None))
+    with pytest.raises(ValueError):
+        await adapter.upload_markdown_image(b"invalid")
+    assert await adapter.upload_markdown_image(PNG) == REFERENCE
+    images.upload.assert_awaited_once_with(PNG, file_name="daily-analysis.png")
+    store = adapter._markdown_images
+    await store.release("![外部](qqbot-media://image/v1/other)")
+    images.delete.assert_not_called()
+    await store.release(f"![概览]({REFERENCE})")
+    assert store.pending == {REFERENCE: "own"}
+    await store.release(f"![概览]({REFERENCE})")
+    images.delete.assert_awaited_with("own")
+    assert not store.pending
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("image", [b"not png", b"\x89PNG\r\n\x1a\n" + b"x" * (10 * 1024**2)], ids=["not-png", "too-large"])
 async def test_invalid_image_does_not_call_platform(image):
     http = SimpleNamespace(request=AsyncMock())
