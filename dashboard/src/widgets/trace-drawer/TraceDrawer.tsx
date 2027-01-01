@@ -85,6 +85,14 @@ export function TraceDrawer({ traceId, open, onClose }: TraceDrawerProps) {
               {vm.notice}
             </p>
           )}
+          {!vm.loading && !trace && vm.logsError && (
+            <p role="alert" className="m-0 text-sm text-destructive">
+              {vm.logsError}
+            </p>
+          )}
+          {!vm.loading && !trace && vm.logs.length > 0 && (
+            <TraceLogViewer key={traceId} logs={vm.logs} />
+          )}
           {vm.loading ? (
             <LoadingState skeleton className="py-12 text-center text-muted-foreground">
               正在加载任务详情…

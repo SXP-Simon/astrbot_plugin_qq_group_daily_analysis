@@ -531,6 +531,9 @@ class TraceRoutes:
                     }
                 )
 
+            # 宿主桥接可能丢弃 HTTP 错误详情，只有主动请求空结果的客户端才使用 200。
+            if request.query.get("missing_ok") == "1":
+                return json_response({"status": "ok", "data": None})
             return error_response(f"Trace {trace_id} not found", status_code=404)
         except Exception as e:
             logger.error(f"查询 Trace 详情异常: {e}", exc_info=True)

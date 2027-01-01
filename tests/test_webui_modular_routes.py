@@ -177,7 +177,12 @@ async def test_trace_routes_direct(
 
     # 2. 查询不存在的 trace
     detail_res = await routes.api_get_trace_detail("non_existent_trace")
-    assert detail_res.get("status_code", 404) == 404
+    assert detail_res["status_code"] == 404
+    with patch.object(importlib.import_module(TraceRoutes.__module__), "request") as req:
+        req.query = {"missing_ok": "1"}
+        missing = await routes.api_get_trace_detail("non_existent_trace")
+    assert missing["status_code"] == 200
+    assert missing["data"] == {"status": "ok", "data": None}
 
 
 @pytest.mark.asyncio
