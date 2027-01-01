@@ -444,3 +444,15 @@ async def test_set_reaction_emoji_mapping():
     ok2 = await adapter.set_reaction("123456", "888999", "124", is_add=True)
     assert ok2 is True
     partial_msg.add_reaction.assert_called_with("📊")
+
+
+@pytest.mark.asyncio
+async def test_history_permission_denial_is_not_an_empty_channel():
+    denied = RuntimeError("forbidden")
+    denied.status = 403
+    bot = SimpleNamespace(
+        user=None, get_channel=lambda channel_id: None, fetch_channel=AsyncMock(side_effect=denied)
+    )
+    with patch("src.infrastructure.platform.adapters.discord_adapter.discord", MagicMock()):
+        with pytest.raises(RuntimeError, match="读取消息历史"):
+            await DiscordAdapter(bot).fetch_messages("42")

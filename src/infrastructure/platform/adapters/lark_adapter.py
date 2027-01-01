@@ -387,8 +387,13 @@ class LarkAdapter(PlatformAdapter[Client]):
             request.add_query("with_sender_name", "true")
             response = await self._im.message.alist(request)
             if not response.success() or response.data is None:
+                if response.code in (99991672, 99991676):
+                    self._log_profile_failure("群历史", response.code, response.msg)
+                    raise RuntimeError(
+                        f"飞书群历史读取失败（{response.code}）：权限不足，请核对已发布版本的群消息读取权限。"
+                    )
                 raise RuntimeError(
-                    f"飞书群历史读取失败（{response.code}）：{response.msg}"
+                    f"飞书群历史读取失败（{response.code}）：请核对群标识、入群状态和应用配置。"
                 )
             page = response.data
             for message in page.items or []:

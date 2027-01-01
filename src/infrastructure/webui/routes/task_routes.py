@@ -279,7 +279,7 @@ class TaskRoutes:
         )
 
     def _failure_message(self, reason: str, platform: str) -> str:
-        """为 QQ 官方机器人查空任务提供重新选群的指引，保留其他平台的错误信息。
+        """根据实际实例说明查空原因和下一步操作，保留未识别的错误详情。
 
         Args:
             reason: 分析服务返回的失败原因。
@@ -288,17 +288,33 @@ class TaskRoutes:
         Returns:
             写入本次 WebUI 任务详情的说明。
         """
-        if reason == "no_messages" and self.analysis_service:
-            adapter = self.analysis_service.bot_manager.get_all_adapters().get(platform)
-            if adapter and adapter.platform_name in (
-                "qq_official",
-                "qq_official_webhook",
-            ):
-                return (
-                    "所选时间内没有读到这个群的本地消息。QQ 官方机器人按群 OpenID 读取记录。"
-                    "续跑会沿用原标识。如果填的是数字群号，请点击「发起分析」，选择原机器人和已登记的群。"
-                )
-        return reason
+        if reason != "no_messages":
+            return {
+                "below_threshold": "有效消息数量未达到分析阈值，请扩大时间范围或检查阈值设置。",
+                "muted": "机器人当前被禁言，请检查群内发言权限。",
+                "llm_analysis_failed": "模型分析失败，请检查模型配置和任务日志。",
+                "unknown": "分析未完成，请查看任务日志。",
+            }.get(reason, reason)
+        service = self.analysis_service
+        adapter = (
+            service.bot_manager.get_all_adapters().get(platform) if service else None
+        )
+        kind = adapter.get_platform_name() if adapter else ""
+        if kind in ("qq_official", "qq_official_webhook"):
+            return (
+                "所选时间内没有读到本地消息。请核对群 OpenID、消息接收权限和保存范围。"
+                "续跑会沿用原标识。若填了数字群号，请在「群聊管理」选择原机器人和群，重新发起分析。"
+            )
+        hint = {
+            "telegram": "请确认机器人能收到群消息，检查隐私模式和消息保存范围。",
+            "satori": "本地和远程历史都没有返回可用记录，请检查消息保存范围、连接及远端历史支持。",
+            "onebot": "请核对群号，并确认协议端支持 get_group_msg_history。",
+            "aiocqhttp": "请核对群号，并确认协议端支持 get_group_msg_history。",
+            "lark": "请确认飞书机器人仍在群内，并核对应用的群消息读取权限。",
+            "discord": "请确认选择的是文字频道，并检查「查看频道」和「读取消息历史」权限。",
+            "discord_bot": "请确认选择的是文字频道，并检查「查看频道」和「读取消息历史」权限。",
+        }.get(kind, "请检查机器人连接、群标识和分析时间范围。")
+        return f"所选时间内没有读到可分析的消息。{hint}"
 
     async def _run_triggered_task(
         self,
@@ -396,7 +412,7 @@ class TaskRoutes:
                     await asyncio.to_thread(
                         trace_ctx.finish,
                         event=TaskEvent.CANCEL,
-                        error_message="Task cancelled",
+                        error_message="任务已取消",
                     )
                 except RuntimeError as transition_error:
                     logger.info(f"取消收尾时任务已由并发事件收敛: {transition_error}")

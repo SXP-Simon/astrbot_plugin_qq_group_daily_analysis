@@ -140,7 +140,13 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
                 try:
                     channel = await client.fetch_channel(channel_id)
                 except Exception as e:
-                    logger.debug(f"拉取 Discord 频道 {group_id} 失败: {e}")
+                    if getattr(e, "status", None) == 403:
+                        raise
+                    logger.debug(
+                        "拉取 Discord 频道失败：频道=%s，原因=%s",
+                        group_id,
+                        type(e).__name__,
+                    )
                     return []
 
             # 验证权限：确保支持历史消息流
@@ -192,7 +198,21 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
             return messages
 
         except Exception as e:
-            logger.error(f"Discord fetch_messages failed: {e}", exc_info=True)
+            if getattr(e, "status", None) == 403:
+                logger.warning(
+                    "Discord 历史读取被拒绝：实例=%s，频道=%s，请核对查看频道和读取消息历史权限。",
+                    self._platform_id,
+                    group_id,
+                )
+                raise RuntimeError(
+                    "Discord 拒绝读取该频道（403），请检查「查看频道」和「读取消息历史」权限。"
+                ) from e
+            logger.error(
+                "Discord 群历史读取异常：频道=%s，原因=%s",
+                group_id,
+                type(e).__name__,
+                exc_info=True,
+            )
             return []
 
     def _convert_message(
