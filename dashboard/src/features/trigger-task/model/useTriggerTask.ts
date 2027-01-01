@@ -176,6 +176,11 @@ export function useTriggerTask(groups: GroupItem[] = [], onSuccess?: () => void)
     templatesError,
     refreshTemplates,
     handleOpen,
+    handleOpenGroup: (group: GroupItem) => {
+      if (pending.current) return;
+      handleOpen();
+      handleGroupIdChange(group.group_id, group);
+    },
     handleClose: () => {
       if (!pending.current) setOpen(false);
     },

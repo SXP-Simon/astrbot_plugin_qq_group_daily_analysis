@@ -14,7 +14,7 @@ import time
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from urllib.parse import urlparse
 
 from ....domain.repositories.bot_client_protocol import TelegramClientProtocol
@@ -55,6 +55,13 @@ TELEGRAM_AVATAR_NEGATIVE_CACHE_MAX_SIZE = 1024
 
 # 以文档形式发送图片时允许沿用的图片后缀，其余情况回退 .png。
 _IMAGE_DOCUMENT_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
+
+
+@runtime_checkable
+class _TelegramIdentity(Protocol):
+    """可按需查看自身隐私设置的 Telegram 客户端。"""
+
+    async def get_me(self) -> object: ...
 
 
 class TelegramAdapter(PlatformAdapter[object]):
@@ -106,45 +113,55 @@ class TelegramAdapter(PlatformAdapter[object]):
         return TELEGRAM_CAPABILITIES
 
     async def get_group_list(self) -> list[str]:
+        """保留调度入口的空列表回退。"""
+        try:
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.warning("[Telegram] 获取群列表失败：%s", type(exc).__name__)
+            return []
+
+    async def check_group_access(self, group_id: str) -> str:
+        """核对当前机器人的群成员身份与全局隐私模式，不能证明消息已送达。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
         """
-        获取群组列表
+        client = self._telegram_client
+        if client is None:
+            return "unknown"
+        if not isinstance(client, _TelegramIdentity):
+            return "unsupported"
+        identity = await client.get_me()
+        bot_id = getattr(identity, "id", None)
+        if not isinstance(bot_id, int):
+            return "unknown"
+        # 只有成员查询使用父群 ID，目录和任务仍以完整话题标识隔离。
+        chat_id, _ = self._parse_group_id(group_id)
+        membership = await client.get_chat_member(chat_id=int(chat_id), user_id=bot_id)
+        if membership.status in ("left", "kicked"):
+            return "not_member"
+        if membership.status in ("creator", "administrator"):
+            return "administrator"
+        if membership.status != "member":
+            return "unknown"
+        privacy_disabled = getattr(identity, "can_read_all_group_messages", None)
+        if privacy_disabled is True:
+            return "privacy_off"
+        return "privacy_on" if privacy_disabled is False else "unknown"
 
-        Telegram Bot API 不支持直接获取群列表。
-        因此这里尝试结合多种策略：
-        1. 尝试调用 API (如果未来支持)
-        2. 回退：从插件的 KV 存储中获取已知群组 (需注入插件实例)
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
+
+        Returns:
+            群组或频道标识列表。
         """
-        groups: list[str] = []
-
-        # 1. 尝试 API (目前 python-telegram-bot 不支持直接列出所有 chat)
-        # 如果 client 有扩展方法或未来支持，可在此实现
-
-        # 2. 回退：使用 KV 注册表
-        if not groups and self._plugin_instance:
-            registry = getattr(self._plugin_instance, "platform_group_registry", None)
-            if registry is not None:
-                # 先取方法再调用：只有「接口不存在/被改名」才算契约错误；
-                # 方法内部抛出的 AttributeError 应落到普通 KV 失败路径，避免误导排查方向。
-                get_all_group_ids = getattr(registry, "get_all_group_ids", None)
-                if get_all_group_ids is None:
-                    logger.error(
-                        "[Telegram] 群注册表缺少 get_all_group_ids 接口，群发现不可用"
-                    )
-                else:
-                    try:
-                        kv_groups = await get_all_group_ids(self._platform_id)
-                    except Exception as e:
-                        logger.warning(f"[Telegram] KV 回退获取群列表失败: {e}")
-                    else:
-                        if kv_groups:
-                            groups.extend(kv_groups)
-                            logger.debug(
-                                f"[Telegram] 通过 KV 回退获取到 {len(kv_groups)} 个群组"
-                            )
-
-        if not groups:
-            logger.debug("[Telegram] 无法获取群列表 (API不支持且无KV记录)")
-
+        registry = getattr(self._plugin_instance, "platform_group_registry", None)
+        if registry is None:
+            raise RuntimeError("群注册表未就绪")
+        groups: list[str] = await registry.get_all_group_ids(self._platform_id)
         return list(set(groups))
 
     @property

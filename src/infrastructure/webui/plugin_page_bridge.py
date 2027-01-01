@@ -24,6 +24,7 @@ from .routes import (
 )
 from .routes.comic_routes import ComicRoutes
 from .routes.config_routes import config_key_to_folder, sanitize_path_segment
+from .routes.group_directory_routes import GroupDirectoryRoutes
 from .routes.group_plan_routes import GroupPlanRoutes
 from .routes.managed_file_routes import ManagedFileRoutes
 from .routes.managed_record_routes import ManagedRecordRoutes
@@ -96,6 +97,9 @@ class PluginPageWebUIBridge:
             active_task_manager=self.active_task_manager,
             analysis_service=self.analysis_service,
             report_dispatcher=self.report_dispatcher,
+        )
+        self.directory_routes = GroupDirectoryRoutes(
+            auto_scheduler, context, self.task_routes
         )
         self.group_plan_routes = GroupPlanRoutes(
             auto_scheduler, context, self.task_routes
@@ -243,6 +247,18 @@ class PluginPageWebUIBridge:
                 self.trace_routes.api_get_analytics_trends,
                 ["GET"],
                 "Get time-series trends with hour/day granularity and provider breakdowns",
+            ),
+            (
+                f"/{PLUGIN_NAME}/group-directory",
+                self.directory_routes.list_groups,
+                ["GET"],
+                "查询群聊目录和缓存概况",
+            ),
+            (
+                f"/{PLUGIN_NAME}/group-directory/manage",
+                self.directory_routes.manage,
+                ["POST"],
+                "登记 QQ 群聊或检测指定实例的消息接收与读取能力",
             ),
             (
                 f"/{PLUGIN_NAME}/groups",

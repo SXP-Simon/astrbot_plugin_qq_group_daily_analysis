@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { IconUsersGroup } from "@tabler/icons-react";
+import { GroupDirectoryPage } from "@/pages/groups/ui/GroupDirectoryPage";
 import LayoutDashboard from "kubai-icons-react/line/icons/layout-dashboard";
 import Layers from "kubai-icons-react/line/icons/layers";
 import ChartColumnIncreasing from "kubai-icons-react/line/icons/chart-column-increasing";
@@ -194,7 +196,7 @@ export const App: React.FC = () => {
     activeTabRef.current = key;
     navigate(key);
     // 总览和日志按需同步；历史列表保留分页与选择，更新由用户确认。
-    if (key === "overview") {
+    if (key === "overview" || key === "groups") {
       overviewVM.refresh(true);
     } else if (key === "logs") {
       logsVM.refresh(true);
@@ -216,6 +218,19 @@ export const App: React.FC = () => {
           }}
           onOpenTrigger={triggerVM.handleOpen}
           onViewTrace={handleViewTrace}
+        />
+      ),
+    },
+    {
+      key: "groups",
+      label: "群聊管理",
+      icon: <IconUsersGroup size={20} />,
+      children: (
+        <GroupDirectoryPage
+          active={activeTab === "groups"}
+          revision={metadataRevision}
+          analyzed={overviewVM.metrics?.today_active_groups}
+          onAnalyze={triggerVM.handleOpenGroup}
         />
       ),
     },

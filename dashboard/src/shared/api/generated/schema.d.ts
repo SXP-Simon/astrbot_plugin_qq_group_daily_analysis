@@ -742,6 +742,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/group-directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取群聊和缓存概况 */
+        get: operations["getGroupDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/group-directory/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记、移除或检测群聊 */
+        post: operations["manageGroupDirectory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/groups": {
         parameters: {
             query?: never;
@@ -1308,6 +1342,32 @@ export interface components {
             primary_id: string | null;
             fallback_ids: string[];
             providers: components["schemas"]["HostLlmProvider"][];
+        };
+        GroupDirectoryItem: {
+            platform: string;
+            platform_type: string;
+            group_id: string;
+            group_name: string;
+            manual: boolean;
+            discovered: boolean;
+            allowed: boolean;
+            auto: boolean | null;
+            saving: boolean;
+            /** @description 今日缓存数量，201 表示超过 200，空值表示未读取 */
+            today: number | null;
+            last_at: number | null;
+        };
+        GroupDirectory: {
+            groups: components["schemas"]["GroupDirectoryItem"][];
+            failed_platforms?: string[];
+            qq_platforms: string[];
+            warnings: string[];
+        };
+        GroupDirectoryCommand: {
+            /** @enum {string} */
+            action: "register" | "remove" | "check";
+            platform: string;
+            group_id: string;
         };
         GroupItem: {
             group_id: string;
@@ -3429,6 +3489,62 @@ export interface operations {
                     "application/json": {
                         status?: string;
                         data?: components["schemas"]["AnalyticsTrendsResponse"];
+                    };
+                };
+            };
+        };
+    };
+    getGroupDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 操作成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                        data: components["schemas"]["GroupDirectory"];
+                    };
+                };
+            };
+        };
+    };
+    manageGroupDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupDirectoryCommand"];
+            };
+        };
+        responses: {
+            /** @description 操作成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                        data: {
+                            saved: boolean;
+                        } | {
+                            /** @enum {string} */
+                            setting: "all" | "only_mention" | "mention_and_context" | "history_available" | "history_empty" | "channel_allowed" | "privacy_on" | "privacy_off" | "administrator" | "denied" | "not_member" | "rate_limited" | "not_found" | "auth_failed" | "timeout" | "unknown" | "unsupported";
+                            group_name: string;
+                        };
                     };
                 };
             };

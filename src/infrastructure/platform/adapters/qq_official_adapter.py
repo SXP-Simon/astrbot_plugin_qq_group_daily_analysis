@@ -687,14 +687,97 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
             self._group_info_cache[target_id] = (time.monotonic() + ttl, result)
             return result
 
+    async def get_group_receive_setting(self, group_id: str) -> str:
+        """查询当前机器人在指定群的消息接收设置，不通过是否收到过消息推断。
+
+        Args:
+            group_id: 此机器人对应的群 OpenID。
+
+        Returns:
+            QQ 返回的群消息接收模式。
+
+        Raises:
+            RuntimeError: 客户端不可用或 QQ 未返回可识别的设置。
+            TimeoutError: 请求超时。
+        """
+        groups = getattr(self.bot, "groups", None)
+        method: object = getattr(groups, "bot_state", None)
+        async with asyncio.timeout(6):
+            response: object
+            if callable(method):
+                pending = cast("_GroupInfoQuery", method)(group_openid=group_id)
+                response = await pending if is_object_awaitable(pending) else pending
+            else:
+                http: BotHttp | None = getattr(
+                    getattr(self.bot, "api", None), "_http", None
+                )
+                if http is None:
+                    raise RuntimeError("QQ 客户端未提供群状态查询")
+                from botpy.http import Route
+
+                class GroupStateRoute(Route):
+                    DOMAIN = "api.bot.qq.com"
+
+                response = await http.request(
+                    GroupStateRoute(
+                        "GET",
+                        "/v2/groups/{group_openid}/bot_state",
+                        group_openid=quote(group_id, safe=""),
+                    )
+                )
+        if is_string_mapping(response) and is_string_mapping(response.get("data")):
+            response = response["data"]
+        if is_string_mapping(response):
+            setting = response.get("recv_msg_setting")
+            if isinstance(setting, str) and setting in (
+                "all",
+                "only_mention",
+                "mention_and_context",
+            ):
+                return setting
+        raise RuntimeError("QQ 未返回可识别的消息接收设置")
+
     async def get_group_list(self) -> list[str]:
-        if isinstance(self._plugin_instance, PluginHostProtocol):
-            try:
-                res = await self._plugin_instance.get_seen_group_ids(self.platform_id)
-                return list(res)
-            except Exception as exc:
-                logger.warning("[QQOfficial] 获取已见群列表失败: %s", exc)
-        return []
+        """保留调度入口的空列表回退。"""
+        try:
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.warning("[QQOfficial] 获取群列表失败：%s", type(exc).__name__)
+            return []
+
+    async def check_group_access(self, group_id: str) -> str:
+        """查询本群的官方消息接收模式。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        try:
+            return await self.get_group_receive_setting(group_id)
+        except Exception as exc:
+            # 新 SDK 暴露 HTTP 状态，旧 botpy 只提供专用异常类型。
+            status = getattr(exc, "status", None)
+            if status == 403 or type(exc).__name__ == "ForbiddenError":
+                return "denied"
+            if status == 429 or type(exc).__name__ == "SequenceNumberError":
+                return "rate_limited"
+            if status == 404 or type(exc).__name__ == "NotFoundError":
+                return "not_found"
+            if status == 401 or type(exc).__name__ == "AuthenticationFailedError":
+                return "auth_failed"
+            raise
+
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
+
+        Returns:
+            群组或频道标识列表。
+        """
+        if not isinstance(self._plugin_instance, PluginHostProtocol):
+            raise RuntimeError("群注册表未就绪")
+        return list(await self._plugin_instance.get_seen_group_ids(self.platform_id))
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
         return []

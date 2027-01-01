@@ -140,7 +140,13 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
                 try:
                     channel = await client.fetch_channel(channel_id)
                 except Exception as e:
-                    logger.debug(f"拉取 Discord 频道 {group_id} 失败: {e}")
+                    if getattr(e, "status", None) == 403:
+                        raise
+                    logger.debug(
+                        "拉取 Discord 频道失败：频道=%s，原因=%s",
+                        group_id,
+                        type(e).__name__,
+                    )
                     return []
 
             # 验证权限：确保支持历史消息流
@@ -192,7 +198,21 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
             return messages
 
         except Exception as e:
-            logger.error(f"Discord fetch_messages failed: {e}", exc_info=True)
+            if getattr(e, "status", None) == 403:
+                logger.warning(
+                    "Discord 历史读取被拒绝：实例=%s，频道=%s，请核对查看频道和读取消息历史权限。",
+                    self._platform_id,
+                    group_id,
+                )
+                raise RuntimeError(
+                    "Discord 拒绝读取该频道（403），请检查「查看频道」和「读取消息历史」权限。"
+                ) from e
+            logger.error(
+                "Discord 群历史读取异常：频道=%s，原因=%s",
+                group_id,
+                type(e).__name__,
+                exc_info=True,
+            )
             return []
 
     def _convert_message(
@@ -586,21 +606,56 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
             return None
 
     async def get_group_list(self) -> list[str]:
-        """列出机器人所在服务器中所有可访问的文本频道 ID。"""
-        if not discord:
+        """保留调度入口的空列表回退。"""
+        try:
+            return await self.get_directory_groups()
+        except Exception as exc:
+            logger.warning("[Discord] 获取群列表失败：%s", type(exc).__name__)
             return []
 
-        try:
-            client = self._discord_client
-            if not client:
-                return []
-            channel_ids: list[str] = []
-            for guild in client.guilds:
-                for channel in guild.text_channels:
-                    channel_ids.append(str(channel.id))
-            return channel_ids
-        except Exception:
-            return []
+    async def check_group_access(self, group_id: str) -> str:
+        """核对机器人在指定频道的查看与读取历史权限。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        client = self._discord_client
+        if client is None:
+            return "unknown"
+        channel = client.get_channel(int(group_id))
+        if channel is None:
+            return "unknown"
+        member = getattr(getattr(channel, "guild", None), "me", None)
+        resolver = getattr(channel, "permissions_for", None)
+        if not callable(resolver) or member is None:
+            return "unsupported"
+        permissions = resolver(member)
+        view = getattr(permissions, "view_channel", None)
+        history = getattr(permissions, "read_message_history", None)
+        if view is False or history is False:
+            return "denied"
+        return "channel_allowed" if view is True and history is True else "unknown"
+
+    async def get_directory_groups(self) -> list[str]:
+        """读取当前实例的群列表，查询失败时向管理页传递异常。
+
+        Returns:
+            群组或频道标识列表。
+        """
+        client = self._discord_client if discord else None
+        if not client:
+            raise RuntimeError("Discord 客户端未就绪")
+        ready = getattr(client, "is_ready", None)
+        if callable(ready) and ready() is False:
+            raise RuntimeError("Discord 尚未完成首次连接")
+        return [
+            str(channel.id)
+            for guild in client.guilds
+            for channel in guild.text_channels
+        ]
 
     async def get_member_list(self, group_id: str) -> list[UnifiedMember]:
         """

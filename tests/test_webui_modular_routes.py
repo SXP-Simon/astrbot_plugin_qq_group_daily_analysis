@@ -176,8 +176,12 @@ async def test_qq_group_options_are_scoped_to_registered_allowed_sessions(mock_t
             assert (await routes.api_get_distinct_groups())["status_code"] == 400
     other.get_group_list.assert_not_called()
     tasks = TaskRoutes(mock_trace_store, mock_active_mgr, service)
+    qq.get_platform_name.return_value = "qq_official"
+    other.get_platform_name.return_value = "aiocqhttp"
     assert "OpenID" in tasks._failure_message("no_messages", "qq-a")
-    assert tasks._failure_message("no_messages", "other") == "no_messages"
+    assert "get_group_msg_history" in tasks._failure_message("no_messages", "other")
+    assert "OpenID" not in tasks._failure_message("no_messages", "other")
+    assert tasks._failure_message("保留原始原因", "other") == "保留原始原因"
 
 
 @pytest.mark.asyncio

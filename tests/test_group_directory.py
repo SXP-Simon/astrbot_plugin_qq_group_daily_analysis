@@ -1,0 +1,253 @@
+"""群目录的会话隔离、授权与 QQ 接收设置。"""
+
+from datetime import UTC, datetime
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from src.infrastructure.platform.adapters.qq_official_adapter import QQOfficialAdapter
+from src.infrastructure.webui.routes import group_directory_routes as directory
+
+
+@pytest.mark.asyncio
+async def test_qq_state_is_explicit_and_unknown_is_not_all():
+    query = AsyncMock(return_value={"data": {"recv_msg_setting": "only_mention"}})
+    adapter = QQOfficialAdapter(NS(platform=None, groups=NS(bot_state=query)))
+    assert await adapter.get_group_receive_setting("gid") == "only_mention"
+    query.assert_awaited_once_with(group_openid="gid")
+    query.return_value = {"allow_proactive_msg": True}
+    with pytest.raises(RuntimeError):
+        await adapter.get_group_receive_setting("gid")
+
+    class SequenceNumberError(RuntimeError):
+        """旧版 botpy 用此类型表示 HTTP 429，没有 status 属性。"""
+
+    query.side_effect = SequenceNumberError("rate limit")
+    assert await adapter.check_group_access("gid") == "rate_limited"
+
+
+@pytest.mark.asyncio
+async def test_manual_entry_never_becomes_a_discovery_or_schedule():
+    kv = {}
+    plugin = NS(
+        get_kv_data=AsyncMock(side_effect=kv.get),
+        put_kv_data=AsyncMock(side_effect=kv.__setitem__),
+    )
+    qq = QQOfficialAdapter(
+        NS(
+            platform=None,
+            groups=NS(
+                bot_state=AsyncMock(return_value={"recv_msg_setting": "all"}),
+                get=AsyncMock(return_value={}),
+            ),
+        )
+    )
+    qq.get_directory_groups = AsyncMock(return_value=[])
+    other = NS(
+        check_group_access=AsyncMock(return_value="privacy_on"),
+        get_platform_name=lambda: "telegram",
+        get_directory_groups=AsyncMock(return_value=["shared"]),
+    )
+    manager = NS(
+        plugin_instance=plugin,
+        get_all_adapters=lambda: {"qq": qq, "tg": other},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    service = NS(
+        bot_manager=manager,
+        is_target_allowed=lambda gid, pid: gid != "blocked",
+        config_manager=NS(should_save_group_history=lambda *a: True),
+    )
+    store = NS(
+        get_distinct_groups=lambda **kw: [
+            {"group_id": "shared", "group_name": "技术群", "platform": "tg"}
+        ]
+    )
+    history = AsyncMock(return_value=[NS(created_at=datetime.now(UTC))] * 201)
+    plans = NS(
+        loaded=True,
+        load_error=None,
+        resolve=lambda *a, **kw: NS(
+            allowed=True, auto=True, paused=False, times=["20:00"], volume=False
+        ),
+    )
+    routes = directory.GroupDirectoryRoutes(
+        NS(plans=plans),
+        NS(message_history_manager=NS(get=history)),
+        NS(analysis_service=service, trace_store=store),
+    )
+
+    async def run(action, platform="qq", gid="shared"):
+        with patch.object(directory, "request") as req:
+            req.json = AsyncMock(
+                return_value={"action": action, "platform": platform, "group_id": gid}
+            )
+            return await routes.manage()
+
+    assert (await run("register", gid="12345678"))["status_code"] == 400
+    assert (await run("register", gid="blocked"))["status_code"] == 403
+    assert (await run("register", "tg"))["status_code"] == 400
+    assert (await run("check", "tg", "unseen"))["status_code"] == 400
+    assert (await run("check", "tg", "blocked"))["status_code"] == 403
+    other.check_group_access.assert_not_awaited()
+    assert (await run("check", "tg"))["data"]["data"]["setting"] == "privacy_on"
+    assert (await run("check"))["status_code"] == 400
+    assert (await run("register"))["status_code"] == 200
+    assert (await run("check"))["data"]["data"]["setting"] == "all"
+    manual, discovered = (await routes.list_groups())["data"]["data"]["groups"]
+    assert manual["manual"] and not manual["discovered"] and not manual["auto"]
+    assert manual["today"] is None and manual["group_name"] == "shared"
+    assert (
+        discovered["today"] == 201
+        and discovered["auto"]
+        and discovered["group_name"] == "技术群"
+    )
+    history.assert_awaited_once()
+    assert (await run("remove"))["status_code"] == 200
+    history.side_effect = TimeoutError
+    data = (await routes.list_groups())["data"]["data"]
+    assert data["warnings"] and len(data["groups"]) == 1
+    assert data["groups"][0]["today"] is None
+
+
+@pytest.mark.asyncio
+async def test_remote_channels_do_not_read_or_count_local_history():
+    from src.infrastructure.platform.adapters.discord_adapter import DiscordAdapter
+
+    adapter = DiscordAdapter(NS())
+    history = AsyncMock()
+    manager = NS(
+        get_all_adapters=lambda: {"dc": adapter},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(message_history_manager=NS(get=history)),
+        NS(
+            analysis_service=NS(bot_manager=manager, is_target_allowed=lambda *a: True),
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    with patch.object(
+        adapter, "get_directory_groups", AsyncMock(return_value=["channel"])
+    ):
+        data = (await routes.list_groups())["data"]["data"]
+    assert data["groups"][0]["platform_type"] == "discord"
+    assert data["groups"][0]["today"] is None and not data["warnings"]
+    history.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_directory_distinguishes_empty_group_list_from_adapter_failure():
+    from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
+
+    query = AsyncMock(return_value={"data": {"group_list": []}})
+    adapter = OneBotAdapter(NS(call_action=query))
+    manager = NS(get_all_adapters=lambda: {"ob": adapter})
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(),
+        NS(
+            analysis_service=NS(bot_manager=manager),
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    assert not (await routes.list_groups())["data"]["data"]["warnings"]
+    query.return_value = {"status": "failed", "data": []}
+    assert (await routes.list_groups())["data"]["data"]["failed_platforms"] == ["ob"]
+    query.side_effect = TimeoutError
+    assert "超时" in (await routes.list_groups())["data"]["data"]["warnings"][0]
+    assert await adapter.get_group_list() == []
+
+
+@pytest.mark.asyncio
+async def test_history_probe_requires_actual_records_and_never_returns_content():
+    from src.infrastructure.platform.adapters.onebot_adapter import OneBotAdapter
+    from src.infrastructure.platform.adapters.satori_adapter import SatoriAdapter
+    from src.infrastructure.platform.adapters.lark_adapter import LarkAdapter
+
+    query = AsyncMock(return_value={"messages": []})
+    one = OneBotAdapter(NS(call_action=query))
+    one._driver_detected = True
+    assert await one.check_group_access("123") == "history_empty"
+    query.return_value = {"messages": [{"message_id": 1, "message": "私密内容"}]}
+    assert await one.check_group_access("123") == "history_available"
+    query.return_value = {"status": "failed", "messages": []}
+    assert await one.check_group_access("123") == "unknown"
+    satori = SatoriAdapter(NS())
+    assert await satori.check_group_access("channel") == "unsupported"
+    satori.bot.send_http_request = AsyncMock(
+        return_value={"data": [{"id": "a", "content": "私密内容"}]}
+    )
+    assert await satori.check_group_access("channel") == "history_available"
+    history = AsyncMock(return_value=NS(code=99991672))
+    lark = LarkAdapter(NS(im=NS(v1=NS(message=NS(alist=history)))))
+    assert await lark.check_group_access("oc_test") == "denied"
+
+
+@pytest.mark.asyncio
+async def test_membership_and_channel_checks_do_not_claim_delivery():
+    from src.infrastructure.platform.adapters.discord_adapter import DiscordAdapter
+    from src.infrastructure.platform.adapters.telegram_adapter import TelegramAdapter
+
+    tg = TelegramAdapter(NS())
+    tg._cached_client = NS(
+        get_me=AsyncMock(return_value=NS(id=1)),
+        get_chat_member=AsyncMock(return_value=NS(status="member")),
+    )
+    assert await tg.check_group_access("-10") == "unknown"
+    tg._cached_client.get_me.return_value.can_read_all_group_messages = False
+    assert await tg.check_group_access("-10") == "privacy_on"
+    tg._cached_client.get_chat_member.return_value.status = "administrator"
+    assert await tg.check_group_access("-10#42") == "administrator"
+    tg._cached_client.get_chat_member.assert_awaited_with(chat_id=-10, user_id=1)
+    permission = NS(view_channel=True, read_message_history=False)
+    channel = NS(guild=NS(me=NS()), permissions_for=lambda _: permission)
+    dc = DiscordAdapter(NS(get_channel=lambda _: channel, user=None))
+    assert await dc.check_group_access("55") == "denied"
+    permission.read_message_history = True
+    assert await dc.check_group_access("55") == "channel_allowed"
+
+
+@pytest.mark.asyncio
+async def test_discord_directory_waits_for_client_cache_and_supports_legacy_client():
+    from src.infrastructure.platform.adapters import discord_adapter
+
+    client = NS(user=None, guilds=[], is_ready=lambda: False)
+    adapter = discord_adapter.DiscordAdapter(client)
+    with patch.object(discord_adapter, "discord", NS()):
+        with pytest.raises(RuntimeError, match="首次连接"):
+            await adapter.get_directory_groups()
+        del client.is_ready
+        assert await adapter.get_directory_groups() == []
+
+
+@pytest.mark.asyncio
+async def test_legacy_quart_request_is_scoped_and_never_overrides_native_proxy():
+    from src.infrastructure.webui import web_compat
+
+    quart = pytest.importorskip("quart")
+    app = quart.Quart(__name__)
+    payload = {"platform": "tg", "group_id": "-100#42", "action": "check"}
+    async with app.test_request_context(
+        "/?qq_platform_id=bot",
+        method="POST",
+        json=payload,
+        headers={"Accept-Encoding": "gzip"},
+    ):
+        with patch.object(web_compat, "_real_request", None):
+            assert web_compat.request.query["qq_platform_id"] == "bot"
+            assert await web_compat.request.json() == payload
+            large = {"text": "x" * 70000}
+            with patch.object(web_compat, "_real_json_response", None):
+                response = await app.make_response(
+                    web_compat.json_response(large, compress=True)
+                )
+                assert (await response.get_json())["data"] == large
+        with patch.object(
+            web_compat, "_real_request", NS(query={"qq_platform_id": "native"})
+        ):
+            assert web_compat.request.query["qq_platform_id"] == "native"
+    with patch.object(web_compat, "_real_request", None):
+        assert web_compat.request.query == {}

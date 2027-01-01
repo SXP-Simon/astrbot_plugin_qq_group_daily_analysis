@@ -387,8 +387,13 @@ class LarkAdapter(PlatformAdapter[Client]):
             request.add_query("with_sender_name", "true")
             response = await self._im.message.alist(request)
             if not response.success() or response.data is None:
+                if response.code in (99991672, 99991676):
+                    self._log_profile_failure("群历史", response.code, response.msg)
+                    raise RuntimeError(
+                        f"飞书群历史读取失败（{response.code}）：权限不足，请核对已发布版本的群消息读取权限。"
+                    )
                 raise RuntimeError(
-                    f"飞书群历史读取失败（{response.code}）：{response.msg}"
+                    f"飞书群历史读取失败（{response.code}）：请核对群标识、入群状态和应用配置。"
                 )
             page = response.data
             for message in page.items or []:
@@ -508,6 +513,38 @@ class LarkAdapter(PlatformAdapter[Client]):
         uid = bot.get("open_id") if is_string_mapping(bot) else None
         if isinstance(uid, str) and uid.startswith("ou_"):
             self._open_id = uid
+
+    async def check_group_access(self, group_id: str) -> str:
+        """试读一条飞书群历史，丢弃内容并区分权限不足和空结果。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        request = (
+            ListMessageRequest.builder()
+            .container_id_type("chat")
+            .container_id(group_id)
+            .sort_type("ByCreateTimeDesc")
+            .page_size(1)
+            .build()
+        )
+        response = await self._im.message.alist(request)
+        if response.code in (99991672, 99991676):
+            return "denied"
+        if not response.success() or response.data is None:
+            logger.warning(
+                "飞书历史检测失败：实例=%s，错误码=%s", self.platform_id, response.code
+            )
+            return "unknown"
+        items = response.data.items
+        if items is None:
+            return "unknown"
+        if not items:
+            return "history_empty"
+        return "history_available" if items[0].message_id else "unknown"
 
     async def get_group_list(self) -> list[str]:
         """分页列出当前机器人所在的全部群聊。
