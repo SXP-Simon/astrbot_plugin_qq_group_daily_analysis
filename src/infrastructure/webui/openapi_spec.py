@@ -1183,6 +1183,94 @@ def generate_openapi_spec() -> dict[str, object]:
                     },
                 }
             },
+            "/group-directory": {
+                "get": {
+                    "summary": "获取群聊和缓存概况",
+                    "operationId": "getGroupDirectory",
+                    "responses": {
+                        "200": {
+                            "description": "操作成功",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "status": {"type": "string"},
+                                            "data": {
+                                                "$ref": "#/components/schemas/GroupDirectory"
+                                            },
+                                        },
+                                        "required": ["status", "data"],
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
+            },
+            "/group-directory/manage": {
+                "post": {
+                    "summary": "登记、移除或检测群聊",
+                    "operationId": "manageGroupDirectory",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GroupDirectoryCommand"
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "操作成功",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "status": {"type": "string"},
+                                            "data": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "saved": {"type": "boolean"}
+                                                        },
+                                                        "required": ["saved"],
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "setting": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "all",
+                                                                    "only_mention",
+                                                                    "mention_and_context",
+                                                                ],
+                                                            },
+                                                            "group_name": {
+                                                                "type": "string"
+                                                            },
+                                                        },
+                                                        "required": [
+                                                            "setting",
+                                                            "group_name",
+                                                        ],
+                                                    },
+                                                ]
+                                            },
+                                        },
+                                        "required": ["status", "data"],
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
+            },
             "/groups": {
                 "get": {
                     "summary": "Get distinct groups list",
@@ -1626,6 +1714,64 @@ def generate_openapi_spec() -> dict[str, object]:
                             "items": {"$ref": "#/components/schemas/HostLlmProvider"},
                         },
                     },
+                },
+                "GroupDirectoryItem": {
+                    "type": "object",
+                    "properties": {
+                        "platform": {"type": "string"},
+                        "platform_type": {"type": "string"},
+                        "group_id": {"type": "string"},
+                        "group_name": {"type": "string"},
+                        "manual": {"type": "boolean"},
+                        "discovered": {"type": "boolean"},
+                        "allowed": {"type": "boolean"},
+                        "auto": {"type": ["boolean", "null"]},
+                        "saving": {"type": "boolean"},
+                        "today": {
+                            "type": ["integer", "null"],
+                            "description": "今日缓存数量，201 表示超过 200，空值表示未读取",
+                        },
+                        "last_at": {"type": ["number", "null"]},
+                    },
+                    "required": [
+                        "platform",
+                        "platform_type",
+                        "group_id",
+                        "group_name",
+                        "manual",
+                        "discovered",
+                        "allowed",
+                        "auto",
+                        "saving",
+                        "today",
+                        "last_at",
+                    ],
+                },
+                "GroupDirectory": {
+                    "type": "object",
+                    "properties": {
+                        "groups": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/GroupDirectoryItem"
+                            },
+                        },
+                        "qq_platforms": {"type": "array", "items": {"type": "string"}},
+                        "warnings": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["groups", "qq_platforms", "warnings"],
+                },
+                "GroupDirectoryCommand": {
+                    "type": "object",
+                    "properties": {
+                        "action": {
+                            "type": "string",
+                            "enum": ["register", "remove", "check"],
+                        },
+                        "platform": {"type": "string"},
+                        "group_id": {"type": "string"},
+                    },
+                    "required": ["action", "platform", "group_id"],
                 },
                 "GroupItem": {
                     "type": "object",

@@ -1,0 +1,303 @@
+"""按平台实例查看群发现、接收设置和本地消息，不改动调度目标。"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from collections import deque
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Literal, TypedDict
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from ....shared.type_guards import is_string_mapping
+from ....utils.logger import logger
+from ...platform.adapters.qq_official_adapter import QQOfficialAdapter
+from ..web_compat import WebApiResponse, error_response, json_response, request
+
+if TYPE_CHECKING:
+    from astrbot.api.star import Context
+
+    from ...scheduler.auto_scheduler import AutoScheduler
+    from .task_routes import TaskRoutes
+
+
+class DirectoryCommand(BaseModel):
+    """只允许在精确的 QQ 实例上操作单个群。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["register", "remove", "check"]
+    platform: str = Field(min_length=1, max_length=256)
+    group_id: str = Field(min_length=1, max_length=128)
+
+
+class DirectoryEntry(TypedDict):
+    """会话和本地历史概要，不返回聊天内容。"""
+
+    platform: str
+    platform_type: str
+    group_id: str
+    group_name: str
+    manual: bool
+    discovered: bool
+    allowed: bool
+    auto: bool | None
+    saving: bool
+    today: int | None
+    last_at: float | None
+
+
+class GroupDirectoryRoutes:
+    """使用独立的手动登记簿，避免把输入的标识直接加入定时任务。"""
+
+    _KEY = "qq_directory_manual_v1"
+
+    def __init__(
+        self, scheduler: AutoScheduler | None, context: Context, tasks: TaskRoutes
+    ):
+        self.scheduler = scheduler
+        self.context = context
+        self.tasks = tasks
+        self._lock = asyncio.Lock()
+        self._checks: dict[str, deque[float]] = {}
+        self._reads = asyncio.Semaphore(4)
+
+    async def _manual(self) -> dict[str, object]:
+        """返回仅用于展示的登记记录副本，避免原地修改宿主缓存。"""
+        service = self.tasks.analysis_service
+        plugin = service.bot_manager.plugin_instance if service else None
+        if not plugin:
+            raise ValueError("群聊登记服务尚未就绪")
+        raw = await plugin.get_kv_data(self._KEY, {})
+        if not is_string_mapping(raw):
+            raise ValueError("手动登记记录格式异常，请检查插件数据")
+        return dict(raw)
+
+    async def _history(self, row: DirectoryEntry, midnight: float) -> None:
+        """仅取最近 201 条记录判断今日数量下限和最近缓存时间。"""
+        try:
+            async with asyncio.timeout(6), self._reads:
+                records = await self.context.message_history_manager.get(
+                    platform_id=row["platform"],
+                    user_id=row["group_id"],
+                    page=1,
+                    page_size=201,
+                )
+            # 宿主 SQLite 以 UTC 写入，读回的时间可能不带时区。
+            times = [
+                (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)).timestamp()
+                for stamp in (record.created_at for record in records)
+            ]
+            row["today"] = sum(ts >= midnight for ts in times)
+            row["last_at"] = max(times, default=None)
+        except Exception as exc:
+            logger.debug(
+                "读取群缓存概况失败：平台=%s，原因=%s",
+                row["platform"],
+                type(exc).__name__,
+            )
+
+    async def list_groups(self) -> WebApiResponse:
+        """列出已发现的群及手动登记，分别标明分析许可、计划和消息缓存。
+
+        Returns:
+            仅有群标识和汇总信息的目录，单个平台读取失败时保留其他实例。
+        """
+        service = self.tasks.analysis_service
+        if not service:
+            return error_response("分析服务尚未就绪", status_code=503)
+        try:
+            manager = service.bot_manager
+            adapters = manager.get_all_adapters()
+            discovered: set[tuple[str, str]] = set()
+            warnings: list[str] = []
+            manual: dict[str, object] = {}
+            if any(
+                isinstance(adapter, QQOfficialAdapter) for adapter in adapters.values()
+            ):
+                try:
+                    manual = await self._manual()
+                except Exception as exc:
+                    warnings.append("手动登记暂时无法读取，已保留自动发现的群聊。")
+                    logger.warning("读取手动登记失败：%s", type(exc).__name__)
+
+            async def collect(pid: str) -> None:
+                try:
+                    async with asyncio.timeout(5):
+                        ids = await adapters[pid].get_group_list()
+                    discovered.update((pid, gid) for gid in ids if gid)
+                except Exception as exc:
+                    warnings.append(f"{pid} 的群列表读取失败")
+                    logger.warning(
+                        "群列表读取失败：平台=%s，原因=%s", pid, type(exc).__name__
+                    )
+
+            await asyncio.gather(*(collect(pid) for pid in adapters))
+            saved: set[tuple[str, str]] = set()
+            for sid in manual:
+                pid, sep, gid = sid.partition(":GroupMessage:")
+                if sep and gid and isinstance(adapters.get(pid), QQOfficialAdapter):
+                    saved.add((pid, gid))
+            try:
+                history = await asyncio.to_thread(
+                    self.tasks.trace_store.get_distinct_groups, by_session=True
+                )
+            except Exception as exc:
+                history = []
+                warnings.append("历史群名暂时无法读取，已显示群标识。")
+                logger.warning("读取历史群名失败：%s", type(exc).__name__)
+            names = {
+                (item["platform"], item["group_id"]): item["group_name"]
+                for item in history
+            }
+            now = datetime.now()
+            midnight = now.replace(
+                hour=0, minute=0, second=0, microsecond=0
+            ).timestamp()
+            plans = self.scheduler.plans if self.scheduler else None
+            rows: list[DirectoryEntry] = []
+            for pid, gid in sorted(discovered | saved):
+                sid = f"{pid}:GroupMessage:{gid}"
+                if not manager.is_plugin_enabled(pid, group_id=gid):
+                    continue
+                allowed = service.is_target_allowed(gid, pid)
+                seen = (pid, gid) in discovered
+                auto: bool | None = None
+                if plans and plans.loaded and not plans.load_error:
+                    decision = plans.resolve(sid, now, for_volume=True)
+                    auto = (
+                        seen
+                        and allowed
+                        and decision.allowed
+                        and decision.auto
+                        and (
+                            (not decision.paused and bool(decision.times))
+                            or decision.volume
+                        )
+                    )
+                rows.append(
+                    DirectoryEntry(
+                        platform=pid,
+                        platform_type=adapters[pid].platform_name,
+                        group_id=gid,
+                        group_name=names.get((pid, gid), gid),
+                        manual=(pid, gid) in saved,
+                        discovered=seen,
+                        allowed=allowed,
+                        auto=auto,
+                        saving=service.config_manager.should_save_group_history(
+                            sid, gid
+                        ),
+                        today=None,
+                        last_at=None,
+                    )
+                )
+            await asyncio.gather(
+                *(
+                    self._history(row, midnight)
+                    for row in rows
+                    if row["discovered"] and row["allowed"]
+                )
+            )
+            if any(
+                row["today"] is None and row["discovered"] and row["allowed"]
+                for row in rows
+            ):
+                warnings.append("部分群的缓存统计暂时不可用，请刷新重试。")
+            return json_response(
+                {
+                    "status": "ok",
+                    "data": {
+                        "groups": rows,
+                        "qq_platforms": [
+                            pid
+                            for pid, adapter in adapters.items()
+                            if isinstance(adapter, QQOfficialAdapter)
+                        ],
+                        "warnings": warnings,
+                    },
+                }
+            )
+        except Exception as exc:
+            logger.warning("读取群聊目录失败：%s", type(exc).__name__)
+            return error_response("群聊目录暂时不可用，请稍后刷新", status_code=500)
+
+    async def manage(self) -> WebApiResponse:
+        """登记、移除手动登记或按需查询 QQ 消息接收设置。
+
+        Returns:
+            操作回执。权限不足或接口暂不可用时不推断接收设置。
+        """
+        try:
+            cmd = DirectoryCommand.model_validate(await request.json())
+            pid, gid = cmd.platform, cmd.group_id
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", gid) or re.fullmatch(
+                r"[0-9]{5,12}", gid
+            ):
+                raise ValueError("请填写群 OpenID，可在目标群发送 /sid 查看")
+            service = self.tasks.analysis_service
+            if not service:
+                raise ValueError("分析服务尚未就绪")
+            manager = service.bot_manager
+            adapter = manager.get_all_adapters().get(pid)
+            if not isinstance(adapter, QQOfficialAdapter):
+                raise ValueError("请选择已连接的 QQ 官方机器人实例")
+            sid = f"{pid}:GroupMessage:{gid}"
+            if cmd.action != "remove" and not service.is_target_allowed(gid, pid):
+                return error_response(
+                    "当前群未获分析授权，请检查基础名单和宿主插件开关", status_code=403
+                )
+            if cmd.action == "check":
+                if (
+                    sid not in await self._manual()
+                    and gid not in await adapter.get_group_list()
+                ):
+                    raise ValueError("请先登记该群或等待收到群消息")
+                now = time.monotonic()
+                recent = self._checks.setdefault(pid, deque())
+                while recent and recent[0] <= now - 60:
+                    recent.popleft()
+                if len(recent) >= 30:
+                    return error_response("该实例检测频繁，请稍后再试", status_code=429)
+                recent.append(now)
+                try:
+                    setting = await adapter.get_group_receive_setting(gid)
+                except Exception as exc:
+                    logger.warning(
+                        "QQ 群接收设置查询失败：实例=%s，原因=%s。请核对群 OpenID、机器人是否仍在群内及接口权限。",
+                        pid,
+                        type(exc).__name__,
+                    )
+                    return error_response(
+                        "无法确认接收设置，请核对群 OpenID、机器人是否在群内及接口权限。",
+                        status_code=502,
+                    )
+                info = await adapter.get_group_info(gid)
+                return json_response(
+                    {
+                        "status": "ok",
+                        "data": {
+                            "setting": setting,
+                            "group_name": info.group_name if info else gid,
+                        },
+                    }
+                )
+            async with self._lock:
+                plugin = manager.plugin_instance
+                if not plugin:
+                    raise ValueError("群聊登记服务尚未就绪")
+                entries = await self._manual()
+                if cmd.action == "register":
+                    entries[sid] = True
+                else:
+                    entries.pop(sid, None)
+                await plugin.put_kv_data(self._KEY, entries)
+            return json_response({"status": "ok", "data": {"saved": True}})
+        except ValidationError:
+            return error_response("请检查平台、操作类型和群 OpenID", status_code=400)
+        except ValueError as exc:
+            return error_response(str(exc), status_code=400)
+        except Exception as exc:
+            logger.warning("操作群聊目录失败：%s", type(exc).__name__)
+            return error_response("操作失败，请刷新群聊目录", status_code=500)
