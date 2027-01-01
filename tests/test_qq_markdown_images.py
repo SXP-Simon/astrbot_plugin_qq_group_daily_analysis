@@ -1,5 +1,6 @@
 """验证官方素材直传、同条图文消息和配额释放边界。"""
 
+import asyncio
 import hashlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -116,6 +117,61 @@ async def test_failed_markdown_retains_full_text_and_releases_material(upload_ap
     assert await adapter.send_text_report("GROUP", f"![概览]({reference})\n正文", "完整统计与正文")
     adapter.send_text.assert_awaited_once_with("GROUP", "完整统计与正文")
     assert calls[-1][0] == "DELETE"
+
+
+@pytest.mark.asyncio
+async def test_stopped_report_releases_only_its_upload_before_delivery():
+    from src.application.handlers.analysis_command_handler import AnalysisCommandHandler, AnalysisStoppedError
+    from src.infrastructure.reporting.markdown_materials import markdown_image_scope
+
+    other = "qqbot-media://image/v1/other"
+    images = SimpleNamespace(
+        upload=AsyncMock(side_effect=[
+            {"url": other, "image_id": "other"},
+            {"url": REFERENCE, "image_id": "cancelled"},
+        ]),
+        delete=AsyncMock(),
+    )
+    adapter = QQOfficialAdapter(SimpleNamespace(images=images, platform=None))
+    adapter.send_text_report = AsyncMock()
+    stopped = asyncio.Event()
+
+    async def generate(*args, summary_image_uploader, **kwargs):
+        assert await summary_image_uploader(PNG) == REFERENCE
+        stopped.set()
+        return f"![概览]({REFERENCE})", "正文"
+
+    handler = object.__new__(AnalysisCommandHandler)
+    handler.report_generator = SimpleNamespace(generate_markdown_report=generate)
+    handler.html_render = AsyncMock()
+    async with markdown_image_scope(adapter) as upload:
+        assert await upload(PNG) == other
+        with pytest.raises(AnalysisStoppedError):
+            await handler.send_text_reports(
+                "group", {}, True, adapter, SimpleNamespace(refresh=stopped.is_set, wait=stopped.wait)
+            )
+        adapter.send_text_report.assert_not_called()
+        images.delete.assert_awaited_once_with("cancelled")
+        assert adapter._markdown_images.pending == {other: "other"}
+    images.delete.assert_awaited_with("other")
+    assert not adapter._markdown_images.pending
+
+
+@pytest.mark.asyncio
+async def test_failed_delivery_cleanup_retries_once_at_scope_exit():
+    from src.infrastructure.reporting.markdown_materials import markdown_image_scope
+
+    images = SimpleNamespace(
+        upload=AsyncMock(return_value={"url": REFERENCE, "image_id": "own"}),
+        delete=AsyncMock(side_effect=[TimeoutError(), None]),
+    )
+    adapter = QQOfficialAdapter(SimpleNamespace(images=images, platform=None))
+    adapter._send_text_report_chunks = AsyncMock(return_value=True)
+    async with markdown_image_scope(adapter) as upload:
+        assert await upload(PNG) == REFERENCE
+        assert await adapter.send_text_report("group", f"![概览]({REFERENCE})")
+    assert images.delete.await_count == 2
+    assert not adapter._markdown_images.pending
 
 
 @pytest.mark.asyncio

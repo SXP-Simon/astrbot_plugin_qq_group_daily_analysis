@@ -11,14 +11,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from ...domain.repositories.platform_adapter_repository import (
-    MarkdownImageSupportProtocol,
-)
 from ...shared.constants import AnalysisStage
 from ...shared.trace_context import TraceContext, strip_control_characters
 from ...shared.type_guards import is_object_list, is_string_mapping
 from ...utils.logger import logger
 from .html_renderer import bind_group_html_renderer
+from .markdown_materials import markdown_image_scope
 from .report_identity import report_identity
 from .report_image import save_report_image
 
@@ -638,86 +636,93 @@ class ReportDispatcher:
             return False
         is_qq_official = self._is_qq_official(platform_id)
         adapter = self.message_sender.bot_manager.get_adapter(platform_id)
-        fallback_report = None
-        if is_qq_official:
-            (
-                text_report,
-                fallback_report,
-            ) = await self.report_generator.generate_markdown_report(
-                analysis_result,
-                bind_group_html_renderer(self._html_render_func, group_id, platform_id),
-                mention_style="qq",
-                summary_image_uploader=adapter.upload_markdown_image
-                if isinstance(adapter, MarkdownImageSupportProtocol)
-                else None,
-            )
-        elif self._uses_shared_markdown_report(platform_id):
-            # 支持富文本 Markdown 但无 QQ @ 提及能力的平台（如 Telegram / Discord）走通用 Markdown 排版（身份降级为昵称）
-            (
-                text_report,
-                _,
-            ) = await self.report_generator.generate_markdown_report(
-                analysis_result, mention_style="name"
-            )
-        else:
-            text_report = self.report_generator.generate_text_report(analysis_result)
-        # 尝试通过适配器发送文本报告
-        logger.debug(f"[分发器] 正在尝试通过适配器发送文本报告。群: {group_id}")
-
-        async with (
-            trace_ctx.span_async(
-                AnalysisStage.DISPATCH_REPORT,
-                {
-                    "platform": platform_id or "auto",
-                    "group_id": group_id,
-                    "formats": ["text"],
-                    "format": "text",
-                },
-            )
-            if trace_ctx
-            else nullcontext()
-        ) as dispatch_span:
-            sent = False
-            await self._begin_delivery(group_id, platform_id, "text")
-            try:
-                if adapter:
-                    if is_qq_official:
-                        sent = bool(
-                            await adapter.send_text_report(
-                                group_id,
-                                text_report,
-                                fallback_content=fallback_report,
-                            )
-                        )
-                    else:
-                        sent = bool(
-                            await adapter.send_text_report(group_id, text_report)
-                        )
-                if not sent and not (adapter and adapter.get_platform_name() == "lark"):
-                    sent = bool(
-                        await self.message_sender.send_text(
-                            group_id,
-                            f"📊 每日群聊分析报告：\n\n{text_report}",
-                            platform_id,
-                        )
-                    )
-            except Exception as e:
-                logger.error(
-                    f"[分发器] 发送文本报告最终失败。群: {group_id}, 错误: {e}"
+        async with markdown_image_scope(
+            adapter if is_qq_official else None
+        ) as uploader:
+            fallback_report = None
+            if is_qq_official:
+                (
+                    text_report,
+                    fallback_report,
+                ) = await self.report_generator.generate_markdown_report(
+                    analysis_result,
+                    bind_group_html_renderer(
+                        self._html_render_func, group_id, platform_id
+                    ),
+                    mention_style="qq",
+                    summary_image_uploader=uploader,
                 )
-                sent = False
+            elif self._uses_shared_markdown_report(platform_id):
+                # 支持富文本 Markdown 但无 QQ @ 提及能力的平台（如 Telegram / Discord）走通用 Markdown 排版（身份降级为昵称）
+                (
+                    text_report,
+                    _,
+                ) = await self.report_generator.generate_markdown_report(
+                    analysis_result, mention_style="name"
+                )
+            else:
+                text_report = self.report_generator.generate_text_report(
+                    analysis_result
+                )
+            # 尝试通过适配器发送文本报告
+            logger.debug(f"[分发器] 正在尝试通过适配器发送文本报告。群: {group_id}")
 
-            if dispatch_span:
-                dispatch_span.setdefault("payload", {}).update(
+            async with (
+                trace_ctx.span_async(
+                    AnalysisStage.DISPATCH_REPORT,
                     {
                         "platform": platform_id or "auto",
+                        "group_id": group_id,
                         "formats": ["text"],
                         "format": "text",
-                        "success": bool(sent),
-                        "text_sent": bool(sent),
-                    }
+                    },
                 )
-            return sent
+                if trace_ctx
+                else nullcontext()
+            ) as dispatch_span:
+                sent = False
+                await self._begin_delivery(group_id, platform_id, "text")
+                try:
+                    if adapter:
+                        if is_qq_official:
+                            sent = bool(
+                                await adapter.send_text_report(
+                                    group_id,
+                                    text_report,
+                                    fallback_content=fallback_report,
+                                )
+                            )
+                        else:
+                            sent = bool(
+                                await adapter.send_text_report(group_id, text_report)
+                            )
+                    if not sent and not (
+                        adapter and adapter.get_platform_name() == "lark"
+                    ):
+                        sent = bool(
+                            await self.message_sender.send_text(
+                                group_id,
+                                f"📊 每日群聊分析报告：\n\n{text_report}",
+                                platform_id,
+                            )
+                        )
+                except Exception as e:
+                    logger.error(
+                        f"[分发器] 发送文本报告最终失败。群: {group_id}, 错误: {e}"
+                    )
+                    sent = False
+
+                if dispatch_span:
+                    dispatch_span.setdefault("payload", {}).update(
+                        {
+                            "platform": platform_id or "auto",
+                            "formats": ["text"],
+                            "format": "text",
+                            "success": bool(sent),
+                            "text_sent": bool(sent),
+                        }
+                    )
+                return sent
 
     # ================================================================
     # 图片报告上传到群文件 / 群相册（仅 QQ 平台 image 格式）
