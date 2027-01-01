@@ -410,6 +410,15 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
                 self._markdown_images = QQMarkdownImages(http)
         return await self._markdown_images.upload(image)
 
+    async def release_markdown_image(self, reference: str) -> None:
+        """清理本次报告生成时上传的素材，已释放的引用会被忽略。
+
+        Args:
+            reference: 当前机器人上传后返回的素材引用。
+        """
+        if self._markdown_images is not None:
+            await self._markdown_images.release_reference(reference)
+
     async def _send_text_report_chunks(
         self,
         group_id: str,

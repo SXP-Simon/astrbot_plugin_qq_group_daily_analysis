@@ -22,11 +22,11 @@ from astrbot.api.message_components import File
 from ...domain.repositories.platform_adapter_repository import (
     GroupAlbumSupportProtocol,
     GroupFileSupportProtocol,
-    MarkdownImageSupportProtocol,
     PlatformAdapterProtocol,
 )
 from ...domain.value_objects.task_event import TaskEvent
 from ...infrastructure.reporting.html_renderer import bind_group_html_renderer
+from ...infrastructure.reporting.markdown_materials import markdown_image_scope
 from ...infrastructure.reporting.report_identity import report_identity
 from ...infrastructure.reporting.report_image import save_report_image
 from ...shared.constants import PLUGIN_NAME, AnalysisStage
@@ -721,32 +721,35 @@ class AnalysisCommandHandler:
         """
         if stop_request is not None and stop_request.refresh():
             raise AnalysisStoppedError
-        fallback: str | None = None
-        if is_qq_official:
-            text, fallback = await self._await_with_stop(
-                self.report_generator.generate_markdown_report(
-                    analysis_result,
-                    bind_group_html_renderer(
-                        self.html_render, group_id, adapter.platform_id
+        async with markdown_image_scope(
+            adapter if is_qq_official else None
+        ) as uploader:
+            fallback: str | None = None
+            if is_qq_official:
+                text, fallback = await self._await_with_stop(
+                    self.report_generator.generate_markdown_report(
+                        analysis_result,
+                        bind_group_html_renderer(
+                            self.html_render, group_id, adapter.platform_id
+                        ),
+                        mention_style="qq",
+                        summary_image_uploader=uploader,
                     ),
-                    mention_style="qq",
-                    summary_image_uploader=adapter.upload_markdown_image
-                    if isinstance(adapter, MarkdownImageSupportProtocol)
-                    else None,
-                ),
-                stop_request,
+                    stop_request,
+                )
+            else:
+                text = self.report_generator.generate_text_report(analysis_result)
+            if stop_request is not None and stop_request.refresh():
+                raise AnalysisStoppedError
+            if not is_qq_official and not text.strip():
+                return
+            sent = (
+                await adapter.send_text_report(
+                    group_id, text, fallback_content=fallback
+                )
+                if is_qq_official
+                else await adapter.send_text_report(group_id, text)
             )
-        else:
-            text = self.report_generator.generate_text_report(analysis_result)
-        if stop_request is not None and stop_request.refresh():
-            raise AnalysisStoppedError
-        if not is_qq_official and not text.strip():
-            return
-        sent = (
-            await adapter.send_text_report(group_id, text, fallback_content=fallback)
-            if is_qq_official
-            else await adapter.send_text_report(group_id, text)
-        )
         if not sent:
             raise RuntimeError(
                 f"群 {group_id} 的文本报告投递失败，请查看同一任务的发送回执"

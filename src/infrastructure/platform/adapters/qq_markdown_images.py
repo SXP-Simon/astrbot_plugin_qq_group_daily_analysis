@@ -82,28 +82,40 @@ class QQMarkdownImages:
         references = set(
             re.findall(r"\((qqbot-media://image/v1/[A-Za-z0-9_-]+)\)", content)
         )
-        for reference, image_id in tuple(self.pending.items()):
-            if reference not in references:
-                continue
-            try:
-                async with asyncio.timeout(5):
-                    if isinstance(self.http, QQImageClient):
-                        await self.http.delete(image_id)
-                    else:
-                        result = await self.http.request(
-                            _material_route(
-                                "DELETE",
-                                f"/v2/media-images/{quote(image_id, safe='')}/delete",
-                            )
+        for reference in references:
+            await self.release_reference(reference)
+
+    async def release_reference(self, reference: str) -> None:
+        """按引用释放当前实例的素材，重复清理不触发第二次删除。
+
+        Args:
+            reference: 已上传的素材引用。
+        """
+        image_id = self.pending.pop(reference, None)
+        if image_id is None:
+            return
+        try:
+            async with asyncio.timeout(5):
+                if isinstance(self.http, QQImageClient):
+                    await self.http.delete(image_id)
+                else:
+                    result = await self.http.request(
+                        _material_route(
+                            "DELETE",
+                            f"/v2/media-images/{quote(image_id, safe='')}/delete",
                         )
-                        if not isinstance(result, dict):
-                            raise ValueError("QQ 图片素材删除未确认成功")
-                self.pending.pop(reference, None)
-            except Exception as exc:
-                logger.warning(
-                    "[QQOfficial] 报告图片素材清理失败，暂时保留: %s",
-                    type(exc).__name__,
-                )
+                    )
+                    if not isinstance(result, dict):
+                        raise ValueError("QQ 图片素材删除未确认成功")
+        except asyncio.CancelledError:
+            self.pending.setdefault(reference, image_id)
+            raise
+        except Exception as exc:
+            self.pending.setdefault(reference, image_id)
+            logger.warning(
+                "[QQOfficial] 报告图片素材清理失败，暂时保留: %s",
+                type(exc).__name__,
+            )
 
 
 async def _upload_botpy(http: BotHttp, image: bytes) -> object:

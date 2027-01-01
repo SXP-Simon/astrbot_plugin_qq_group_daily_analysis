@@ -27,6 +27,15 @@ class MarkdownImageSupportProtocol(Protocol):
 
 
 @runtime_checkable
+class MarkdownImageCleanupProtocol(MarkdownImageSupportProtocol, Protocol):
+    """支持在报告发送前被取消时按上传引用清理素材。"""
+
+    async def release_markdown_image(self, reference: str) -> None:
+        """仅释放由当前适配器上传且尚未清理的引用。"""
+        ...
+
+
+@runtime_checkable
 class PlatformAdapterProtocol(Protocol):
     """跨平台适配器标准行为协议。"""
 
