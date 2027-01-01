@@ -174,6 +174,48 @@ async def test_native_routes_and_command_buttons(preview, raw, path, params, v2)
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("raw", "method", "target"), [
+    ({"group_openid": "group"}, "send_group", "group"),
+    ({}, "send_c2c", "requester"),
+    ({"channel_id": "channel", "guild_id": "guild"}, "send_channel", "channel"),
+    ({"name": "DIRECT_MESSAGE_CREATE", "channel_id": "channel", "guild_id": "dm"}, "send_dm", "dm"),
+])
+async def test_native_preview_without_botpy(preview, monkeypatch, raw, method, target):
+    handler, event, _ = preview
+    monkeypatch.setitem(sys.modules, "botpy.http", None)
+    monkeypatch.setitem(sys.modules, "botpy.types.message", None)
+    send = AsyncMock(return_value={"id": "reply"})
+    event.bot = SimpleNamespace(messages=SimpleNamespace(**{method: send}))
+    event.message_obj.raw_message = SimpleNamespace(**raw)
+    chat = method in {"send_group", "send_c2c"}
+    image = "![原图](https://example.org/image.png)" if chat else ""
+    assert await handler._send_native_preview(event, "示例", 0, 2, 7, image, comic=chat)
+    assert send.await_count == 1 and send.await_args.args == (target,)
+    payload = send.await_args.kwargs
+    assert payload["msg_id"] == "incoming"
+    if chat:
+        assert payload["msg_seq"] == 7 and payload["msg_type"] == 2
+        assert payload["markdown"]["force_verify_image_resource"]
+    else:
+        assert "msg_seq" not in payload and "msg_type" not in payload
+    buttons = payload["keyboard"]["content"]["rows"][0]["buttons"]
+    assert len(buttons) == (2 if chat else 3)
+    assert all(b["action"]["permission"]["specify_user_ids"] == ["requester"] for b in buttons)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", [304023, 304024])
+async def test_pending_channel_audit_does_not_resend_or_fall_back(preview, code):
+    handler, event, _ = preview
+    send = AsyncMock(return_value={"code": code, "data": {"audit_id": "pending"}})
+    event.bot = SimpleNamespace(messages=SimpleNamespace(send_channel=send))
+    event.message_obj.raw_message = SimpleNamespace(channel_id="channel")
+    await handler.handle_view_templates(event, "qq", ["scrapbook"])
+    send.assert_awaited_once()
+    assert [item.kind for item in event.sent] == ["image"]
+
+
+@pytest.mark.asyncio
 async def test_button_permission_failure_retries_only_markdown(preview):
     handler, event, request = preview
     request.side_effect = [RuntimeError("没有按钮权限"), {"id": "reply"}]
