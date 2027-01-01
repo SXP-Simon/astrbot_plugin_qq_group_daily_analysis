@@ -1,6 +1,7 @@
 import inspect
 import logging
 import os
+from types import SimpleNamespace
 
 from src.infrastructure.logging.plugin_log_buffer import (
     PluginLogBuffer,
@@ -107,3 +108,20 @@ def test_stacklevel_keeps_function_and_line_on_same_business_frame(monkeypatch):
 def test_missing_frame_does_not_prevent_logging(monkeypatch):
     monkeypatch.setattr(inspect, "currentframe", lambda: None)
     assert logger_module._extract_caller() == (None, None)
+
+
+def test_log_task_link_requires_an_explicit_or_bound_trace(monkeypatch):
+    buffer = PluginLogBuffer()
+    monkeypatch.setattr(logger_module, "global_log_buffer", buffer)
+    context = logger_module.TraceContext
+    monkeypatch.setattr(context, "current", lambda: None)
+    logger_module.logger.debug("[default_123] 缓存消息，提及 abcd1234")
+    items, _ = buffer.query()
+    assert items[0]["trace_id"] is None
+    assert not buffer.get_trace_logs("abcd1234")
+
+    monkeypatch.setattr(context, "current", lambda: SimpleNamespace(trace_id="abcd1234"))
+    logger_module.logger.info("分析开始")
+    assert len(buffer.get_trace_logs("abcd1234")) == 1
+    entry = buffer.record_log("INFO", "独立任务", trace_id="manual_42")
+    assert entry.trace_id == "manual_42"

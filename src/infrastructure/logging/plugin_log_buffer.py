@@ -178,7 +178,7 @@ class PluginLogBuffer:
         msecs = int((now - int(now)) * 1000)
         full_time_str = f"{time_str}.{msecs:03d}"
 
-        # 解析 TraceID：优先从参数取，其次从 TraceContext 上下文取，最后从日志文本中提取
+        # 仅关联显式编号或当前任务。正文中的平台实例名也可能带有方括号。
         if not trace_id:
             try:
                 from ...shared.trace_context import TraceContext
@@ -188,14 +188,6 @@ class PluginLogBuffer:
                     trace_id = ctx.trace_id
             except Exception:
                 pass
-
-        if not trace_id:
-            trace_match = re.search(
-                r"\[(manual|incr|group|web_manual|report|[a-zA-Z0-9_\-]+)_[a-zA-Z0-9_\-]+\]",
-                msg,
-            )
-            if trace_match:
-                trace_id = trace_match.group(0).strip("[]")
 
         # 先移除追踪前缀，群名或任务编号中的关键字不参与功能归类。
         clean_msg = msg
@@ -299,11 +291,7 @@ class PluginLogBuffer:
 
     def get_trace_logs(self, trace_id: str) -> list[dict[str, object]]:
         """获取特定 TraceID 的全部日志记录"""
-        return [
-            e.to_dict()
-            for e in self._buffer
-            if e.trace_id == trace_id or (trace_id and trace_id in e.message)
-        ]
+        return [e.to_dict() for e in self._buffer if e.trace_id == trace_id]
 
     def clear(self) -> None:
         """清空内存缓冲"""

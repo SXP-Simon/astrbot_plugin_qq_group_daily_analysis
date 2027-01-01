@@ -54,7 +54,8 @@ class PluginLogger:
         self.prefix = prefix
 
     def _format_msg(self, msg: str) -> tuple[str, str | None]:
-        trace_id = TraceContext.get()
+        trace = TraceContext.current()
+        trace_id = trace.trace_id if trace else None
         if trace_id:
             return f"[{trace_id}] {self.prefix} {msg}", trace_id
         return f"{self.prefix} {msg}", None
