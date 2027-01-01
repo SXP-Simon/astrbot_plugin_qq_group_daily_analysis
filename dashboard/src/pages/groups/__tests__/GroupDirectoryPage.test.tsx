@@ -51,7 +51,10 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
   expect(await screen.findByText("权限不足")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   const filter = screen.getByLabelText("筛选机器人实例");
+  fireEvent.change(screen.getByLabelText("筛选平台"), { target: { value: "Discord" } });
   fireEvent.change(filter, { target: { value: "dc" } });
+  fireEvent.click(screen.getByRole("button", { name: "清除平台筛选" }));
+  expect(filter).toHaveValue("dc");
   expect(screen.queryByText("手动登记")).toBeNull();
   expect(screen.queryByText(/OpenID/)).toBeNull();
   fireEvent.change(filter, { target: { value: "" } });
@@ -315,6 +318,45 @@ it("目录请求失败后移除骨架且不提示空目录", async () => {
   vi.mocked(apiGet).mockRejectedValue(new Error("断开连接"));
   const { container } = render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("群聊目录读取失败");
+  expect(screen.queryByRole("table")).toBeNull();
   expect(container.querySelector('.loading-placeholder, [data-slot="inline-skeleton"]')).toBeNull();
   expect(screen.queryByText(/暂未发现群聊/)).toBeNull();
+});
+
+it("剪贴板不可用时在原行提供可手动复制的完整群标识", async () => {
+  const group_id = "A1234567890BCDEF1234567890ABCDEF";
+  vi.mocked(apiGet).mockResolvedValue({
+    status: "ok",
+    data: {
+      groups: [
+        {
+          platform: "qq",
+          platform_type: "qq_official",
+          group_id,
+          group_name: "测试群",
+          manual: false,
+          discovered: true,
+          allowed: true,
+          auto: true,
+          saving: true,
+          today: 0,
+          last_at: null,
+        },
+      ],
+      qq_platforms: ["qq"],
+      warnings: [],
+    },
+  });
+  vi.stubGlobal("navigator", {
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("禁止复制")) },
+  });
+  try {
+    render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
+    const row = (await screen.findByText("测试群")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "复制群标识 " + group_id }));
+    expect(await within(row).findByText(/手动复制/)).toBeInTheDocument();
+    expect(within(row).getByText(group_id, { selector: "code" })).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

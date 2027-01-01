@@ -407,7 +407,7 @@ export function useGroupDirectory(active: boolean, revision: number) {
     },
     setKind: (v: string) => {
       changeKind(v);
-      changeFilter("");
+      if (v && v !== selectedKind) changeFilter("");
       setPage(1);
     },
     setStatus: (v: string) => {

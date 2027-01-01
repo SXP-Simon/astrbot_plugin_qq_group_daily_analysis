@@ -89,14 +89,9 @@ export function GroupDirectoryTable({
   onRemove,
   emptyMessage,
 }: Props) {
-  const [copyNotice, setCopyNotice] = useState("");
+  const [copy, setCopy] = useState<{ key: string; success: boolean }>();
   return (
     <div className="relative min-w-0">
-      {copyNotice && (
-        <span role="status" className="text-sm">
-          {copyNotice}
-        </span>
-      )}
       {!emptyMessage && (
         <div className="mb-1 text-right text-xs text-muted-foreground @[47rem]:hidden">
           左右滑动查看更多列 →
@@ -199,22 +194,36 @@ export function GroupDirectoryTable({
                               {name === row.group_id ? "未获取群名" : name}
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2 text-xs leading-4 text-muted-foreground">
-                              <button
-                                type="button"
-                                title={"复制群标识 " + row.group_id}
-                                aria-label={"复制群标识 " + row.group_id}
-                                className="max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground hover:underline"
-                                onClick={async () => {
-                                  try {
-                                    await navigator.clipboard.writeText(row.group_id);
-                                    setCopyNotice("已复制群标识");
-                                  } catch {
-                                    setCopyNotice("浏览器未允许复制，请选中群标识手动复制。");
-                                  }
-                                }}
-                              >
-                                {row.group_id}
-                              </button>
+                              {copy?.key === key && !copy.success ? (
+                                <span role="status" className="min-w-0 w-full">
+                                  请手动复制群标识
+                                  <code className="block select-all break-all text-foreground">
+                                    {row.group_id}
+                                  </code>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title={"复制群标识 " + row.group_id}
+                                  aria-label={"复制群标识 " + row.group_id}
+                                  className="max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground hover:underline"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(row.group_id);
+                                      setCopy({ key, success: true });
+                                    } catch {
+                                      setCopy({ key, success: false });
+                                    }
+                                  }}
+                                >
+                                  {row.group_id}
+                                </button>
+                              )}
+                              {copy?.key === key && copy.success && (
+                                <span role="status" className="text-success">
+                                  已复制群标识
+                                </span>
+                              )}
                               <span className="truncate" title={row.platform}>
                                 {row.platform}
                               </span>

@@ -395,22 +395,24 @@ export function GroupDirectoryPage({ active, revision, onAnalyze }: Props) {
           )}
         </div>
       )}
-      <GroupDirectoryTable
-        {...{ displayed, checks, checkedAt, check, loading, initialLoading, onAnalyze }}
-        onRemove={(id) => {
-          setNotice("");
-          setDraft({ ...id, action: "remove" });
-        }}
-        emptyMessage={
-          data && !displayed.length
-            ? rows.length
-              ? "没有匹配的群聊，请调整筛选条件。"
-              : incomplete
-                ? "群列表未能读取，请展开上方提示后重试。"
-                : "暂未发现群聊。请确认插件已在目标群启用。Telegram 和 Satori 需要先成功缓存群消息。"
-            : undefined
-        }
-      />
+      {(data || initialLoading) && (
+        <GroupDirectoryTable
+          {...{ displayed, checks, checkedAt, check, loading, initialLoading, onAnalyze }}
+          onRemove={(id) => {
+            setNotice("");
+            setDraft({ ...id, action: "remove" });
+          }}
+          emptyMessage={
+            data && !displayed.length
+              ? rows.length
+                ? "没有匹配的群聊，请调整筛选条件。"
+                : incomplete
+                  ? "群列表未能读取，请展开上方提示后重试。"
+                  : "暂未发现群聊。请确认插件已在目标群启用。Telegram 和 Satori 需要先成功缓存群消息。"
+              : undefined
+          }
+        />
+      )}
       {data && total > pageSizes[0] && (
         <Pagination
           page={page}
