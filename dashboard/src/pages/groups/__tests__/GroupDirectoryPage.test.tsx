@@ -49,8 +49,12 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
   });
   fireEvent.click(buttons[1]);
   expect(await screen.findByText("权限不足")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   const filter = screen.getByLabelText("筛选机器人实例");
+  fireEvent.change(screen.getByLabelText("筛选平台"), { target: { value: "Discord" } });
   fireEvent.change(filter, { target: { value: "dc" } });
+  fireEvent.click(screen.getByRole("button", { name: "清除平台筛选" }));
+  expect(filter).toHaveValue("dc");
   expect(screen.queryByText("手动登记")).toBeNull();
   expect(screen.queryByText(/OpenID/)).toBeNull();
   fireEvent.change(filter, { target: { value: "" } });
@@ -63,7 +67,7 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
     group_id: "same",
   });
   fireEvent.click(
-    within(screen.getByText("读书群").closest("article")!).getByRole("button", {
+    within(screen.getByText("读书群").closest("tr")!).getByRole("button", {
       name: "发起分析",
     }),
   );
@@ -99,7 +103,7 @@ it("停用会话保留群标识，不提供权限检测或分析入口", async (
     },
   });
   render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
-  const row = within((await screen.findByText("channel-42")).closest("article")!);
+  const row = within((await screen.findByText("channel-42")).closest("tr")!);
   expect(row.getByText("插件已停用")).toBeInTheDocument();
   expect(row.queryByText("名单限制")).toBeNull();
   expect(row.queryByRole("button", { name: "检测权限" })).toBeNull();
@@ -141,15 +145,20 @@ it("跨页搜索并只补查当前页，返回已查询的页面不重复请求"
     });
   render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
   await waitFor(() => expect(requested).toHaveLength(20));
-  expect(screen.getAllByRole("article")).toHaveLength(20);
+  const table = screen.getByRole("table");
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(6);
+  const bodyRows = () => within(table).getAllByRole("row").slice(1);
+  expect(bodyRows()).toHaveLength(20);
+  expect(within(bodyRows()[0]).getAllByRole("cell")).toHaveLength(6);
   fireEvent.click(screen.getByText("下一页"));
   await waitFor(() => expect(requested).toHaveLength(25));
-  expect(screen.getAllByRole("article")).toHaveLength(5);
+  expect(bodyRows()).toHaveLength(5);
   fireEvent.change(screen.getByLabelText("搜索群聊"), { target: { value: "群聊 19" } });
   expect(screen.getByText("群聊 19")).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(bodyRows()).toHaveLength(1);
+  expect(screen.queryByRole("navigation", { name: "分页" })).toBeNull();
   fireEvent.click(screen.getByText("重置筛选"));
-  expect(screen.getAllByRole("article")).toHaveLength(20);
+  expect(bodyRows()).toHaveLength(20);
   expect(requested).toHaveLength(25);
 });
 
@@ -282,7 +291,7 @@ it("目录、分析群数和缓存独立加载，刷新期间保留原行并暂�
     history_status: "pending",
   };
   showDirectory({ status: "ok", data: { groups: [group], qq_platforms: [], warnings: [] } });
-  const row = await screen.findByRole("article");
+  const row = (await screen.findByText("慢速群")).closest("tr")!;
   expect(list.querySelector(".loading-placeholder")).toBeNull();
   expect(within(row).getByText("正在统计缓存")).toBeInTheDocument();
   expect(within(row).queryByText("0")).toBeNull();
@@ -309,6 +318,45 @@ it("目录请求失败后移除骨架且不提示空目录", async () => {
   vi.mocked(apiGet).mockRejectedValue(new Error("断开连接"));
   const { container } = render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("群聊目录读取失败");
+  expect(screen.queryByRole("table")).toBeNull();
   expect(container.querySelector('.loading-placeholder, [data-slot="inline-skeleton"]')).toBeNull();
   expect(screen.queryByText(/暂未发现群聊/)).toBeNull();
+});
+
+it("剪贴板不可用时在原行提供可手动复制的完整群标识", async () => {
+  const group_id = "A1234567890BCDEF1234567890ABCDEF";
+  vi.mocked(apiGet).mockResolvedValue({
+    status: "ok",
+    data: {
+      groups: [
+        {
+          platform: "qq",
+          platform_type: "qq_official",
+          group_id,
+          group_name: "测试群",
+          manual: false,
+          discovered: true,
+          allowed: true,
+          auto: true,
+          saving: true,
+          today: 0,
+          last_at: null,
+        },
+      ],
+      qq_platforms: ["qq"],
+      warnings: [],
+    },
+  });
+  vi.stubGlobal("navigator", {
+    clipboard: { writeText: vi.fn().mockRejectedValue(new Error("禁止复制")) },
+  });
+  try {
+    render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
+    const row = (await screen.findByText("测试群")).closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "复制群标识 " + group_id }));
+    expect(await within(row).findByText(/手动复制/)).toBeInTheDocument();
+    expect(within(row).getByText(group_id, { selector: "code" })).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
