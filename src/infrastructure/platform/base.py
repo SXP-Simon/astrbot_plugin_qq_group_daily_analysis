@@ -172,6 +172,17 @@ class PlatformAdapter(
         """获取平台能力的便捷入口。"""
         return self.capabilities
 
+    async def check_group_access(self, group_id: str) -> str:
+        """未声明检测能力的适配器不推断消息权限。
+
+        Args:
+            group_id: 当前实例的群或频道标识。
+
+        Returns:
+            默认返回不支持检测。
+        """
+        return "unsupported"
+
     async def get_directory_groups(self) -> list[str]:
         """读取管理页群列表，允许调用方区分异常与空列表。
 

@@ -31,9 +31,54 @@ const sources = new Map([
 function usesCache(type: string) {
   return ["qq_official", "qq_official_webhook", "telegram", "satori"].includes(type);
 }
-const modes = { all: "全部消息", only_mention: "仅 @ 消息", mention_and_context: "@ 及上下文" };
+const checkTips = new Map([
+  [
+    "telegram",
+    "Telegram 检测机器人在群内的身份或全局隐私模式。请结合最近缓存时间确认是否收到群消息。",
+  ],
+  ["discord", "Discord 检测机器人能否查看该文字频道及读取消息历史。"],
+  ["onebot", "OneBot 通过当前协议端试读一条群历史，不保存消息。"],
+  ["lark", "飞书会试读一条群历史，不保存消息。能列出群聊不代表有权读取群消息。"],
+  ["satori", "Satori 会试读一条远程历史，不保存消息。远程不可用时仍可使用本地缓存。"],
+]);
+const modes = {
+  all: "全部消息",
+  only_mention: "仅 @ 消息",
+  mention_and_context: "@ 及上下文",
+  history_available: "已读到历史消息",
+  history_empty: "历史接口返回空列表",
+  channel_allowed: "可查看频道和历史",
+  privacy_on: "隐私模式开启",
+  privacy_off: "隐私模式关闭",
+  administrator: "群管理员",
+  denied: "权限不足",
+  not_member: "机器人已离群",
+  rate_limited: "请求过于频繁",
+  not_found: "未找到目标群",
+  auth_failed: "机器人鉴权失败",
+  timeout: "检测超时",
+  unknown: "未能确认",
+  unsupported: "暂不支持检测",
+};
+const hints: Record<string, string> = {
+  denied: "请核对机器人在该群或频道的读取权限。",
+  not_member: "请重新邀请机器人入群。",
+  timeout: "请检查平台连接，稍后重试。",
+  rate_limited: "请稍后重试，避免连续检测。",
+  auth_failed: "请检查该实例的登录状态和凭据。",
+  not_found: "请核对群 OpenID 和入群状态。",
+  unknown: "请检查平台连接或查看插件日志。",
+  history_empty: "未读到记录，无法确认历史可读。",
+  privacy_on: "普通群消息可能无法送达。",
+};
+const failures = {
+  failed: "检测失败，请刷新或查看日志。",
+  limited: "检测频繁，请一分钟后重试。",
+  blocked: "请检查群名单和插件开关。",
+  missing: "群或实例已变更，请刷新目录。",
+};
 const columns =
-  "lg:grid lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr_7rem] lg:items-center lg:gap-3";
+  "lg:grid lg:grid-cols-[minmax(0,2fr)_0.9fr_1.25fr_1fr_0.8fr_7rem] lg:items-center lg:gap-3";
 const clock = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit",
   day: "2-digit",
@@ -59,6 +104,8 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
     new Set([...rows.map((row) => row.platform), ...(data?.qq_platforms ?? [])]),
   );
   const selected = instances.includes(filter) ? filter : "";
+  const showQQ = !!data?.qq_platforms.length && (!selected || data.qq_platforms.includes(selected));
+  const selectedType = rows.find((row) => row.platform === selected)?.platform_type;
   const displayed = rows
     .filter((row) => {
       const result = checks[sessionKey(row)];
@@ -136,7 +183,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           </div>
         ))}
       </div>
-      {data?.qq_platforms.length ? (
+      {showQQ ? (
         <div className="flex items-start gap-2 rounded-xl bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-ink">
           <IconInfoCircle className="mt-0.5 shrink-0" size={19} />
           <div>
@@ -146,6 +193,13 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           </div>
         </div>
       ) : null}
+      {(!selected || !showQQ) && (
+        <div className="text-sm leading-6 text-muted-foreground">
+          {selectedType
+            ? (checkTips.get(selectedType) ?? "当前平台暂不支持检测。")
+            : "检测仅针对当前实例。Telegram 查看管理员身份或隐私模式，Discord 查看频道权限，OneBot、飞书和 Satori 最多试读一条历史。检测不会保存消息。"}
+        </div>
+      )}
       <div className="grid items-center gap-3 sm:grid-cols-[1fr_minmax(10rem,15rem)_auto]">
         <div className="relative">
           <IconSearch size={17} className="absolute left-3 top-3 text-muted-foreground" />
@@ -169,7 +223,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             </option>
           ))}
         </NativeSelect>
-        {!!data?.qq_platforms.length && (
+        {showQQ && data && (
           <Button
             variant="outline"
             disabled={loading}
@@ -203,7 +257,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
         aria-busy={loading}
       >
         <div className={"hidden bg-muted px-5 py-3 text-muted-foreground " + columns}>
-          {["群聊与实例", "消息来源", "QQ 消息权限", "今日缓存", "自动分析", "操作"].map(
+          {["群聊与实例", "消息来源", "消息接收与权限", "今日缓存", "自动分析", "操作"].map(
             (label) => (
               <span key={label}>{label}</span>
             ),
@@ -230,7 +284,12 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
               typeof result === "object" && result.group_name !== row.group_id
                 ? result.group_name
                 : row.group_name;
-            const qq = data?.qq_platforms.includes(row.platform);
+            const hint =
+              typeof result === "object"
+                ? result.setting === "denied" && row.platform_type === "lark"
+                  ? "请核对飞书已发布应用的群消息读取权限。"
+                  : hints[result.setting]
+                : undefined;
             const id = { platform: row.platform, group_id: row.group_id };
             return (
               <article
@@ -260,18 +319,32 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   {sources.get(row.platform_type) ?? "未知"}
                 </div>
                 <div>
-                  <span className="block text-xs text-muted-foreground lg:hidden">QQ 消息权限</span>
-                  {qq && row.allowed ? (
+                  <span className="block text-xs text-muted-foreground lg:hidden">
+                    消息接收与权限
+                  </span>
+                  {row.allowed && sources.has(row.platform_type) ? (
                     <>
-                      <div>
+                      <div
+                        role="status"
+                        className={
+                          hint &&
+                          typeof result === "object" &&
+                          ["denied", "not_member", "auth_failed", "not_found"].includes(
+                            result.setting,
+                          )
+                            ? "text-destructive"
+                            : ""
+                        }
+                      >
                         {typeof result === "object"
                           ? modes[result.setting]
-                          : result === "failed"
-                            ? "检测失败"
-                            : result === "pending"
-                              ? "检测中…"
+                          : result === "pending"
+                            ? "检测中…"
+                            : result
+                              ? failures[result]
                               : "未检测"}
                       </div>
+                      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
                       <button
                         type="button"
                         disabled={result === "pending"}
@@ -280,14 +353,11 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                       >
                         {result ? "重新检测" : "检测权限"}
                       </button>
-                      {result === "failed" && (
-                        <div className="mt-1 text-xs text-destructive">
-                          请核对 OpenID、入群状态和权限，稍后重试。
-                        </div>
-                      )}
                     </>
+                  ) : row.allowed ? (
+                    "暂不支持检测"
                   ) : (
-                    "—"
+                    "名单限制"
                   )}
                 </div>
                 <div>

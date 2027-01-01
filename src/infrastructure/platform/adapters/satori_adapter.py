@@ -422,6 +422,39 @@ class SatoriAdapter(PlatformAdapter["SatoriClientProtocol"]):
             logger.warning("[Satori] 获取群列表失败：%s", type(exc).__name__)
             return []
 
+    async def check_group_access(self, group_id: str) -> str:
+        """试读一条远端历史，独立于本地缓存状态。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        if not callable(getattr(self.bot, "send_http_request", None)):
+            return "unsupported"
+        result = await self._call_satori_api(
+            "POST",
+            "/message.list",
+            {
+                "channel_id": group_id,
+                "direction": "before",
+                "order": "desc",
+                "limit": 1,
+            },
+        )
+        if not is_string_mapping(result) or not is_object_list(
+            rows := result.get("data")
+        ):
+            return "unknown"
+        if not rows:
+            return "history_empty"
+        return (
+            "history_available"
+            if is_string_mapping(rows[0]) and rows[0].get("id")
+            else "unknown"
+        )
+
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 

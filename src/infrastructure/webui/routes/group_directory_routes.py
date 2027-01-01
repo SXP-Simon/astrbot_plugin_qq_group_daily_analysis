@@ -27,7 +27,7 @@ _LOCAL_HISTORY = {"telegram", "qq_official", "qq_official_webhook", "satori"}
 
 
 class DirectoryCommand(BaseModel):
-    """只允许在精确的 QQ 实例上操作单个群。"""
+    """按精确实例检测单个群，仅 QQ 官方机器人支持手动登记。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal["register", "remove", "check"]
@@ -248,7 +248,7 @@ class GroupDirectoryRoutes:
             return error_response("群聊目录暂时不可用，请稍后刷新", status_code=500)
 
     async def manage(self) -> WebApiResponse:
-        """登记、移除手动登记或按需查询 QQ 消息接收设置。
+        """登记、移除 QQ 手动登记或按需检测目标群的消息能力。
 
         Returns:
             操作回执。权限不足或接口暂不可用时不推断接收设置。
@@ -256,56 +256,101 @@ class GroupDirectoryRoutes:
         try:
             cmd = DirectoryCommand.model_validate(await request.json())
             pid, gid = cmd.platform, cmd.group_id
-            if not re.fullmatch(r"[A-Za-z0-9_-]+", gid) or re.fullmatch(
-                r"[0-9]{5,12}", gid
-            ):
-                raise ValueError("请填写群 OpenID，可在目标群发送 /sid 查看")
             service = self.tasks.analysis_service
             if not service:
                 raise ValueError("分析服务尚未就绪")
             manager = service.bot_manager
             adapter = manager.get_all_adapters().get(pid)
-            if not isinstance(adapter, QQOfficialAdapter):
-                raise ValueError("请选择已连接的 QQ 官方机器人实例")
+            if adapter is None:
+                raise ValueError("该机器人实例已断开，请刷新群聊列表")
+            if isinstance(adapter, QQOfficialAdapter):
+                if not re.fullmatch(r"[A-Za-z0-9_-]+", gid) or re.fullmatch(
+                    r"[0-9]{5,12}", gid
+                ):
+                    raise ValueError("请填写群 OpenID，可在目标群发送 /sid 查看")
+            elif cmd.action != "check":
+                raise ValueError("仅 QQ 官方机器人支持手动登记")
             sid = f"{pid}:GroupMessage:{gid}"
             if cmd.action != "remove" and not service.is_target_allowed(gid, pid):
                 return error_response(
                     "当前群未获分析授权，请检查基础名单和宿主插件开关", status_code=403
                 )
             if cmd.action == "check":
-                if (
-                    sid not in await self._manual()
-                    and gid not in await adapter.get_group_list()
-                ):
-                    raise ValueError("请先登记该群或等待收到群消息")
                 now = time.monotonic()
                 recent = self._checks.setdefault(pid, deque())
                 while recent and recent[0] <= now - 60:
                     recent.popleft()
                 if len(recent) >= 30:
-                    return error_response("该实例检测频繁，请稍后再试", status_code=429)
+                    logger.debug("实例 %s 的群消息检测已达每分钟上限", pid)
+                    return error_response(
+                        "该实例检测频繁，请一分钟后重试", status_code=429
+                    )
                 recent.append(now)
+                name = gid
+                kind = adapter.get_platform_name()
+                stage = "核对群列表"
                 try:
-                    setting = await adapter.get_group_receive_setting(gid)
+                    async with asyncio.timeout(6):
+                        # 不能仅凭客户端提供的群号向平台请求历史。
+                        manual = (
+                            isinstance(adapter, QQOfficialAdapter)
+                            and sid in await self._manual()
+                        )
+                        if (
+                            not manual
+                            and gid not in await adapter.get_directory_groups()
+                        ):
+                            return error_response(
+                                "该群尚未登记或已不在群列表中，请刷新后重试",
+                                status_code=400,
+                            )
+                    stage = "检测消息接收与读取能力"
+                    async with asyncio.timeout(6):
+                        setting = await adapter.check_group_access(gid)
+                    if isinstance(adapter, QQOfficialAdapter) and setting in (
+                        "all",
+                        "only_mention",
+                        "mention_and_context",
+                    ):
+                        info = await adapter.get_group_info(gid)
+                        if info and info.group_name:
+                            name = info.group_name
                 except Exception as exc:
+                    setting = "timeout" if isinstance(exc, TimeoutError) else "unknown"
                     logger.warning(
-                        "QQ 群接收设置查询失败：实例=%s，原因=%s。请核对群 OpenID、机器人是否仍在群内及接口权限。",
+                        "%s失败：实例=%s，平台=%s，群=%s，原因=%s，请核对连接、群标识和接口权限。",
+                        stage,
                         pid,
+                        kind,
+                        gid,
                         type(exc).__name__,
                     )
-                    return error_response(
-                        "无法确认接收设置，请核对群 OpenID、机器人是否在群内及接口权限。",
-                        status_code=502,
-                    )
-                info = await adapter.get_group_info(gid)
+                else:
+                    if setting in (
+                        "denied",
+                        "rate_limited",
+                        "auth_failed",
+                        "not_found",
+                        "unknown",
+                        "not_member",
+                    ):
+                        logger.warning(
+                            "群消息检测未通过：实例=%s，平台=%s，群=%s，结果=%s，请检查入群状态、权限和请求频率。",
+                            pid,
+                            kind,
+                            gid,
+                            setting,
+                        )
+                    else:
+                        logger.debug(
+                            "群消息检测完成：实例=%s，平台=%s，群=%s，结果=%s",
+                            pid,
+                            kind,
+                            gid,
+                            setting,
+                        )
                 return json_response(
-                    {
-                        "status": "ok",
-                        "data": {
-                            "setting": setting,
-                            "group_name": info.group_name if info else gid,
-                        },
-                    }
+                    {"status": "ok", "data": {"setting": setting, "group_name": name}}
                 )
             async with self._lock:
                 plugin = manager.plugin_instance
@@ -319,7 +364,7 @@ class GroupDirectoryRoutes:
                 await plugin.put_kv_data(self._KEY, entries)
             return json_response({"status": "ok", "data": {"saved": True}})
         except ValidationError:
-            return error_response("请检查平台、操作类型和群 OpenID", status_code=400)
+            return error_response("请检查平台、操作类型和群标识", status_code=400)
         except ValueError as exc:
             return error_response(str(exc), status_code=400)
         except Exception as exc:

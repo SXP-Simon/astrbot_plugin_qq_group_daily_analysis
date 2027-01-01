@@ -89,7 +89,20 @@ export const mockHandlers = {
   "POST group-directory/manage": (body?: Record<string, unknown>) => {
     const id = String(body?.group_id);
     if (body?.action === "check")
-      return { status: "ok", data: { setting: "all", group_name: "模拟 QQ 群" } };
+      return {
+        status: "ok",
+        data: {
+          setting:
+            body.platform === "qq_official_main"
+              ? "all"
+              : body.platform === "telegram_main"
+                ? "privacy_on"
+                : body.platform === "discord_main"
+                  ? "channel_allowed"
+                  : "history_available",
+          group_name: id,
+        },
+      };
     if (body?.action === "remove") manualGroups.delete(id);
     if (body?.action === "register" && id !== "EXAMPLE_QQ_OPENID") manualGroups.add(id);
     return { status: "ok", data: { saved: true } };

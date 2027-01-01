@@ -258,7 +258,7 @@ class PluginPageWebUIBridge:
                 f"/{PLUGIN_NAME}/group-directory/manage",
                 self.directory_routes.manage,
                 ["POST"],
-                "登记群聊或查询 QQ 消息接收设置",
+                "登记 QQ 群聊或检测指定实例的消息接收与读取能力",
             ),
             (
                 f"/{PLUGIN_NAME}/groups",

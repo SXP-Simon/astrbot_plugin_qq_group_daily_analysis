@@ -613,6 +613,32 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
             logger.warning("[Discord] 获取群列表失败：%s", type(exc).__name__)
             return []
 
+    async def check_group_access(self, group_id: str) -> str:
+        """核对机器人在指定频道的查看与读取历史权限。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        client = self._discord_client
+        if client is None:
+            return "unknown"
+        channel = client.get_channel(int(group_id))
+        if channel is None:
+            return "unknown"
+        member = getattr(getattr(channel, "guild", None), "me", None)
+        resolver = getattr(channel, "permissions_for", None)
+        if not callable(resolver) or member is None:
+            return "unsupported"
+        permissions = resolver(member)
+        view = getattr(permissions, "view_channel", None)
+        history = getattr(permissions, "read_message_history", None)
+        if view is False or history is False:
+            return "denied"
+        return "channel_allowed" if view is True and history is True else "unknown"
+
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 
@@ -622,6 +648,9 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
         client = self._discord_client if discord else None
         if not client:
             raise RuntimeError("Discord 客户端未就绪")
+        ready = getattr(client, "is_ready", None)
+        if callable(ready) and ready() is False:
+            raise RuntimeError("Discord 尚未完成首次连接")
         return [
             str(channel.id)
             for guild in client.guilds

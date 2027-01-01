@@ -36,7 +36,25 @@ export async function updateDirectory(command: Command) {
   if (command.action === "check") {
     return z
       .object({
-        setting: z.enum(["all", "only_mention", "mention_and_context"]),
+        setting: z.enum([
+          "all",
+          "only_mention",
+          "mention_and_context",
+          "history_available",
+          "history_empty",
+          "channel_allowed",
+          "privacy_on",
+          "privacy_off",
+          "administrator",
+          "denied",
+          "not_member",
+          "rate_limited",
+          "not_found",
+          "auth_failed",
+          "timeout",
+          "unknown",
+          "unsupported",
+        ]),
         group_name: z.string(),
       })
       .parse(result);

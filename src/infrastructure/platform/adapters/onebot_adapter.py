@@ -639,6 +639,36 @@ class OneBotAdapter(
             logger.debug("[OneBot] 获取群列表失败：%s", type(exc).__name__)
             return []
 
+    async def check_group_access(self, group_id: str) -> str:
+        """按当前驱动试读一条历史，不记录消息内容。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        driver = await self._ensure_driver()
+        params = driver.build_history_params(group_id=group_id, count=1, anchor_id=None)
+        result = await self.bot.call_action("get_group_msg_history", **params)
+        if (
+            not is_string_mapping(result)
+            or result.get("status") == "failed"
+            or result.get("retcode") not in (None, 0, "0")
+        ):
+            return "unknown"
+        messages = result.get("messages")
+        if not is_object_list(messages):
+            return "unknown"
+        if not messages:
+            return "history_empty"
+        return (
+            "history_available"
+            if is_string_mapping(messages[0])
+            and messages[0].get("message_id") is not None
+            else "unknown"
+        )
+
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 

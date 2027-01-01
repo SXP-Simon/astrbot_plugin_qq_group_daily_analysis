@@ -745,6 +745,30 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
             logger.warning("[QQOfficial] 获取群列表失败：%s", type(exc).__name__)
             return []
 
+    async def check_group_access(self, group_id: str) -> str:
+        """查询本群的官方消息接收模式。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        try:
+            return await self.get_group_receive_setting(group_id)
+        except Exception as exc:
+            # 新 SDK 暴露 HTTP 状态，旧 botpy 只提供专用异常类型。
+            status = getattr(exc, "status", None)
+            if status == 403 or type(exc).__name__ == "ForbiddenError":
+                return "denied"
+            if status == 429 or type(exc).__name__ == "SequenceNumberError":
+                return "rate_limited"
+            if status == 404 or type(exc).__name__ == "NotFoundError":
+                return "not_found"
+            if status == 401 or type(exc).__name__ == "AuthenticationFailedError":
+                return "auth_failed"
+            raise
+
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import inspect
 import sys
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Protocol, TypeAlias, runtime_checkable
 
 from ...shared.type_guards import is_string_mapping
@@ -105,12 +106,22 @@ class _RequestProxy:
         """获取当前活跃的底层请求对象。
 
         Returns:
-            优先返回核心的上下文请求代理；无核心接口时查找本插件的测试
-            Mock，否则返回 None。
+            优先返回核心代理，其次使用旧版宿主的 Quart 请求上下文。
+            离线测试可使用插件的模拟请求。
         """
         # 正式请求必须直接使用宿主上下文，避免扫描全局模块及误选其他插件。
         if _real_request is not None:
             return _real_request
+
+        # 4.24.1 由 Quart 直接调用处理器。只使用已加载的宿主和当前请求，
+        # 避免引入对 Quart 的强依赖或在不同请求间缓存代理。
+        quart = sys.modules.get("quart")
+        has_context = getattr(quart, "has_request_context", None)
+        if callable(has_context) and has_context():
+            legacy = getattr(quart, "request", None)
+            if legacy is not None:
+                # 仅桥接查询参数和 JSON。旧宿主不能返回由压缩请求头触发的 Starlette 响应。
+                return SimpleNamespace(query=legacy.args, json=legacy.get_json)
 
         # 仅离线测试保留桥接模块 Mock，兼容完整包名和 src 两种导入路径。
         bridge_modules = (

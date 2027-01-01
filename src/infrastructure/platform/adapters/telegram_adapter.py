@@ -14,7 +14,7 @@ import time
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from urllib.parse import urlparse
 
 from ....domain.repositories.bot_client_protocol import TelegramClientProtocol
@@ -55,6 +55,13 @@ TELEGRAM_AVATAR_NEGATIVE_CACHE_MAX_SIZE = 1024
 
 # 以文档形式发送图片时允许沿用的图片后缀，其余情况回退 .png。
 _IMAGE_DOCUMENT_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
+
+
+@runtime_checkable
+class _TelegramIdentity(Protocol):
+    """可按需查看自身隐私设置的 Telegram 客户端。"""
+
+    async def get_me(self) -> object: ...
 
 
 class TelegramAdapter(PlatformAdapter[object]):
@@ -112,6 +119,38 @@ class TelegramAdapter(PlatformAdapter[object]):
         except Exception as exc:
             logger.warning("[Telegram] 获取群列表失败：%s", type(exc).__name__)
             return []
+
+    async def check_group_access(self, group_id: str) -> str:
+        """核对当前机器人的群成员身份与全局隐私模式，不能证明消息已送达。
+
+        Args:
+            group_id: 当前实例已确认的群或频道标识。
+
+        Returns:
+            可确认的检测结果，缺少证据时不推断授权。
+        """
+        client = self._telegram_client
+        if client is None:
+            return "unknown"
+        if not isinstance(client, _TelegramIdentity):
+            return "unsupported"
+        identity = await client.get_me()
+        bot_id = getattr(identity, "id", None)
+        if not isinstance(bot_id, int):
+            return "unknown"
+        # 只有成员查询使用父群 ID，目录和任务仍以完整话题标识隔离。
+        chat_id, _ = self._parse_group_id(group_id)
+        membership = await client.get_chat_member(chat_id=int(chat_id), user_id=bot_id)
+        if membership.status in ("left", "kicked"):
+            return "not_member"
+        if membership.status in ("creator", "administrator"):
+            return "administrator"
+        if membership.status != "member":
+            return "unknown"
+        privacy_disabled = getattr(identity, "can_read_all_group_messages", None)
+        if privacy_disabled is True:
+            return "privacy_off"
+        return "privacy_on" if privacy_disabled is False else "unknown"
 
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。

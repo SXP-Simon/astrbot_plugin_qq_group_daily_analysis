@@ -39,9 +39,22 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
   });
   const onAnalyze = vi.fn();
   render(<GroupDirectoryPage active revision={0} onAnalyze={onAnalyze} />);
-  fireEvent.click(await screen.findByRole("button", { name: "检测权限" }));
+  const buttons = await screen.findAllByRole("button", { name: "检测权限" });
+  fireEvent.click(buttons[0]);
   expect(await screen.findByText("全部消息")).toBeInTheDocument();
   expect(screen.getByText("无需本地缓存")).toBeInTheDocument();
+  vi.mocked(apiPost).mockResolvedValueOnce({
+    status: "ok",
+    data: { setting: "denied", group_name: "same" },
+  });
+  fireEvent.click(buttons[1]);
+  expect(await screen.findByText("权限不足")).toBeInTheDocument();
+  const filter = screen.getByLabelText("筛选机器人实例");
+  fireEvent.change(filter, { target: { value: "dc" } });
+  expect(screen.queryByText("手动登记")).toBeNull();
+  expect(screen.queryByText(/OpenID/)).toBeNull();
+  fireEvent.change(filter, { target: { value: "" } });
+  expect(screen.getByText("全部消息")).toBeInTheDocument();
   expect(screen.getByText("频道历史")).toBeInTheDocument();
   expect(screen.getByText("200+")).toBeInTheDocument();
   expect(apiPost).toHaveBeenCalledWith("group-directory/manage", {
