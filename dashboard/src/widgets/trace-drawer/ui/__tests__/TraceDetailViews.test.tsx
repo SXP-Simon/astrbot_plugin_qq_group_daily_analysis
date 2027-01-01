@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { TraceSummaryCard } from "@/widgets/trace-drawer/ui/TraceSummaryCard";
 import { TraceLogViewer } from "@/widgets/trace-drawer/ui/TraceLogViewer";
 import { TraceDrawer } from "@/widgets/trace-drawer/TraceDrawer";
+import { fetchTraceLogs } from "@/entities/log/api/logApi";
 import { fetchTraceDetail } from "@/entities/trace/api/traceApi";
 import { fetchReportContent } from "@/entities/report/api/reportApi";
 import { copyToClipboard } from "@/shared/lib/clipboard";
@@ -184,4 +185,13 @@ it("仅在投递中断时展示人工核对说明", async () => {
   });
   render(<TraceDrawer traceId="example" open onClose={vi.fn()} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("请先查看群聊记录");
+});
+
+it("任务记录已清理时仍能查看本次请求返回的日志", async () => {
+  vi.mocked(fetchTraceDetail).mockResolvedValueOnce(null);
+  vi.mocked(fetchTraceLogs).mockResolvedValueOnce([log]);
+  render(<TraceDrawer traceId="example" open onClose={vi.fn()} />);
+  expect(await screen.findByText(/没有找到这条任务记录/)).toBeVisible();
+  expect(screen.getByText(log.message)).toBeVisible();
+  expect(screen.queryByText(/任务详情暂时无法更新/)).toBeNull();
 });

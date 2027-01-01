@@ -90,7 +90,7 @@ export async function fetchTraceDetail(
   const request = Symbol(traceId);
   detailRequests.set(traceId, request);
   try {
-    const res = await apiGet<TraceRecord>(`traces/${traceId}`);
+    const res = await apiGet<TraceRecord | null>(`traces/${traceId}`, { missing_ok: "1" });
     const data = extractData<TraceRecord>(res);
 
     // SSE 失效或较新请求出现后，迟到的响应不能重新写回旧缓存。
