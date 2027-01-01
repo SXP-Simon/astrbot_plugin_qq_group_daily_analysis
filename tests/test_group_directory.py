@@ -224,13 +224,14 @@ async def test_membership_and_channel_checks_do_not_claim_delivery():
 async def test_discord_directory_waits_for_client_cache_and_supports_legacy_client():
     from src.infrastructure.platform.adapters import discord_adapter
 
-    client = NS(user=None, guilds=[], is_ready=lambda: False)
+    guild = NS(text_channels=[NS(id=1001), NS(id=1002)])
+    client = NS(user=None, guilds=[guild], is_ready=lambda: False)
     adapter = discord_adapter.DiscordAdapter(client)
     with patch.object(discord_adapter, "discord", NS()):
         with pytest.raises(RuntimeError, match="首次连接"):
             await adapter.get_directory_groups()
         del client.is_ready
-        assert await adapter.get_directory_groups() == []
+        assert await adapter.get_directory_groups() == ["1001", "1002"]
 
 
 @pytest.mark.asyncio
