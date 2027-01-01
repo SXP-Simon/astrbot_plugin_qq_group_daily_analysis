@@ -14,7 +14,6 @@ from ...shared.type_guards import (
     is_object_collection,
     is_object_list,
     is_string_key_mapping,
-    is_string_mapping,
 )
 from ...utils.logger import logger
 from . import PlatformAdapter, PlatformAdapterFactory
@@ -873,6 +872,18 @@ class BotManager:
             f"[BotManager鉴权] {cache_key} (插件: {plugin_name}) -> 判定: {status_text} (生效规则: {rule})"
         )
 
+    def _plugin_decision(self, config: object, plugin_name: str) -> bool | None:
+        """先检查宿主的显式禁用名单，缺少可用规则时交由下一层判断。"""
+        if not is_string_key_mapping(config):
+            return None
+        disabled = config.get("disabled_plugins")
+        if is_object_collection(disabled) and plugin_name in disabled:
+            return False
+        allowed = config.get("plugin_set", Ellipsis)
+        if self._is_valid_plugin_set(allowed):
+            return self._check_plugin_set(allowed, plugin_name)
+        return None
+
     def is_plugin_enabled(
         self,
         platform_id: str | None,
@@ -883,7 +894,7 @@ class BotManager:
 
         支持多配置文件 (ACM/UCR) 路由解析：
         1. 优先通过 Context 中的 astrbot_config_mgr (ACM) 获取目标 UMO 对应的 AstrBotConfig。
-        2. 读取配置文件中的 plugin_set 配置项进行鉴权判定。
+        2. 优先检查 disabled_plugins，再按 plugin_set 判定。
         3. 兜底兼容平台实例内嵌配置与全局配置。
 
         Args:
@@ -916,15 +927,8 @@ class BotManager:
 
                 try:
                     conf = acm.get_conf(umo)
-                    plugin_set = (
-                        conf.get("plugin_set", Ellipsis)
-                        if is_string_key_mapping(conf)
-                        else Ellipsis
-                    )
-                    if plugin_set is not Ellipsis and self._is_valid_plugin_set(
-                        plugin_set
-                    ):
-                        enabled = self._check_plugin_set(plugin_set, plugin_name)
+                    enabled = self._plugin_decision(conf, plugin_name)
+                    if enabled is not None:
                         self._log_auth_decision_once(
                             cache_key=target_desc,
                             enabled=enabled,
@@ -940,31 +944,18 @@ class BotManager:
         # 2. 检查存储的平台实例配置 (兼容独立注入/单测场景)
         if pid and pid in self._platforms:
             platform = self._platforms[pid]
-            platform_config = getattr(platform, "config", None)
-            if is_string_mapping(platform_config) and "plugin_set" in platform_config:
-                plugin_set = platform_config["plugin_set"]
-                if self._is_valid_plugin_set(plugin_set):
-                    enabled = self._check_plugin_set(plugin_set, plugin_name)
-                    self._log_auth_decision_once(
-                        cache_key=target_desc,
-                        enabled=enabled,
-                        rule=f"平台适配器实例配置 (平台: {pid})",
-                        plugin_name=plugin_name,
-                    )
-                    return enabled
-
-            platform_settings = getattr(platform, "settings", None)
-            if (
-                is_string_mapping(platform_settings)
-                and "plugin_set" in platform_settings
+            for field, source in (
+                ("config", "平台适配器实例配置"),
+                ("settings", "平台管理面板设置"),
             ):
-                plugin_set = platform_settings["plugin_set"]
-                if self._is_valid_plugin_set(plugin_set):
-                    enabled = self._check_plugin_set(plugin_set, plugin_name)
+                enabled = self._plugin_decision(
+                    getattr(platform, field, None), plugin_name
+                )
+                if enabled is not None:
                     self._log_auth_decision_once(
                         cache_key=target_desc,
                         enabled=enabled,
-                        rule=f"平台管理面板设置 (平台: {pid})",
+                        rule=f"{source} (平台: {pid})",
                         plugin_name=plugin_name,
                     )
                     return enabled
@@ -975,19 +966,16 @@ class BotManager:
                 self._context, "astrbot_config", None
             )
             if global_config is not None:
-                plugin_set = None
-                found_plugin_set = False
-                if is_string_mapping(global_config) and "plugin_set" in global_config:
-                    plugin_set = global_config["plugin_set"]
-                    found_plugin_set = True
-                elif hasattr(global_config, "get"):
-                    val = global_config.get("plugin_set", Ellipsis)
-                    if val is not Ellipsis:
-                        plugin_set = val
-                        found_plugin_set = True
-
-                if found_plugin_set and self._is_valid_plugin_set(plugin_set):
-                    enabled = self._check_plugin_set(plugin_set, plugin_name)
+                # 兼容旧宿主只提供 get 方法的配置对象。
+                if not is_string_key_mapping(global_config) and hasattr(
+                    global_config, "get"
+                ):
+                    global_config = {
+                        key: global_config.get(key, Ellipsis)
+                        for key in ("plugin_set", "disabled_plugins")
+                    }
+                enabled = self._plugin_decision(global_config, plugin_name)
+                if enabled is not None:
                     self._log_auth_decision_once(
                         cache_key=target_desc,
                         enabled=enabled,

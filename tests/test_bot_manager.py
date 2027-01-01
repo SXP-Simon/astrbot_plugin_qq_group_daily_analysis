@@ -265,6 +265,29 @@ def test_is_plugin_enabled(mock_config_manager):
     assert bm.is_plugin_enabled("p_whitelist", "disallowed_plugin") is False
 
 
+@pytest.mark.parametrize("allowed", [["*"], ["daily"], None])
+def test_session_denylist_precedes_allowlist_and_does_not_leak(mock_config_manager, allowed):
+    bm = BotManager(mock_config_manager)
+    blocked = {"disabled_plugins": ["daily"]}
+    if allowed is not None:
+        blocked["plugin_set"] = allowed
+    acm = SimpleNamespace(get_conf=lambda umo: blocked if umo == "qq:GroupMessage:42"
+                          else {"plugin_set": ["*"], "disabled_plugins": ["other"]})
+    bm.set_context(SimpleNamespace(astrbot_config_mgr=acm, _config={"plugin_set": ["*"]}))
+    assert not bm.is_plugin_enabled("qq", "daily", "42")
+    assert bm.is_plugin_enabled("qq", "daily", "43")
+    assert bm.is_plugin_enabled("telegram", "daily", "42")
+
+
+def test_platform_and_global_denylist_fallbacks(mock_config_manager):
+    bm = BotManager(mock_config_manager)
+    bm.set_context(SimpleNamespace(_config={"disabled_plugins": ["daily"]}))
+    assert not bm.is_plugin_enabled("unknown", "daily")
+    bm._platforms["local"] = SimpleNamespace(config={"plugin_set": ["*"], "disabled_plugins": ["other"]})
+    assert bm.is_plugin_enabled("local", "daily")
+    assert not bm.is_plugin_enabled("local", "other")
+
+
 def test_is_plugin_enabled_with_acm_multi_profile(mock_config_manager):
     """验证通过 AstrBot 核心 AstrBotConfigManager (ACM) 进行多配置文件与 UMO 路由鉴权。"""
     bm = BotManager(mock_config_manager)
