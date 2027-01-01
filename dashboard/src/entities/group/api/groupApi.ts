@@ -22,6 +22,13 @@ export async function fetchDistinctGroups(forceRefresh = false): Promise<GroupIt
   return list;
 }
 
+export async function fetchSeenQqGroups(instance: string): Promise<GroupItem[]> {
+  const res = await apiGet<unknown>("groups", { qq_platform_id: instance });
+  const parsed = z.array(groupItemSchema).safeParse(extractData<unknown>(res));
+  if (!parsed.success) throw new Error("已登记群列表格式不正确。");
+  return parsed.data.filter((group) => group.platform === instance);
+}
+
 export async function fetchGroupSessions(): Promise<GroupItem[]> {
   const res = await apiGet<unknown>("groups", { by_session: true });
   const parsed = z.array(groupItemSchema).safeParse(extractData<unknown>(res));
