@@ -189,7 +189,11 @@ export function GroupDirectoryTable({
                     <tr key={key} className="border-0 border-t border-solid border-border">
                       <td className="pl-4">
                         <div className="flex min-w-0 items-center gap-2">
-                          <PlatformIcon platform={row.platform_type} className="size-6 shrink-0" />
+                          <PlatformIcon
+                            platform={row.platform}
+                            platformType={row.platform_type}
+                            className="size-6 shrink-0"
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-semibold" title={name}>
                               {name === row.group_id ? "未获取群名" : name}

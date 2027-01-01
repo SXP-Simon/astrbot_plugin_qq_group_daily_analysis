@@ -18,6 +18,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   telegram: "Telegram",
   discord: "Discord",
   satori: "Satori",
+  lark: "飞书",
   "": "未记录平台",
 };
 
