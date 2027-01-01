@@ -568,6 +568,14 @@ AI:     (自动调用 group_daily_analysis_trigger)
 
 在 WebUI「群聊管理」中按机器人实例选择群，点击「检测权限」。刷新页面只读取群列表和本地统计，权限检测由你手动发起。相同群号在不同实例下分别检测。
 
+群聊较多时，可按平台、机器人实例、会话状态和自动分析状态筛选，也可以跨页搜索群名或群标识。桌面端默认每页 20 条，手机端默认 10 条。页面底部可修改每页条数或跳转页码。
+
+- **缓存统计** 优先查询当前页，翻页时复用已读取的数据。点「补齐全部统计」可继续查询其他页。数字前的 `≥` 表示只统计了已知部分，`—` 表示暂无可用数据。
+- **异常排查** 展开「查看详情」，按原因查看未加载的实例，或直接筛选缓存异常、权限受限和检测失败的会话。实例未加载时无法确定受影响的群数。可单独重试实例或仅重试失败的缓存。
+- **权限检测** 仅代表检测时的平台返回结果。翻页时保留结果，刷新后请留意检测时间。需要确认最新权限时，点击「重新检测」。
+
+[试用六个平台的群聊管理](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=demo) · [体验 500 个会话的分页筛选](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=large) · [模拟异常排查](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=partial) · [模拟全部实例离线](https://heliannuits.me/astrbot_plugin_qq_group_daily_analysis/demo/?groups=offline)。演示使用模拟数据，不会读取真实群消息。
+
 如果 AstrBot 在某个会话停用了本插件，已发现或手动登记的群仍会显示群标识和「插件已停用」。管理页不会展示其历史群名和缓存统计，也无法检测权限或发起分析。请在 AstrBot 会话配置中启用插件后刷新。
 
 | 平台 | 群聊来源 | 检测内容 |
