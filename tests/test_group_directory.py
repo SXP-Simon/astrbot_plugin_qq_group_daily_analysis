@@ -16,6 +16,16 @@ async def test_qq_state_is_explicit_and_unknown_is_not_all():
     adapter = QQOfficialAdapter(NS(platform=None, groups=NS(bot_state=query)))
     assert await adapter.get_group_receive_setting("gid") == "only_mention"
     query.assert_awaited_once_with(group_openid="gid")
+    for setting in ("all", "mention_and_context"):
+        query.return_value = {"recv_msg_setting": setting}
+        assert await adapter.get_group_receive_setting("gid") == setting
+
+    # QQ 的 bot_state 约定字符串枚举，主动发消息的权限也不能说明接收范围。
+    for value in (None, 0, 1, 2, True, "1", "future_mode"):
+        query.return_value = {"allow_proactive_msg": True, "recv_msg_setting": value}
+        with pytest.raises(RuntimeError):
+            await adapter.get_group_receive_setting("gid")
+
     query.return_value = {"allow_proactive_msg": True}
     with pytest.raises(RuntimeError):
         await adapter.get_group_receive_setting("gid")
