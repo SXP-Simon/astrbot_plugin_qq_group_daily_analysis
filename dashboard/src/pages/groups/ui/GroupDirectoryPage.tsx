@@ -12,6 +12,7 @@ import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
 import type { GroupItem } from "@/entities/group/model/types";
 import { Button } from "@/shared/ui/button";
 import { NativeSelect } from "@/shared/ui/native-select";
+import { InlineSkeleton, LoadingState } from "@/shared/ui/loading-state";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
 import { useState } from "react";
@@ -84,6 +85,37 @@ const failures = {
 };
 const columns =
   "lg:grid lg:grid-cols-[minmax(0,2fr)_0.9fr_1.25fr_1fr_0.8fr_7rem] lg:items-center lg:gap-3";
+const rowLayout =
+  "grid grid-cols-2 items-start gap-4 border-0 border-t border-solid border-border px-5 py-4 first:border-t-0 " +
+  columns;
+
+// 复用真实行的断点和列宽，手机端按双列卡片占位。
+function DirectorySkeleton() {
+  return (
+    <div aria-hidden="true" className="loading-placeholder">
+      {Array.from({ length: 5 }, (_, index) => (
+        <div key={index} className={rowLayout}>
+          <div className="col-span-2 flex gap-2 lg:col-span-1">
+            <InlineSkeleton className="size-7 shrink-0 rounded-full" />
+            <div className="grid flex-1 grid-cols-1 gap-2 py-0.5">
+              <InlineSkeleton className="h-4 w-2/3" />
+              <InlineSkeleton className="h-3 w-4/5" />
+              <InlineSkeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+          {[false, true, true, false].map((twoLines, column) => (
+            <div key={column} className="grid gap-1 py-px lg:gap-2">
+              <InlineSkeleton className="h-3 w-16 lg:hidden" />
+              <InlineSkeleton className="h-3.5 w-14" />
+              {twoLines && <InlineSkeleton className="h-3 w-20" />}
+            </div>
+          ))}
+          <InlineSkeleton className="col-span-2 h-8 w-20 rounded-full lg:col-span-1" />
+        </div>
+      ))}
+    </div>
+  );
+}
 const clock = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit",
   day: "2-digit",
@@ -94,11 +126,10 @@ const clock = new Intl.DateTimeFormat("zh-CN", {
 interface Props {
   active: boolean;
   revision: number;
-  analyzed?: number;
   onAnalyze: (group: GroupItem) => void;
 }
 
-export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Props) {
+export function GroupDirectoryPage({ active, revision, onAnalyze }: Props) {
   const {
     selectedKind,
     platformNames,
@@ -133,6 +164,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
     setSort,
     data,
     loading,
+    initialLoading,
     error,
     checks,
     check,
@@ -153,17 +185,18 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
     incomplete,
     summary,
     submit,
-  } = useGroupDirectory(active, revision, analyzed);
+  } = useGroupDirectory(active, revision);
   const [expanded, setExpanded] = useState(false);
   const [copyNotice, setCopyNotice] = useState("");
   return (
     <div className="grid min-w-0 gap-3 sm:gap-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {summary.map(({ title, value, icon, partial }) => {
+        {summary.map(({ title, value, icon, partial, waiting }) => {
           const Icon = summaryIcons[icon];
           return (
             <div
               key={title}
+              aria-busy={waiting}
               className="rounded-2xl border border-solid border-border bg-card p-2.5 shadow-sm sm:p-4"
             >
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -173,11 +206,15 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 {title}
               </div>
               <div className="mt-1 text-2xl sm:text-3xl font-semibold tabular-nums">
-                {!data || value == null || (partial && !value)
-                  ? "—"
-                  : partial
-                    ? "≥ " + value
-                    : value}
+                {waiting ? (
+                  <InlineSkeleton className="w-[2.5ch]" />
+                ) : value == null || (partial && !value) ? (
+                  "—"
+                ) : partial ? (
+                  "≥ " + value
+                ) : (
+                  value
+                )}
               </div>
             </div>
           );
@@ -339,7 +376,23 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           {error}
         </div>
       )}
-      {data && !loading && (
+      {initialLoading && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <LoadingState
+            className="min-h-[2.375rem]"
+            slowAfterMs={3000}
+            slowMessage="仍在等待平台返回群聊列表…"
+          >
+            正在读取群聊目录…
+          </LoadingState>
+          <div aria-hidden="true" className="flex items-center gap-2">
+            <InlineSkeleton className="h-8 w-16 rounded-full" />
+            <InlineSkeleton className="w-10" />
+            <InlineSkeleton className="h-8 w-16 rounded-full" />
+          </div>
+        </div>
+      )}
+      {data && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div role="status" className="text-muted-foreground">
             {total > 0 && `显示 ${offset + 1}–${offset + displayed.length} 条 · `}匹配 {total} /{" "}
@@ -350,6 +403,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 <button
                   type="button"
                   className="cursor-pointer border-0 bg-transparent text-primary-ink underline"
+                  disabled={loading}
                   onClick={() => setComplete(!complete)}
                 >
                   {complete ? "仅统计当前页" : "补齐全部统计"}
@@ -357,12 +411,13 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
               </div>
             )}
           </div>
+          {loading && <LoadingState>正在刷新…</LoadingState>}
           {pages > 1 && (
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                disabled={page === 1}
+                disabled={loading || page === 1}
                 onClick={() => goPage(page - 1)}
               >
                 上一页
@@ -373,7 +428,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
               <Button
                 size="sm"
                 variant="outline"
-                disabled={page === pages}
+                disabled={loading || page === pages}
                 onClick={() => goPage(page + 1)}
               >
                 下一页
@@ -388,7 +443,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
         </span>
       )}
       <section
-        className="min-w-0 overflow-clip rounded-2xl border border-solid border-border bg-card text-sm"
+        className="relative min-w-0 overflow-clip rounded-2xl border border-solid border-border bg-card text-sm"
         aria-label="群聊列表"
         aria-busy={loading}
       >
@@ -401,10 +456,13 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             ),
           )}
         </div>
-        {loading ? (
-          <div role="status" className="p-8 text-center">
-            正在读取群聊和缓存…
-          </div>
+        {loading && data && (
+          <LoadingState overlay aria-hidden="true">
+            正在更新群聊目录…
+          </LoadingState>
+        )}
+        {initialLoading ? (
+          <DirectorySkeleton />
         ) : data && !displayed.length ? (
           <div className="p-8 text-center text-muted-foreground">
             {rows.length
@@ -414,7 +472,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 : "暂未发现群聊。请确认插件已在目标群启用。Telegram 和 Satori 需要先成功缓存群消息。"}
           </div>
         ) : null}
-        {!loading &&
+        {data &&
           displayed.map((row) => {
             const key = sessionKey(row);
             const disabled = row.plugin_enabled === false;
@@ -431,13 +489,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 : undefined;
             const id = { platform: row.platform, group_id: row.group_id };
             return (
-              <article
-                key={key}
-                className={
-                  "grid grid-cols-2 items-start gap-4 border-0 border-t border-solid border-border px-5 py-4 first:border-t-0 " +
-                  columns
-                }
-              >
+              <article key={key} className={rowLayout}>
                 <div className="col-span-2 flex min-w-0 gap-2 lg:col-span-1">
                   <PlatformIcon platform={row.platform_type} className="mt-0.5 size-7" />
                   <div className="min-w-0 space-y-1">
@@ -522,7 +574,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
                       <button
                         type="button"
-                        disabled={result === "pending"}
+                        disabled={loading || result === "pending"}
                         className="mt-1 cursor-pointer border-0 bg-transparent p-0 text-xs text-primary-ink underline underline-offset-4"
                         onClick={() => void check({ ...id, action: "check" })}
                       >
@@ -551,7 +603,13 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                                 : "统计失败"}
                           </span>
                         ) : row.history_status === "pending" ? (
-                          "待统计"
+                          <span aria-busy="true" className="block">
+                            <span className="sr-only">正在统计缓存</span>
+                            <InlineSkeleton className="w-8" />
+                            <span className="block h-4 text-xs">
+                              <InlineSkeleton className="w-24" />
+                            </span>
+                          </span>
                         ) : row.today === null ? (
                           "—"
                         ) : row.today > 200 ? (
@@ -592,7 +650,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 <div className="col-span-2 flex flex-wrap gap-1 lg:col-span-1">
                   <Button
                     size="sm"
-                    disabled={disabled || !row.allowed}
+                    disabled={loading || disabled || !row.allowed}
                     onClick={() => onAnalyze({ ...id, group_name: name })}
                   >
                     发起分析
@@ -600,6 +658,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   {row.manual && (
                     <Button
                       variant="ghost"
+                      disabled={loading}
                       size="sm"
                       onClick={() => {
                         setNotice("");
@@ -621,6 +680,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           total={total}
           pageSizes={pageSizes}
           disabled={loading}
+          loading={loading}
           onChange={goPage}
         />
       )}

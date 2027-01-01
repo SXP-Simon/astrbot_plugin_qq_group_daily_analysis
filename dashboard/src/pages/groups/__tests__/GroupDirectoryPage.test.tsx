@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { it, vi, expect } from "vitest";
 import { GroupDirectoryPage } from "@/pages/groups/ui/GroupDirectoryPage";
-import { apiGet, apiPost } from "@/shared/api/bridge";
+import { apiGet, apiPost, type ApiResponse } from "@/shared/api/bridge";
 
 vi.mock("@/shared/api/bridge", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/api/bridge")>()),
@@ -244,4 +244,71 @@ it("手动登记只接受当前实例的会话标识，并在登记后更新目�
     platform: "bot",
     group_id: "abc",
   });
+});
+
+it("目录、分析群数和缓存独立加载，刷新期间保留原行并暂停操作", async () => {
+  let showDirectory!: (response: ApiResponse) => void;
+  let showHistory!: (response: ApiResponse) => void;
+  const directory = new Promise<ApiResponse>((resolve) => {
+    showDirectory = resolve;
+  });
+  const history = new Promise<ApiResponse>((resolve) => {
+    showHistory = resolve;
+  });
+  vi.mocked(apiGet).mockImplementation(async (path) =>
+    path === "metrics/summary" ? { status: "ok", data: { today_active_groups: 7 } } : directory,
+  );
+  vi.mocked(apiPost).mockReturnValue(history);
+  const props = { active: true, onAnalyze: vi.fn() };
+  const { rerender } = render(<GroupDirectoryPage {...props} revision={0} />);
+  const list = screen.getByRole("region", { name: "群聊列表" });
+  expect(list).toHaveAttribute("aria-busy", "true");
+  expect(list.querySelector(".loading-placeholder")).toBeInTheDocument();
+  expect(await screen.findByText("7")).toBeInTheDocument();
+  expect(screen.queryByText(/暂未发现群聊/)).toBeNull();
+
+  const id = { platform: "tg", group_id: "-1" };
+  const group = {
+    ...id,
+    platform_type: "telegram",
+    group_name: "慢速群",
+    discovered: true,
+    manual: false,
+    allowed: true,
+    auto: false,
+    saving: true,
+    today: null,
+    last_at: null,
+    history_status: "pending",
+  };
+  showDirectory({ status: "ok", data: { groups: [group], qq_platforms: [], warnings: [] } });
+  const row = await screen.findByRole("article");
+  expect(list.querySelector(".loading-placeholder")).toBeNull();
+  expect(within(row).getByText("正在统计缓存")).toBeInTheDocument();
+  expect(within(row).queryByText("0")).toBeNull();
+  showHistory({
+    status: "ok",
+    data: { groups: [{ ...id, history_status: "ok", today: 0, last_at: null }] },
+  });
+  expect(await within(row).findByText("0")).toBeInTheDocument();
+  expect(within(row).queryByText("正在统计缓存")).toBeNull();
+
+  vi.mocked(apiGet).mockResolvedValue({
+    status: "ok",
+    data: { groups: [], qq_platforms: [], warnings: [] },
+  });
+  rerender(<GroupDirectoryPage {...props} revision={1} />);
+  expect(screen.getByText("慢速群")).toBeVisible();
+  expect(within(row).getByText("发起分析")).toBeDisabled();
+  expect(list.querySelector(".loading-placeholder")).toBeNull();
+  expect(await screen.findByText(/暂未发现群聊/)).toBeInTheDocument();
+  expect(list).toHaveAttribute("aria-busy", "false");
+});
+
+it("目录请求失败后移除骨架且不提示空目录", async () => {
+  vi.mocked(apiGet).mockRejectedValue(new Error("断开连接"));
+  const { container } = render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("群聊目录读取失败");
+  expect(container.querySelector('.loading-placeholder, [data-slot="inline-skeleton"]')).toBeNull();
+  expect(screen.queryByText(/暂未发现群聊/)).toBeNull();
 });

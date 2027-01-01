@@ -51,7 +51,7 @@ export const App: React.FC = () => {
     visited,
     navigate,
   } = usePageNavigation(
-    import.meta.env.MODE === "pages" && new URLSearchParams(window.location.search).has("groups")
+    import.meta.env.DEV && new URLSearchParams(window.location.search).has("groups")
       ? "groups"
       : "overview",
   );
@@ -204,7 +204,7 @@ export const App: React.FC = () => {
     activeTabRef.current = key;
     navigate(key);
     // 总览和日志按需同步；历史列表保留分页与选择，更新由用户确认。
-    if (key === "overview" || key === "groups") {
+    if (key === "overview") {
       overviewVM.refresh(true);
     } else if (key === "logs") {
       logsVM.refresh(true);
@@ -237,7 +237,6 @@ export const App: React.FC = () => {
         <GroupDirectoryPage
           active={activeTab === "groups"}
           revision={metadataRevision}
-          analyzed={overviewVM.metrics?.today_active_groups}
           onAnalyze={triggerVM.handleOpenGroup}
         />
       ),

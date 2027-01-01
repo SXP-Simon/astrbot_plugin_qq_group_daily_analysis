@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { fetchMetricsSummary } from "@/entities/metric/api/metricApi";
 import {
   fetchDirectory,
   fetchHistory,
@@ -19,13 +20,14 @@ import {
   type Check,
 } from "./directoryList";
 
-export function useGroupDirectory(active: boolean, revision: number, analyzed?: number) {
+export function useGroupDirectory(active: boolean, revision: number) {
   const [complete, setComplete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retryKeys, setRetryKeys] = useState<Set<string>>(new Set());
   const loadedToken = useRef<AbortSignal | null>(null);
   const [data, setData] = useState<Directory>();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(active);
+  const [analyzed, setAnalyzed] = useState<number | null>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -72,6 +74,22 @@ export function useGroupDirectory(active: boolean, revision: number, analyzed?: 
       controller.abort();
     };
   }, [active, revision, reload]);
+
+  // 总览隐藏后会取消自己的请求，直接进入群聊管理也需要独立加载今日分析群数。
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    void fetchMetricsSummary()
+      .then((metrics) => {
+        if (current) setAnalyzed(metrics.today_active_groups);
+      })
+      .catch(() => {
+        if (current) setAnalyzed(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [active, revision]);
 
   async function check(command: Command) {
     const token = generation.current;
@@ -318,26 +336,36 @@ export function useGroupDirectory(active: boolean, revision: number, analyzed?: 
       if (token && !token.aborted) setRetrying("");
     }
   }
+  const initialLoading = loading && !data;
   const summary = [
     {
       title: "已发现群聊",
-      value: rows.filter((row) => row.discovered).length,
+      value: data && rows.filter((row) => row.discovered).length,
       icon: "discovered" as const,
       partial: incomplete,
+      waiting: initialLoading,
     },
     {
       title: "今日有缓存的群",
       value: local.length ? local.filter((row) => Number(row.today) > 0).length : undefined,
       icon: "cached" as const,
       partial: incomplete || local.some((row) => row.today === null),
+      waiting:
+        initialLoading || ((busy || batch.length > 0) && !local.some((row) => row.today != null)),
     },
     {
       title: "已启用自动分析",
-      value: rows.filter((row) => row.auto).length,
+      value: data && rows.filter((row) => row.auto).length,
       icon: "automatic" as const,
       partial: incomplete || rows.some((row) => row.auto === null),
+      waiting: initialLoading,
     },
-    { title: "今日分析群数", value: analyzed, icon: "analyzed" as const },
+    {
+      title: "今日分析群数",
+      value: analyzed,
+      icon: "analyzed" as const,
+      waiting: analyzed === undefined,
+    },
   ];
   async function submit() {
     if (!draft) return;
@@ -363,6 +391,7 @@ export function useGroupDirectory(active: boolean, revision: number, analyzed?: 
   return {
     data,
     loading,
+    initialLoading,
     error,
     checks,
     check,
