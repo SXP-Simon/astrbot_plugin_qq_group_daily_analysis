@@ -313,7 +313,7 @@ class QQOfficialTemplatePreviewHandler:
             comic: 使用漫画翻页指令，省略应用报告模板的按钮。
 
         Returns:
-            原生消息是否获得有效的消息 ID。
+            平台是否返回有效消息 ID 或已受理审核。
         """
         bot: Client | None = getattr(event, "bot", None)
         message_id = str(event.message_obj.message_id or "")
@@ -439,6 +439,16 @@ class QQOfficialTemplatePreviewHandler:
                             if http_client is None:
                                 raise RuntimeError("QQ 客户端未初始化 HTTP 通道")
                             reply = await http_client.request(route, json=payload)
+                        # QQ 接受审核后可能暂时没有消息 ID，继续降级会重复投递。
+                        if is_string_mapping(reply) and str(
+                            reply.get("err_code", reply.get("code"))
+                        ) in ("304023", "304024"):
+                            logger.info(
+                                "[模板预览] QQ 已受理，等待内容审核，停止重发: mode=%s message_id=%s",
+                                mode,
+                                message_id,
+                            )
+                            return True
                         if (
                             is_string_mapping(reply)
                             and isinstance(reply.get("id"), str)

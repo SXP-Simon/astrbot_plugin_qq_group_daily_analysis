@@ -204,6 +204,18 @@ async def test_native_preview_without_botpy(preview, monkeypatch, raw, method, t
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("code", [304023, 304024])
+async def test_pending_channel_audit_does_not_resend_or_fall_back(preview, code):
+    handler, event, _ = preview
+    send = AsyncMock(return_value={"code": code, "data": {"audit_id": "pending"}})
+    event.bot = SimpleNamespace(messages=SimpleNamespace(send_channel=send))
+    event.message_obj.raw_message = SimpleNamespace(channel_id="channel")
+    await handler.handle_view_templates(event, "qq", ["scrapbook"])
+    send.assert_awaited_once()
+    assert [item.kind for item in event.sent] == ["image"]
+
+
+@pytest.mark.asyncio
 async def test_button_permission_failure_retries_only_markdown(preview):
     handler, event, request = preview
     request.side_effect = [RuntimeError("没有按钮权限"), {"id": "reply"}]
