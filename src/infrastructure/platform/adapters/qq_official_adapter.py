@@ -687,6 +687,56 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
             self._group_info_cache[target_id] = (time.monotonic() + ttl, result)
             return result
 
+    async def get_group_receive_setting(self, group_id: str) -> str:
+        """查询当前机器人在指定群的消息接收设置，不通过是否收到过消息推断。
+
+        Args:
+            group_id: 此机器人对应的群 OpenID。
+
+        Returns:
+            QQ 返回的群消息接收模式。
+
+        Raises:
+            RuntimeError: 客户端不可用或 QQ 未返回可识别的设置。
+            TimeoutError: 请求超时。
+        """
+        groups = getattr(self.bot, "groups", None)
+        method: object = getattr(groups, "bot_state", None)
+        async with asyncio.timeout(6):
+            response: object
+            if callable(method):
+                pending = cast("_GroupInfoQuery", method)(group_openid=group_id)
+                response = await pending if is_object_awaitable(pending) else pending
+            else:
+                http: BotHttp | None = getattr(
+                    getattr(self.bot, "api", None), "_http", None
+                )
+                if http is None:
+                    raise RuntimeError("QQ 客户端未提供群状态查询")
+                from botpy.http import Route
+
+                class GroupStateRoute(Route):
+                    DOMAIN = "api.bot.qq.com"
+
+                response = await http.request(
+                    GroupStateRoute(
+                        "GET",
+                        "/v2/groups/{group_openid}/bot_state",
+                        group_openid=quote(group_id, safe=""),
+                    )
+                )
+        if is_string_mapping(response) and is_string_mapping(response.get("data")):
+            response = response["data"]
+        if is_string_mapping(response):
+            setting = response.get("recv_msg_setting")
+            if isinstance(setting, str) and setting in (
+                "all",
+                "only_mention",
+                "mention_and_context",
+            ):
+                return setting
+        raise RuntimeError("QQ 未返回可识别的消息接收设置")
+
     async def get_group_list(self) -> list[str]:
         if isinstance(self._plugin_instance, PluginHostProtocol):
             try:
