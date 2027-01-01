@@ -37,7 +37,7 @@ from ....utils.logger import logger
 from ..base import PlatformAdapter
 from ..message_normalization import is_image_sticker
 from ..qq_official_faces import restore_qq_face_features
-from .qq_markdown_images import QQMarkdownImages
+from .qq_markdown_images import QQImageClient, QQMarkdownImages
 
 if TYPE_CHECKING:
     from astrbot.api.event import MessageChain
@@ -399,12 +399,15 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
             当前机器人拥有的素材引用；客户端不支持时返回 None。
         """
         if self._markdown_images is None:
-            # 旧版 botpy 尚未封装素材接口，沿用其鉴权 HTTP 客户端请求新端点。
-            api = self.bot.api if self.bot else None
-            http = getattr(api, "_http", None)
-            if http is None:
-                return None
-            self._markdown_images = QQMarkdownImages(http)
+            images = getattr(self.bot, "images", None)
+            if isinstance(images, QQImageClient):
+                self._markdown_images = QQMarkdownImages(images)
+            else:
+                # 旧版 botpy 尚未封装素材接口，沿用其鉴权 HTTP 客户端。
+                http = getattr(getattr(self.bot, "api", None), "_http", None)
+                if http is None:
+                    return None
+                self._markdown_images = QQMarkdownImages(http)
         return await self._markdown_images.upload(image)
 
     async def _send_text_report_chunks(
