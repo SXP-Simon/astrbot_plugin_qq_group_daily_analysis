@@ -257,7 +257,10 @@ class OneBotAdapter(
                     msg_time = raw_msg.get("time", 0)
                     if not isinstance(msg_time, (int, float)):
                         continue
-                    msg_id = str(raw_msg.get("message_id", ""))
+                    raw_id = raw_msg.get("message_id")
+                    if not isinstance(raw_id, (str, int)) or isinstance(raw_id, bool):
+                        continue
+                    msg_id = str(raw_id).strip()
 
                     # 使用集合去重分页重叠消息，避免消息量较大时反复线性扫描。
                     if not msg_id or msg_id in seen_raw_ids:
@@ -278,6 +281,13 @@ class OneBotAdapter(
                     )
                     break
 
+                # 部分协议端把空值或 0 解释为从最新页开始，负数则可能是有效消息 ID。
+                if not new_anchor_id or str(new_anchor_id).strip() in ("", "0"):
+                    logger.warning(
+                        "OneBot 历史页缺少有效分页标识，保留已获取的消息。群: %s",
+                        group_id,
+                    )
+                    break
                 if current_anchor_id and str(new_anchor_id) == str(current_anchor_id):
                     logger.debug(
                         "OneBot 分页拉取：消息锚点未发生有效位移，可能已到达历史尽头。"

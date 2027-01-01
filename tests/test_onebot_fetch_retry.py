@@ -260,6 +260,20 @@ def test_fetch_messages_handles_ascending_and_descending_batch_orders(monkeypatc
     assert [m.message_id for m in messages] == ["600", "600.5", "601", "602"]
 
 
+def test_fetch_messages_stops_when_page_has_no_usable_anchor():
+    now = int(datetime.now().timestamp())
+    for anchor in (None, 0, "0"):
+        broken = make_message("invalid", now - 20, "缺少分页标识")
+        broken.update(message_id=anchor, message_seq=anchor)
+        page = {"messages": [broken, make_message("702", now - 10, "保留本页")]}
+        bot = FakeOneBot([{"data": page}, {"messages": []}])
+        adapter = make_adapter(bot)
+        result = asyncio.run(adapter.fetch_messages("123456", days=1, max_count=10))
+        assert bot.history_call_count == 1
+        ids = [msg.message_id for msg in result]
+        assert "702" in ids and "None" not in ids
+
+
 def test_fetch_messages_stops_on_stalled_anchor(monkeypatch):
     """测试当分页拉取由于到达历史尽头导致锚点无法继续前移时，能安全终止循环避免死循环。"""
     now = int(datetime.now().timestamp())
