@@ -1738,6 +1738,10 @@ def generate_openapi_spec() -> dict[str, object]:
                         "group_name": {"type": "string"},
                         "manual": {"type": "boolean"},
                         "discovered": {"type": "boolean"},
+                        "plugin_enabled": {
+                            "type": "boolean",
+                            "description": "宿主是否为该会话启用插件，旧版响应可能省略",
+                        },
                         "allowed": {"type": "boolean"},
                         "auto": {"type": ["boolean", "null"]},
                         "saving": {"type": "boolean"},

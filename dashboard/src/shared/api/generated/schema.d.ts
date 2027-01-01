@@ -1350,6 +1350,8 @@ export interface components {
             group_name: string;
             manual: boolean;
             discovered: boolean;
+            /** @description 宿主是否为该会话启用插件，旧版响应可能省略 */
+            plugin_enabled?: boolean;
             allowed: boolean;
             auto: boolean | null;
             saving: boolean;

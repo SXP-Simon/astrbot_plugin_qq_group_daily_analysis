@@ -104,7 +104,7 @@ export function useGroupDirectory(active: boolean, revision: number, analyzed?: 
       );
     })
     .sort((a, b) => (b.last_at ?? 0) - (a.last_at ?? 0));
-  const local = rows.filter((row) => row.discovered && usesCache(row.platform_type));
+  const local = rows.filter((row) => row.discovered && row.allowed && usesCache(row.platform_type));
   const incomplete = Boolean(data?.failed_platforms?.length);
   const summary = [
     {

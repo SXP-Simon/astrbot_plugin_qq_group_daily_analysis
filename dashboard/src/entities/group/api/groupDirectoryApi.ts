@@ -18,6 +18,7 @@ const schema: z.ZodType<Directory> = z.object({
       platform_type: z.string(),
       manual: z.boolean(),
       discovered: z.boolean(),
+      plugin_enabled: z.boolean().optional(),
       allowed: z.boolean(),
       auto: z.boolean().nullable(),
       saving: z.boolean(),

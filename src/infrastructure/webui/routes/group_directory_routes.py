@@ -44,6 +44,7 @@ class DirectoryEntry(TypedDict):
     group_name: str
     manual: bool
     discovered: bool
+    plugin_enabled: bool
     allowed: bool
     auto: bool | None
     saving: bool
@@ -211,18 +212,15 @@ class GroupDirectoryRoutes:
             rows: list[DirectoryEntry] = []
             for pid, gid in sorted(discovered | saved):
                 sid = f"{pid}:GroupMessage:{gid}"
-                if not manager.is_plugin_enabled(pid, group_id=gid):
-                    continue
-                allowed = service.is_target_allowed(gid, pid)
+                enabled = manager.is_plugin_enabled(pid, group_id=gid)
+                allowed = enabled and service.is_target_allowed(gid, pid)
                 seen = (pid, gid) in discovered
                 kind = adapters[pid].get_platform_name()
-                auto: bool | None = None
-                if plans and plans.loaded and not plans.load_error:
+                auto: bool | None = None if allowed and seen else False
+                if allowed and seen and plans and plans.loaded and not plans.load_error:
                     decision = plans.resolve(sid, now, for_volume=True)
                     auto = (
-                        seen
-                        and allowed
-                        and decision.allowed
+                        decision.allowed
                         and decision.auto
                         and (
                             (not decision.paused and bool(decision.times))
@@ -234,12 +232,14 @@ class GroupDirectoryRoutes:
                         platform=pid,
                         platform_type=kind,
                         group_id=gid,
-                        group_name=names.get((pid, gid), gid),
+                        group_name=names.get((pid, gid), gid) if enabled else gid,
                         manual=(pid, gid) in saved,
                         discovered=seen,
+                        plugin_enabled=enabled,
                         allowed=allowed,
                         auto=auto,
-                        saving=kind in _LOCAL_HISTORY
+                        saving=enabled
+                        and kind in _LOCAL_HISTORY
                         and service.config_manager.should_save_group_history(sid, gid),
                         today=None,
                         last_at=None,

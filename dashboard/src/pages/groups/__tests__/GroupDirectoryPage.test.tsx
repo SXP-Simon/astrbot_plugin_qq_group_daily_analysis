@@ -74,6 +74,38 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
   });
 });
 
+it("停用会话保留群标识，不提供权限检测或分析入口", async () => {
+  vi.mocked(apiGet).mockResolvedValue({
+    status: "ok",
+    data: {
+      groups: [
+        {
+          group_id: "channel-42",
+          group_name: "channel-42",
+          platform: "dc",
+          platform_type: "discord",
+          discovered: true,
+          manual: false,
+          plugin_enabled: false,
+          allowed: false,
+          auto: false,
+          saving: false,
+          today: null,
+          last_at: null,
+        },
+      ],
+      qq_platforms: [],
+      warnings: [],
+    },
+  });
+  render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
+  const row = within((await screen.findByText("channel-42")).closest("article")!);
+  expect(row.getByText("插件已停用")).toBeInTheDocument();
+  expect(row.queryByText("名单限制")).toBeNull();
+  expect(row.queryByRole("button", { name: "检测权限" })).toBeNull();
+  expect(row.getByRole("button", { name: "发起分析" })).toBeDisabled();
+});
+
 it("手动登记只接受当前实例的会话标识，并在登记后更新目录", async () => {
   vi.mocked(apiGet).mockResolvedValue({
     status: "ok",

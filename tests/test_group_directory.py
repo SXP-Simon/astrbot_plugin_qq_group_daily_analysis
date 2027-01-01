@@ -114,7 +114,23 @@ async def test_manual_entry_never_becomes_a_discovery_or_schedule():
         and discovered["group_name"] == "技术群"
     )
     history.assert_awaited_once()
+    manager.is_plugin_enabled = lambda *a, **kw: False
+    service.is_target_allowed = lambda *a: False
+    disabled = (await routes.list_groups())["data"]["data"]["groups"]
+    assert len(disabled) == 2
+    for row in disabled:
+        assert row["plugin_enabled"] is False and not row["allowed"]
+        assert row["auto"] is False and not row["saving"]
+        assert row["group_name"] == row["group_id"]
+        assert row["today"] is None and row["last_at"] is None
+    history.assert_awaited_once()
+    other.check_group_access.reset_mock()
+    assert (await run("check", "tg"))["status_code"] == 403
+    other.check_group_access.assert_not_awaited()
+    assert (await run("register"))["status_code"] == 403
     assert (await run("remove"))["status_code"] == 200
+    manager.is_plugin_enabled = lambda *a, **kw: True
+    service.is_target_allowed = lambda *a: True
     history.side_effect = TimeoutError
     data = (await routes.list_groups())["data"]["data"]
     assert data["warnings"] and len(data["groups"]) == 1

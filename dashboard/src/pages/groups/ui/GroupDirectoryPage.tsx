@@ -242,7 +242,8 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
         {!loading &&
           displayed.map((row) => {
             const key = sessionKey(row);
-            const result = checks[key];
+            const disabled = row.plugin_enabled === false;
+            const result = disabled ? undefined : checks[key];
             const name =
               typeof result === "object" && result.group_name !== row.group_id
                 ? result.group_name
@@ -285,7 +286,9 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   <span className="block text-xs text-muted-foreground lg:hidden">
                     消息接收与权限
                   </span>
-                  {row.allowed && sources.has(row.platform_type) ? (
+                  {disabled ? (
+                    <span title="请在 AstrBot 的会话配置中启用本插件">插件已停用</span>
+                  ) : row.allowed && sources.has(row.platform_type) ? (
                     <>
                       <div
                         role="status"
@@ -325,7 +328,9 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 </div>
                 <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">今日缓存</span>
-                  {usesCache(row.platform_type) ? (
+                  {disabled ? (
+                    "—"
+                  ) : usesCache(row.platform_type) ? (
                     <>
                       <strong className="tabular-nums">
                         {row.today === null ? "—" : row.today > 200 ? "200+" : row.today}
@@ -346,21 +351,23 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 <div>
                   <span className="block text-xs text-muted-foreground lg:hidden">自动分析</span>
                   <span className={row.auto ? "text-success" : "text-muted-foreground"}>
-                    {!row.allowed
-                      ? "名单限制"
-                      : !row.discovered
-                        ? "仅登记"
-                        : row.auto === null
-                          ? "未知"
-                          : row.auto
-                            ? "已启用"
-                            : "未启用"}
+                    {disabled
+                      ? "未启用"
+                      : !row.allowed
+                        ? "名单限制"
+                        : !row.discovered
+                          ? "仅登记"
+                          : row.auto === null
+                            ? "未知"
+                            : row.auto
+                              ? "已启用"
+                              : "未启用"}
                   </span>
                 </div>
                 <div className="col-span-2 flex flex-wrap gap-1 lg:col-span-1">
                   <Button
                     size="sm"
-                    disabled={!row.allowed}
+                    disabled={disabled || !row.allowed}
                     onClick={() => onAnalyze({ ...id, group_name: name })}
                   >
                     发起分析
