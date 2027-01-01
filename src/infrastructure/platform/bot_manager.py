@@ -21,8 +21,8 @@ from . import PlatformAdapter, PlatformAdapterFactory
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from astrbot.api.all import Context
     from astrbot.api.event import AstrMessageEvent
+    from astrbot.api.star import Context
     from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
     from astrbot.core.platform.manager import PlatformManager
 

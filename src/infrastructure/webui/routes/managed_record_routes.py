@@ -186,7 +186,7 @@ class ManagedRecordRoutes:
 
     async def _history(self) -> dict[str, dict[str, object]]:
         """只枚举本插件的分析历史，不暴露宿主其他模块的 KV。"""
-        from astrbot.core import sp
+        from astrbot.api import sp
 
         if not self.service:
             return {}

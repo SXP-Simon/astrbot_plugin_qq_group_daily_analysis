@@ -17,8 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar, cast
 from urllib.parse import quote
 
-# File is only available via astrbot.core (internal API — may change).
-from astrbot.core.message.components import File
+from astrbot.api.message_components import File
 
 from ...domain.repositories.platform_adapter_repository import (
     GroupAlbumSupportProtocol,

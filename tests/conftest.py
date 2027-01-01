@@ -154,6 +154,7 @@ if "astrbot.api" not in sys.modules:
     astrbot_star_module.Star = Star
     astrbot_star_module.StarTools = StarTools
     astrbot_message_components_module.BaseMessageComponent = BaseMessageComponent
+    astrbot_message_components_module.File = File
     astrbot_message_components_module.Plain = Plain
     astrbot_message_components_module.Image = Image
     astrbot_message_components_module.Node = Node
@@ -166,7 +167,6 @@ if "astrbot.api" not in sys.modules:
     astrbot_core_message_components_module = types.ModuleType(
         "astrbot.core.message.components"
     )
-    astrbot_core_message_components_module.File = File
 
     astrbot_web_module = types.ModuleType("astrbot.api.web")
 
