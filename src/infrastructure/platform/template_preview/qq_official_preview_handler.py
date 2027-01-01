@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 from urllib.parse import urlsplit
 
 from PIL import Image
@@ -26,6 +26,12 @@ if TYPE_CHECKING:
     from ...config.config_manager import ConfigManager
     from .comic_preview_cache import ComicPreviewCache
     from .image_cache import PreviewImageCache
+
+
+class _PreviewSender(Protocol):
+    """新版 QQ 消息接口以首个位置参数指定接收方。"""
+
+    async def __call__(self, target: str, /, **payload: object) -> object: ...
 
 
 class _PreviewMarkdown(TypedDict, total=False):
@@ -314,9 +320,6 @@ class QQOfficialTemplatePreviewHandler:
         native_error = "缺少机器人客户端" if bot is None else "缺少被动回复消息 ID"
         if bot is not None and message_id:
             try:
-                from botpy.http import Route
-                from botpy.types.message import KeyboardPayload
-
                 prefix = get_command_prefix(self._context, event)
                 buttons: list[Button] = []
                 command_name = "查看漫画风格" if comic else "查看模板"
@@ -349,7 +352,6 @@ class QQOfficialTemplatePreviewHandler:
                             },
                         }
                     )
-                keyboard = KeyboardPayload(content={"rows": [{"buttons": buttons}]})
                 markdown = _PreviewMarkdown(content="## " + text)
                 raw = event.message_obj.raw_message
                 group_id = str(getattr(raw, "group_openid", "") or "")
@@ -357,6 +359,7 @@ class QQOfficialTemplatePreviewHandler:
                 dm_guild_id = (
                     str(getattr(raw, "guild_id", "") or "")
                     if getattr(raw, "direct_message", False)
+                    or getattr(raw, "name", "") == "DIRECT_MESSAGE_CREATE"
                     else ""
                 )
                 # 强制转存校验仅由群聊和单聊接口承诺，频道沿用独立 JPEG。
@@ -367,25 +370,44 @@ class QQOfficialTemplatePreviewHandler:
                     markdown["content"] = "## " + text + "\n\n" + image_markdown
                     markdown["force_verify_image_resource"] = True
                 if group_id:
-                    route = Route(
-                        "POST",
-                        "/v2/groups/{group_openid}/messages",
-                        group_openid=group_id,
-                    )
+                    method, target = "send_group", group_id
                 elif dm_guild_id:
-                    route = Route(
-                        "POST", "/dms/{guild_id}/messages", guild_id=dm_guild_id
-                    )
+                    method, target = "send_dm", dm_guild_id
                 elif channel_id:
-                    route = Route(
-                        "POST", "/channels/{channel_id}/messages", channel_id=channel_id
-                    )
+                    method, target = "send_channel", channel_id
                 else:
-                    route = Route(
-                        "POST",
-                        "/v2/users/{openid}/messages",
-                        openid=event.get_sender_id(),
-                    )
+                    method, target = "send_c2c", event.get_sender_id()
+
+                messages = getattr(bot, "messages", None)
+                send: object = getattr(messages, method, None)
+                keyboard: object
+                route = None
+                if callable(send):
+                    keyboard = {"content": {"rows": [{"buttons": buttons}]}}
+                else:
+                    # 旧版仍由 botpy 构造路由和键盘，新版无需安装该依赖。
+                    from botpy.http import Route
+                    from botpy.types.message import KeyboardPayload
+
+                    keyboard = KeyboardPayload(content={"rows": [{"buttons": buttons}]})
+                    if group_id:
+                        route = Route(
+                            "POST",
+                            "/v2/groups/{group_openid}/messages",
+                            group_openid=target,
+                        )
+                    elif dm_guild_id:
+                        route = Route(
+                            "POST", "/dms/{guild_id}/messages", guild_id=target
+                        )
+                    elif channel_id:
+                        route = Route(
+                            "POST", "/channels/{channel_id}/messages", channel_id=target
+                        )
+                    else:
+                        route = Route(
+                            "POST", "/v2/users/{openid}/messages", openid=target
+                        )
                 for with_buttons in (True,) if image_markdown else (True, False):
                     mode = (
                         "图文+按钮"
@@ -407,10 +429,16 @@ class QQOfficialTemplatePreviewHandler:
                             mode,
                             message_id,
                         )
-                        http_client = getattr(bot.api, "_http", None)
-                        if http_client is None:
-                            raise RuntimeError("QQ 客户端未初始化 HTTP 通道")
-                        reply: object = await http_client.request(route, json=payload)
+                        reply: object
+                        if route is None:
+                            reply = await cast("_PreviewSender", send)(
+                                target, **payload
+                            )
+                        else:
+                            http_client = getattr(bot.api, "_http", None)
+                            if http_client is None:
+                                raise RuntimeError("QQ 客户端未初始化 HTTP 通道")
+                            reply = await http_client.request(route, json=payload)
                         if (
                             is_string_mapping(reply)
                             and isinstance(reply.get("id"), str)
