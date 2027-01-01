@@ -19,6 +19,8 @@ const imageRoots: string[] = import.meta.env.DEV
       "https://raw.githubusercontent.com/" + repository + "/main/",
       "./",
     ];
+// 远端按仓库路径查找，本站回退使用构建时带内容哈希的文件名。
+const localImages: Record<string, string> = import.meta.env.LANDING_IMAGES ?? {};
 const preferredRoots = new Map<string, number>();
 
 function setImage(image: HTMLImageElement, path: string, onFailure?: () => void) {
@@ -26,13 +28,14 @@ function setImage(image: HTMLImageElement, path: string, onFailure?: () => void)
   image.onerror = () => {
     if (++index < imageRoots.length) {
       preferredRoots.set(path, index);
-      image.src = imageRoots[index] + path;
+      image.src =
+        imageRoots[index] + (imageRoots[index] === "./" ? (localImages[path] ?? path) : path);
     } else {
       image.onerror = null;
       onFailure?.();
     }
   };
-  image.src = imageRoots[index] + path;
+  image.src = imageRoots[index] + (imageRoots[index] === "./" ? (localImages[path] ?? path) : path);
 }
 
 function loadBackgrounds(...keys: (keyof typeof images)[]) {
