@@ -155,6 +155,32 @@ async def test_resume_task_uses_new_trace_and_preserves_terminal_source(
 
 
 @pytest.mark.asyncio
+async def test_qq_group_options_are_scoped_to_registered_allowed_sessions(mock_trace_store, mock_active_mgr):
+    service = MagicMock()
+    qq = MagicMock(platform_name="qq_official", get_group_list=AsyncMock(return_value=["OPEN", "hidden", "OPEN"]))
+    other = MagicMock(platform_name="aiocqhttp", get_group_list=AsyncMock())
+    service.bot_manager.get_all_adapters.return_value = {"qq-a": qq, "other": other}
+    service.is_target_allowed.side_effect = lambda gid, pid: gid != "hidden" and pid == "qq-a"
+    routes = TraceRoutes(MagicMock(), mock_trace_store, mock_active_mgr, service)
+    with patch.object(importlib.import_module(TraceRoutes.__module__), "request") as req, patch.object(
+        mock_trace_store, "get_distinct_groups", return_value=[
+            {"group_id": "123456789", "platform": "qq-a", "group_name": "错误的历史输入"},
+            {"group_id": "OPEN", "platform": "qq-b", "group_name": "其他机器人的群"},
+        ]
+    ):
+        req.query = {"qq_platform_id": "qq-a"}
+        response = await routes.api_get_distinct_groups()
+        assert response["data"]["data"] == [{"group_id": "OPEN", "platform": "qq-a", "group_name": "OPEN"}]
+        for invalid in ("other", "qq_official", ""):
+            req.query = {"qq_platform_id": invalid}
+            assert (await routes.api_get_distinct_groups())["status_code"] == 400
+    other.get_group_list.assert_not_called()
+    tasks = TaskRoutes(mock_trace_store, mock_active_mgr, service)
+    assert "OpenID" in tasks._failure_message("no_messages", "qq-a")
+    assert tasks._failure_message("no_messages", "other") == "no_messages"
+
+
+@pytest.mark.asyncio
 async def test_trace_routes_direct(
     mock_trace_store: TraceSQLiteStore, mock_active_mgr: ActiveTaskManager
 ):

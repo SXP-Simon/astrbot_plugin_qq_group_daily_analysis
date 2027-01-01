@@ -278,6 +278,28 @@ class TaskRoutes:
             asyncio_task=asyncio_task,
         )
 
+    def _failure_message(self, reason: str, platform: str) -> str:
+        """为 QQ 官方机器人查空任务提供重新选群的指引，保留其他平台的错误信息。
+
+        Args:
+            reason: 分析服务返回的失败原因。
+            platform: 实际执行任务的机器人实例标识。
+
+        Returns:
+            写入本次 WebUI 任务详情的说明。
+        """
+        if reason == "no_messages" and self.analysis_service:
+            adapter = self.analysis_service.bot_manager.get_all_adapters().get(platform)
+            if adapter and adapter.platform_name in (
+                "qq_official",
+                "qq_official_webhook",
+            ):
+                return (
+                    "所选时间内没有读到这个群的本地消息。QQ 官方机器人按群 OpenID 读取记录。"
+                    "续跑会沿用原标识。如果填的是数字群号，请点击「发起分析」，选择原机器人和已登记的群。"
+                )
+        return reason
+
     async def _run_triggered_task(
         self,
         trace_id: str,
@@ -360,9 +382,12 @@ class TaskRoutes:
                     await asyncio.to_thread(
                         trace_ctx.finish,
                         event=TaskEvent.FAIL,
-                        error_message=str(result.get("reason", "unknown"))
-                        if result
-                        else "unknown",
+                        error_message=self._failure_message(
+                            str(result.get("reason", "unknown"))
+                            if result
+                            else "unknown",
+                            target_platform,
+                        ),
                     )
         except asyncio.CancelledError:
             logger.info(f"触发分析任务已取消: {trace_id}")
@@ -623,9 +648,12 @@ class TaskRoutes:
                     await asyncio.to_thread(
                         trace_ctx.finish,
                         event=TaskEvent.FAIL,
-                        error_message=str(result.get("reason", "unknown"))
-                        if result
-                        else "unknown",
+                        error_message=self._failure_message(
+                            str(result.get("reason", "unknown"))
+                            if result
+                            else "unknown",
+                            target_platform,
+                        ),
                     )
         except Exception as e:
             if trace_ctx is not None and trace_ctx.status == "running":
