@@ -13,7 +13,10 @@ import { Button } from "@/shared/ui/button";
 import { NativeSelect } from "@/shared/ui/native-select";
 import { Input } from "@/shared/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/ui/dialog";
-import { useGroupDirectory, sessionKey, usesCache } from "@/pages/groups/model/useGroupDirectory";
+import { useState } from "react";
+import { Pagination } from "@/shared/ui/pagination";
+import { sessionKey, usesCache, cacheFailed, pageSizes } from "@/pages/groups/model/directoryList";
+import { useGroupDirectory } from "@/pages/groups/model/useGroupDirectory";
 
 const sources = new Map([
   ["qq_official", "本地缓存"],
@@ -96,6 +99,36 @@ interface Props {
 
 export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Props) {
   const {
+    selectedKind,
+    platformNames,
+    status,
+    autoFilter,
+    sort,
+    reset,
+    anchor,
+    page,
+    pageSize,
+    pages,
+    goPage,
+    offset,
+    total,
+    issueGroups,
+    attention,
+    restricted,
+    failedChecks,
+    cacheErrors,
+    retryHistory,
+    retryInstance,
+    retrying,
+    checkedAt,
+    remaining,
+    localCount,
+    complete,
+    setComplete,
+    setKind,
+    setStatus,
+    setAuto,
+    setSort,
     data,
     loading,
     error,
@@ -119,15 +152,17 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
     summary,
     submit,
   } = useGroupDirectory(active, revision, analyzed);
+  const [expanded, setExpanded] = useState(false);
+  const [copyNotice, setCopyNotice] = useState("");
   return (
-    <div className="grid min-w-0 gap-5">
+    <div className="grid min-w-0 gap-3 sm:gap-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {summary.map(({ title, value, icon, partial }) => {
           const Icon = summaryIcons[icon];
           return (
             <div
               key={title}
-              className="rounded-2xl border border-solid border-border bg-card p-4 shadow-sm"
+              className="rounded-2xl border border-solid border-border bg-card p-2.5 shadow-sm sm:p-4"
             >
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <span className="rounded-lg bg-primary-soft p-1.5 text-primary-ink">
@@ -135,7 +170,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                 </span>
                 {title}
               </div>
-              <div className="mt-2 text-3xl font-semibold tabular-nums">
+              <div className="mt-1 text-2xl sm:text-3xl font-semibold tabular-nums">
                 {!data || value == null || (partial && !value)
                   ? "—"
                   : partial
@@ -146,25 +181,92 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           );
         })}
       </div>
-      {showQQ ? (
-        <div className="flex items-start gap-2 rounded-xl bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-ink">
-          <IconInfoCircle className="mt-0.5 shrink-0" size={19} />
-          <div>
-            QQ
-            官方机器人在成功缓存群消息后发现群聊。刚入群时，请确认该群在消息保存范围内，发一条机器人能收到的消息后刷新，或用
-            /sid 返回的群 OpenID 手动登记。
+      <details className="group text-sm text-muted-foreground">
+        <summary className="cursor-pointer">群聊发现与权限检测说明</summary>
+        <div className="mt-2 grid gap-2">
+          {showQQ ? (
+            <div className="flex items-start gap-2 rounded-xl bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-ink">
+              <IconInfoCircle className="mt-0.5 shrink-0" size={19} />
+              <div>
+                QQ
+                官方机器人在成功缓存群消息后发现群聊。刚入群时，请确认该群在消息保存范围内，发一条机器人能收到的消息后刷新，或用
+                /sid 返回的群 OpenID 手动登记。
+              </div>
+            </div>
+          ) : null}
+          {(!selected || !showQQ) && (
+            <div className="text-sm leading-6 text-muted-foreground">
+              {selectedType
+                ? (checkTips.get(selectedType) ?? "当前平台暂不支持检测。")
+                : "检测仅针对当前实例。Telegram 查看管理员身份或隐私模式，Discord 查看频道权限，OneBot、飞书和 Satori 最多试读一条历史。检测不会保存消息。"}
+            </div>
+          )}
+        </div>
+      </details>
+      {data && (attention > 0 || data.warnings.length > 0 || incomplete) && (
+        <details className="rounded-xl border border-solid border-amber-500/35 bg-amber-500/5 px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium">
+            {incomplete && <span>{data.failed_platforms?.length} 个实例未加载 · </span>}
+            {attention ? `${attention} 个会话需关注` : "部分数据暂不可用"}
+            <span className="ml-2 text-xs text-muted-foreground">查看详情</span>
+          </summary>
+          <div className="mt-2 grid max-h-60 gap-2 overflow-auto">
+            {data.warnings.map((warning) => (
+              <div key={warning} className="break-all">
+                {warning}
+              </div>
+            ))}
+            {issueGroups.map(([hint, ids]) => (
+              <div key={hint} className="grid gap-1">
+                <div>
+                  {hint} 涉及 {ids.length} 个实例，影响群数未知。
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {ids.map((pid) => (
+                    <Button
+                      className="h-auto max-w-full whitespace-normal break-all"
+                      key={pid}
+                      variant="outline"
+                      size="sm"
+                      disabled={!!retrying || loading}
+                      onClick={() => void retryInstance(pid)}
+                    >
+                      {pid} · {retrying === pid ? "重试中…" : "重试该实例"}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              {cacheErrors > 0 && (
+                <>
+                  <Button variant="outline" size="sm" onClick={() => reset("缓存异常")}>
+                    缓存异常 {cacheErrors}
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={retryHistory}>
+                    仅重试失败的缓存
+                  </Button>
+                </>
+              )}
+              {restricted > 0 && (
+                <Button variant="outline" size="sm" onClick={() => reset("权限受限")}>
+                  权限受限 {restricted}
+                </Button>
+              )}
+              {failedChecks > 0 && (
+                <Button variant="outline" size="sm" onClick={() => reset("检测失败")}>
+                  检测失败 {failedChecks}
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      ) : null}
-      {(!selected || !showQQ) && (
-        <div className="text-sm leading-6 text-muted-foreground">
-          {selectedType
-            ? (checkTips.get(selectedType) ?? "当前平台暂不支持检测。")
-            : "检测仅针对当前实例。Telegram 查看管理员身份或隐私模式，Discord 查看频道权限，OneBot、飞书和 Satori 最多试读一条历史。检测不会保存消息。"}
-        </div>
+        </details>
       )}
-      <div className="grid items-center gap-3 sm:grid-cols-[1fr_minmax(10rem,15rem)_auto]">
-        <div className="relative">
+      <div
+        ref={anchor}
+        className="grid scroll-mt-24 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+      >
+        <div className="relative col-span-2 sm:col-span-2 lg:col-span-3">
           <IconSearch size={17} className="absolute left-3 top-3 text-muted-foreground" />
           <Input
             aria-label="搜索群聊"
@@ -174,18 +276,83 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             className="pl-10"
           />
         </div>
-        <NativeSelect
-          aria-label="筛选机器人实例"
-          value={selected}
-          onChange={(e) => setFilter(e.target.value)}
+        <Button
+          className="sm:hidden"
+          variant="outline"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
         >
-          <option value="">全部机器人实例</option>
-          {instances.map((pid) => (
-            <option key={pid} value={pid}>
-              {pid}
-            </option>
-          ))}
-        </NativeSelect>
+          {expanded ? "收起筛选" : "筛选与排序"}
+          {[selectedKind, selected, status, autoFilter, sort].filter(Boolean).length > 0
+            ? " · 已选"
+            : ""}
+        </Button>
+        <div className={expanded ? "contents" : "hidden sm:contents"}>
+          <NativeSelect
+            aria-label="筛选平台"
+            value={selectedKind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            <option value="">全部平台</option>
+            {platformNames.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="筛选机器人实例"
+            value={selected}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">全部机器人实例</option>
+            {instances.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="筛选会话状态"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">全部状态</option>
+            {[
+              "需关注",
+              "缓存异常",
+              "权限受限",
+              "检测失败",
+              "未检测",
+              "检测通过",
+              "无法确认",
+              "插件已停用",
+              "名单限制",
+            ].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="筛选自动分析"
+            value={autoFilter}
+            onChange={(e) => setAuto(e.target.value)}
+          >
+            <option value="">自动分析 · 全部</option>
+            <option>已启用</option>
+            <option>未启用</option>
+            <option>未知</option>
+          </NativeSelect>
+          <NativeSelect
+            aria-label="会话排序"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="">默认排序</option>
+            <option>最近缓存</option>
+            <option>群名</option>
+            <option>需关注优先</option>
+            <option>自动分析优先</option>
+          </NativeSelect>
+          <Button variant="ghost" onClick={() => reset()}>
+            重置筛选
+          </Button>
+        </div>
         {showQQ && data && (
           <Button
             variant="outline"
@@ -209,17 +376,62 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           {error}
         </div>
       )}
-      {data?.warnings.map((warning) => (
-        <div role="status" key={warning} className="text-sm text-destructive">
-          {warning}
+      {data && !loading && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div role="status" className="text-muted-foreground">
+            {total > 0 && `显示 ${offset + 1}–${offset + displayed.length} 条 · `}匹配 {total} /{" "}
+            {rows.length} 个会话
+            {remaining > 0 && (
+              <div className="text-xs">
+                已查询缓存 {localCount - remaining} / {localCount}，未查部分不计入统计。
+                <button
+                  type="button"
+                  className="cursor-pointer border-0 bg-transparent text-primary-ink underline"
+                  onClick={() => setComplete(!complete)}
+                >
+                  {complete ? "仅统计当前页" : "补齐全部统计"}
+                </button>
+              </div>
+            )}
+          </div>
+          {pages > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page === 1}
+                onClick={() => goPage(page - 1)}
+              >
+                上一页
+              </Button>
+              <span>
+                {page} / {pages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page === pages}
+                onClick={() => goPage(page + 1)}
+              >
+                下一页
+              </Button>
+            </div>
+          )}
         </div>
-      ))}
+      )}
+      {copyNotice && (
+        <span role="status" className="text-sm">
+          {copyNotice}
+        </span>
+      )}
       <section
-        className="min-w-0 overflow-hidden rounded-2xl border border-solid border-border bg-card text-sm"
+        className="min-w-0 overflow-clip rounded-2xl border border-solid border-border bg-card text-sm"
         aria-label="群聊列表"
         aria-busy={loading}
       >
-        <div className={"hidden bg-muted px-5 py-3 text-muted-foreground " + columns}>
+        <div
+          className={"sticky top-0 z-10 hidden bg-muted px-5 py-3 text-muted-foreground " + columns}
+        >
           {["群聊与实例", "消息来源", "消息接收与权限", "今日缓存", "自动分析", "操作"].map(
             (label) => (
               <span key={label}>{label}</span>
@@ -235,7 +447,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             {rows.length
               ? "没有匹配的群聊，请调整筛选条件。"
               : incomplete
-                ? "部分群列表未能读取，请检查上方提示后刷新。"
+                ? "群列表未能读取，请展开上方提示后重试。"
                 : "暂未发现群聊。请确认插件已在目标群启用。Telegram 和 Satori 需要先成功缓存群消息。"}
           </div>
         ) : null}
@@ -270,7 +482,22 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                       {name === row.group_id ? "未获取群名" : name}
                     </div>
                     <div className="break-all font-mono text-xs text-muted-foreground">
-                      {row.group_id}
+                      <button
+                        type="button"
+                        title="复制群标识"
+                        aria-label={"复制群标识 " + row.group_id}
+                        className="max-w-full cursor-pointer break-all border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground hover:underline"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(row.group_id);
+                            setCopyNotice("已复制群标识");
+                          } catch {
+                            setCopyNotice("浏览器未允许复制，请选中群标识手动复制。");
+                          }
+                        }}
+                      >
+                        {row.group_id}
+                      </button>
                     </div>
                     <div className="break-all text-xs text-muted-foreground">
                       {row.platform}
@@ -310,6 +537,11 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                               ? failures[result]
                               : "未检测"}
                       </div>
+                      {result && result !== "pending" && checkedAt[key] && (
+                        <div className="text-xs text-muted-foreground">
+                          检测于 {clock.format(checkedAt[key])}
+                        </div>
+                      )}
                       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
                       <button
                         type="button"
@@ -333,7 +565,23 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                   ) : usesCache(row.platform_type) ? (
                     <>
                       <strong className="tabular-nums">
-                        {row.today === null ? "—" : row.today > 200 ? "200+" : row.today}
+                        {cacheFailed(row) ? (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            {row.history_status === "timeout"
+                              ? "查询超时"
+                              : row.history_status === "unavailable"
+                                ? "请刷新目录"
+                                : "统计失败"}
+                          </span>
+                        ) : row.history_status === "pending" ? (
+                          "待统计"
+                        ) : row.today === null ? (
+                          "—"
+                        ) : row.today > 200 ? (
+                          "200+"
+                        ) : (
+                          row.today
+                        )}
                       </strong>
                       {!row.saving && <div className="text-xs text-muted-foreground">缓存关闭</div>}
                       {row.last_at && (
@@ -389,8 +637,18 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
             );
           })}
       </section>
+      {data && total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          pageSizes={pageSizes}
+          disabled={loading}
+          onChange={goPage}
+        />
+      )}
       <p className="text-xs leading-5 text-muted-foreground">
-        显示 {displayed.length} / {rows.length} 个会话。仅统计本地缓存，超过 200 条显示
+        摘要按全部已加载会话统计。仅统计本地缓存，超过 200 条显示
         200+。平台历史和频道历史在分析时读取。— 表示暂无数据，≥
         表示部分数据不可用。今日分析群数按分析记录中的群标识去重。
       </p>

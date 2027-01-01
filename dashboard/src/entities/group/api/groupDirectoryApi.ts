@@ -6,7 +6,13 @@ export type DirectoryRow = components["schemas"]["GroupDirectoryItem"];
 export type Directory = components["schemas"]["GroupDirectory"];
 export type Command = components["schemas"]["GroupDirectoryCommand"];
 
+const historyStatus = z.enum(["pending", "ok", "failed", "timeout", "unavailable"]).nullable();
 const schema: z.ZodType<Directory> = z.object({
+  issues: z
+    .array(
+      z.object({ platform: z.string(), code: z.enum(["timeout", "failed"]), hint: z.string() }),
+    )
+    .optional(),
   failed_platforms: z.array(z.string()).optional(),
   qq_platforms: z.array(z.string()),
   warnings: z.array(z.string()),
@@ -22,14 +28,36 @@ const schema: z.ZodType<Directory> = z.object({
       allowed: z.boolean(),
       auto: z.boolean().nullable(),
       saving: z.boolean(),
+      history_status: historyStatus.optional(),
       today: z.number().nullable(),
       last_at: z.number().nullable(),
     }),
   ),
 });
 
-export async function fetchDirectory() {
-  return schema.parse(extractData(await apiGet("group-directory")));
+export async function fetchDirectory(platform?: string) {
+  return schema.parse(
+    extractData(
+      await apiGet("group-directory", { view: "compact", ...(platform ? { platform } : {}) }),
+    ),
+  );
+}
+
+export async function fetchHistory(targets: Pick<Command, "platform" | "group_id">[]) {
+  const result = extractData(await apiPost("group-directory/history", { targets }));
+  return z
+    .object({
+      groups: z.array(
+        z.object({
+          platform: z.string(),
+          group_id: z.string(),
+          history_status: historyStatus,
+          today: z.number().nullable(),
+          last_at: z.number().nullable(),
+        }),
+      ),
+    })
+    .parse(result).groups;
 }
 
 export async function updateDirectory(command: Command) {
