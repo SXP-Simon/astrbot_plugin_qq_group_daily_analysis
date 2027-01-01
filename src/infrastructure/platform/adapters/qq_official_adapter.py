@@ -605,8 +605,11 @@ class QQOfficialAdapter(PlatformAdapter["QQOfficialBotProtocol"]):
             )
             ttl = 300
             try:
-                api = self.bot.api if self.bot else None
-                method: object = getattr(api, "get_group_info", None)
+                groups = getattr(self.bot, "groups", None)
+                method: object = getattr(groups, "get", None)
+                api = getattr(self.bot, "api", None)
+                if not callable(method):
+                    method = getattr(api, "get_group_info", None)
                 async with asyncio.timeout(self.GROUP_INFO_TIMEOUT):
                     response: object
                     if callable(method):

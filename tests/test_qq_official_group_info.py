@@ -49,6 +49,22 @@ async def test_group_info_uses_sdk_method_and_reuses_validated_metadata(wrapped)
 
 
 @pytest.mark.asyncio
+async def test_native_group_lookup_uses_client_scope_and_rejects_mismatched_group():
+    query = AsyncMock(side_effect=[
+        {"group_openid": "GROUP", "group_name": "新群", "group_member_num": 8},
+        {"group_openid": "GROUP", "group_name": "其他群"},
+    ])
+    legacy = AsyncMock()
+    bot = SimpleNamespace(platform=None, groups=SimpleNamespace(get=query), api=SimpleNamespace(get_group_info=legacy))
+    adapter = QQOfficialAdapter(bot, {"platform_id": "official-new"})
+    group = await adapter.get_group_info("GROUP")
+    assert (group.group_name, group.member_count) == ("新群", 8)
+    query.assert_awaited_once_with(group_openid="GROUP")
+    assert (await adapter.get_group_info("OTHER")).group_name == "OTHER"
+    legacy.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_legacy_sdk_reuses_authenticated_http_and_encodes_route():
     http = SimpleNamespace(request=AsyncMock(return_value={"group_name": "旧 SDK 群"}))
     adapter = adapter_for(SimpleNamespace(_http=http))
