@@ -49,6 +49,7 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
   });
   fireEvent.click(buttons[1]);
   expect(await screen.findByText("权限不足")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选" }));
   const filter = screen.getByLabelText("筛选机器人实例");
   fireEvent.change(filter, { target: { value: "dc" } });
   expect(screen.queryByText("手动登记")).toBeNull();
@@ -63,7 +64,7 @@ it("同标识跨实例不共享 QQ 接收权限，发起分析使用当前行", 
     group_id: "same",
   });
   fireEvent.click(
-    within(screen.getByText("读书群").closest("article")!).getByRole("button", {
+    within(screen.getByText("读书群").closest("tr")!).getByRole("button", {
       name: "发起分析",
     }),
   );
@@ -99,7 +100,7 @@ it("停用会话保留群标识，不提供权限检测或分析入口", async (
     },
   });
   render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
-  const row = within((await screen.findByText("channel-42")).closest("article")!);
+  const row = within((await screen.findByText("channel-42")).closest("tr")!);
   expect(row.getByText("插件已停用")).toBeInTheDocument();
   expect(row.queryByText("名单限制")).toBeNull();
   expect(row.queryByRole("button", { name: "检测权限" })).toBeNull();
@@ -141,15 +142,20 @@ it("跨页搜索并只补查当前页，返回已查询的页面不重复请求"
     });
   render(<GroupDirectoryPage active revision={0} onAnalyze={vi.fn()} />);
   await waitFor(() => expect(requested).toHaveLength(20));
-  expect(screen.getAllByRole("article")).toHaveLength(20);
+  const table = screen.getByRole("table");
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(6);
+  const bodyRows = () => within(table).getAllByRole("row").slice(1);
+  expect(bodyRows()).toHaveLength(20);
+  expect(within(bodyRows()[0]).getAllByRole("cell")).toHaveLength(6);
   fireEvent.click(screen.getByText("下一页"));
   await waitFor(() => expect(requested).toHaveLength(25));
-  expect(screen.getAllByRole("article")).toHaveLength(5);
+  expect(bodyRows()).toHaveLength(5);
   fireEvent.change(screen.getByLabelText("搜索群聊"), { target: { value: "群聊 19" } });
   expect(screen.getByText("群聊 19")).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(bodyRows()).toHaveLength(1);
+  expect(screen.queryByRole("navigation", { name: "分页" })).toBeNull();
   fireEvent.click(screen.getByText("重置筛选"));
-  expect(screen.getAllByRole("article")).toHaveLength(20);
+  expect(bodyRows()).toHaveLength(20);
   expect(requested).toHaveLength(25);
 });
 
@@ -282,7 +288,7 @@ it("目录、分析群数和缓存独立加载，刷新期间保留原行并暂�
     history_status: "pending",
   };
   showDirectory({ status: "ok", data: { groups: [group], qq_platforms: [], warnings: [] } });
-  const row = await screen.findByRole("article");
+  const row = (await screen.findByText("慢速群")).closest("tr")!;
   expect(list.querySelector(".loading-placeholder")).toBeNull();
   expect(within(row).getByText("正在统计缓存")).toBeInTheDocument();
   expect(within(row).queryByText("0")).toBeNull();
