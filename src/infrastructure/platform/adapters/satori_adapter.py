@@ -415,7 +415,17 @@ class SatoriAdapter(PlatformAdapter["SatoriClientProtocol"]):
     # ==================== IGroupInfoRepository 接口实现 ====================
 
     async def get_group_list(self) -> list[str]:
-        """保留调度入口的空列表回退。"""
+        """读取调度可用的群列表。
+
+        Args:
+            无。
+
+        Returns:
+            当前实例的群或频道标识，读取失败时返回空列表。
+
+        Raises:
+            无。调度入口会捕获读取异常。
+        """
         try:
             return await self.get_directory_groups()
         except Exception as exc:
@@ -430,6 +440,9 @@ class SatoriAdapter(PlatformAdapter["SatoriClientProtocol"]):
 
         Returns:
             可确认的检测结果，缺少证据时不推断授权。
+
+        Raises:
+            Exception: 远端历史请求失败。
         """
         if not callable(getattr(self.bot, "send_http_request", None)):
             return "unsupported"
@@ -458,8 +471,14 @@ class SatoriAdapter(PlatformAdapter["SatoriClientProtocol"]):
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 
+        Args:
+            无。
+
         Returns:
             群组或频道标识列表。
+
+        Raises:
+            RuntimeError: 群注册表不可用或返回格式异常。
         """
         registry = getattr(self._plugin_instance, "platform_group_registry", None)
         get_ids: Callable[[str], object] | None = getattr(

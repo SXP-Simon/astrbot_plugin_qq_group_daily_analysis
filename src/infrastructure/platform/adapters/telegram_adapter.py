@@ -113,7 +113,17 @@ class TelegramAdapter(PlatformAdapter[object]):
         return TELEGRAM_CAPABILITIES
 
     async def get_group_list(self) -> list[str]:
-        """保留调度入口的空列表回退。"""
+        """读取调度可用的群列表。
+
+        Args:
+            无。
+
+        Returns:
+            当前实例的群或频道标识，读取失败时返回空列表。
+
+        Raises:
+            无。调度入口会捕获读取异常。
+        """
         try:
             registry = getattr(self._plugin_instance, "platform_group_registry", None)
             if registry is None:
@@ -132,6 +142,10 @@ class TelegramAdapter(PlatformAdapter[object]):
 
         Returns:
             可确认的检测结果，缺少证据时不推断授权。
+
+        Raises:
+            ValueError: 群标识无法转换为聊天编号。
+            Exception: 机器人身份或群成员查询失败。
         """
         client = self._telegram_client
         if client is None:
@@ -159,8 +173,15 @@ class TelegramAdapter(PlatformAdapter[object]):
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 
+        Args:
+            无。
+
         Returns:
             群组或频道标识列表。
+
+        Raises:
+            RuntimeError: 注册表尚未就绪。
+            ValueError: 当前实例标识为空或注册表结构损坏。
         """
         registry = getattr(self._plugin_instance, "platform_group_registry", None)
         if registry is None:

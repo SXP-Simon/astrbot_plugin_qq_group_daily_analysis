@@ -180,14 +180,23 @@ class PlatformAdapter(
 
         Returns:
             默认返回不支持检测。
+
+        Raises:
+            无。默认实现不请求平台接口。
         """
         return "unsupported"
 
     async def get_directory_groups(self) -> list[str]:
         """读取管理页群列表，允许调用方区分异常与空列表。
 
+        Args:
+            无。
+
         Returns:
             当前实例的群或频道标识。默认沿用已有适配器接口。
+
+        Raises:
+            Exception: 平台的群列表接口查询失败。
         """
         return await self.get_group_list()
 

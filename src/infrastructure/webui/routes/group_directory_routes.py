@@ -67,7 +67,17 @@ class GroupDirectoryRoutes:
         self._reads = asyncio.Semaphore(4)
 
     async def _manual(self) -> dict[str, object]:
-        """返回仅用于展示的登记记录副本，避免原地修改宿主缓存。"""
+        """读取仅用于展示的手动登记记录。
+
+        Args:
+            无。
+
+        Returns:
+            以会话标识为键的副本，避免原地修改宿主缓存。
+
+        Raises:
+            ValueError: 登记服务未就绪或存储的记录格式异常。
+        """
         service = self.tasks.analysis_service
         plugin = service.bot_manager.plugin_instance if service else None
         if not plugin:
@@ -78,7 +88,18 @@ class GroupDirectoryRoutes:
         return dict(raw)
 
     async def _history(self, row: DirectoryEntry, midnight: float) -> None:
-        """仅取最近 201 条记录判断今日数量下限和最近缓存时间。"""
+        """仅取最近 201 条记录判断今日数量下限和最近缓存时间。
+
+        Args:
+            row: 接收统计结果的目录行。
+            midnight: 本地当日零点的 Unix 时间戳。
+
+        Returns:
+            无。就地更新目录行，读取失败时保留未知状态。
+
+        Raises:
+            无。单群读取异常只记录调试日志。
+        """
         try:
             async with asyncio.timeout(6), self._reads:
                 records = await self.context.message_history_manager.get(
@@ -104,8 +125,14 @@ class GroupDirectoryRoutes:
     async def list_groups(self) -> WebApiResponse:
         """列出已发现的群及手动登记，分别标明分析许可、计划和消息缓存。
 
+        Args:
+            无。
+
         Returns:
             仅有群标识和汇总信息的目录，单个平台读取失败时保留其他实例。
+
+        Raises:
+            无。读取异常转换为目录警告或错误响应。
         """
         service = self.tasks.analysis_service
         if not service:
@@ -250,8 +277,14 @@ class GroupDirectoryRoutes:
     async def manage(self) -> WebApiResponse:
         """登记、移除 QQ 手动登记或按需检测目标群的消息能力。
 
+        Args:
+            无。
+
         Returns:
             操作回执。权限不足或接口暂不可用时不推断接收设置。
+
+        Raises:
+            无。参数、授权及平台错误通过操作回执或错误响应返回。
         """
         try:
             cmd = DirectoryCommand.model_validate(await request.json())

@@ -606,7 +606,17 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
             return None
 
     async def get_group_list(self) -> list[str]:
-        """保留调度入口的空列表回退。"""
+        """读取调度可用的群列表。
+
+        Args:
+            无。
+
+        Returns:
+            当前实例的群或频道标识，读取失败时返回空列表。
+
+        Raises:
+            无。调度入口会捕获读取异常。
+        """
         try:
             return await self.get_directory_groups()
         except Exception as exc:
@@ -621,6 +631,9 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
 
         Returns:
             可确认的检测结果，缺少证据时不推断授权。
+
+        Raises:
+            ValueError: 频道标识不是数字。
         """
         client = self._discord_client
         if client is None:
@@ -642,8 +655,14 @@ class DiscordAdapter(PlatformAdapter["DiscordClientProtocol"]):
     async def get_directory_groups(self) -> list[str]:
         """读取当前实例的群列表，查询失败时向管理页传递异常。
 
+        Args:
+            无。
+
         Returns:
             群组或频道标识列表。
+
+        Raises:
+            RuntimeError: 客户端不可用或首次连接尚未完成。
         """
         client = self._discord_client if discord else None
         if not client:
