@@ -138,6 +138,70 @@ async def test_manual_entry_never_becomes_a_discovery_or_schedule():
 
 
 @pytest.mark.asyncio
+async def test_compact_directory_checks_access_again_and_isolates_retry():
+    tg = NS(
+        get_platform_name=lambda: "telegram",
+        get_directory_groups=AsyncMock(return_value=["-1#7", "-2"]),
+    )
+    ob = NS(
+        get_platform_name=lambda: "onebot",
+        get_directory_groups=AsyncMock(side_effect=TimeoutError),
+    )
+    manager = NS(
+        get_all_adapters=lambda: {"tg": tg, "ob": ob},
+        is_plugin_enabled=lambda *a, **kw: True,
+    )
+    service = NS(
+        bot_manager=manager,
+        is_target_allowed=lambda *a: True,
+        config_manager=NS(should_save_group_history=lambda *a: True),
+    )
+    history = AsyncMock(side_effect=TimeoutError)
+    routes = directory.GroupDirectoryRoutes(
+        None,
+        NS(message_history_manager=NS(get=history)),
+        NS(
+            analysis_service=service,
+            trace_store=NS(get_distinct_groups=lambda **kw: []),
+        ),
+    )
+    with patch.object(directory, "request") as req:
+        req.query = {"view": "compact"}
+        data = (await routes.list_groups())["data"]["data"]
+        assert data["issues"][0]["code"] == "timeout"
+        assert all(row["history_status"] == "pending" for row in data["groups"])
+        history.assert_not_awaited()
+        req.query["platform"] = "ob"
+        ob.get_directory_groups.side_effect = None
+        ob.get_directory_groups.return_value = ["-1#7"]
+        assert not (await routes.list_groups())["data"]["data"]["issues"]
+        tg.get_directory_groups.assert_awaited_once()
+        service.is_target_allowed = lambda gid, pid: gid != "-2"
+        targets = [
+            {"platform": pid, "group_id": gid}
+            for pid, gid in (
+                ("tg", "-1#7"),
+                ("tg", "-2"),
+                ("ob", "-1#7"),
+                ("tg", "unseen"),
+            )
+        ]
+        req.json = AsyncMock(return_value={"targets": targets})
+        rows = (await routes.history())["data"]["data"]["groups"]
+        assert [r["history_status"] for r in rows] == [
+            "timeout",
+            "unavailable",
+            "unavailable",
+            "unavailable",
+        ]
+        history.assert_awaited_once_with(
+            platform_id="tg", user_id="-1#7", page=1, page_size=201
+        )
+        req.json.return_value = {"targets": targets * 2}
+        assert (await routes.history())["status_code"] == 400
+
+
+@pytest.mark.asyncio
 async def test_remote_channels_do_not_read_or_count_local_history():
     from src.infrastructure.platform.adapters.discord_adapter import DiscordAdapter
 

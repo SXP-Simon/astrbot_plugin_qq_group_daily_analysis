@@ -255,6 +255,12 @@ class PluginPageWebUIBridge:
                 "查询群聊目录和缓存概况",
             ),
             (
+                f"/{PLUGIN_NAME}/group-directory/history",
+                self.directory_routes.history,
+                ["POST"],
+                "按会话补查当前页的缓存统计",
+            ),
+            (
                 f"/{PLUGIN_NAME}/group-directory/manage",
                 self.directory_routes.manage,
                 ["POST"],

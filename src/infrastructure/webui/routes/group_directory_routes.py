@@ -35,12 +35,34 @@ class DirectoryCommand(BaseModel):
     group_id: str = Field(min_length=1, max_length=128)
 
 
-class DirectoryEntry(TypedDict):
-    """会话和本地历史概要，不返回聊天内容。"""
+class HistoryTarget(BaseModel):
+    """按完整实例与群标识定位，不拆分话题。"""
+
+    model_config = ConfigDict(extra="forbid")
+    platform: str = Field(min_length=1, max_length=256)
+    group_id: str = Field(min_length=1, max_length=256)
+
+
+class HistoryBatch(BaseModel):
+    """每次最多提交一个并发窗口的统计请求。"""
+
+    targets: list[HistoryTarget] = Field(min_length=1, max_length=4)
+
+
+class HistorySummary(TypedDict):
+    """仅返回时间和数量，不暴露原始消息。"""
 
     platform: str
-    platform_type: str
     group_id: str
+    today: int | None
+    last_at: float | None
+    history_status: Literal["pending", "ok", "timeout", "failed", "unavailable"] | None
+
+
+class DirectoryEntry(HistorySummary):
+    """会话和本地历史概要，不返回聊天内容。"""
+
+    platform_type: str
     group_name: str
     manual: bool
     discovered: bool
@@ -48,8 +70,6 @@ class DirectoryEntry(TypedDict):
     allowed: bool
     auto: bool | None
     saving: bool
-    today: int | None
-    last_at: float | None
 
 
 class GroupDirectoryRoutes:
@@ -66,6 +86,8 @@ class GroupDirectoryRoutes:
         self._lock = asyncio.Lock()
         self._checks: dict[str, deque[float]] = {}
         self._reads = asyncio.Semaphore(4)
+        self._targets: dict[str, set[str]] = {}
+        self._last_warning: dict[str, float] = {}
 
     async def _manual(self) -> dict[str, object]:
         """读取仅用于展示的手动登记记录。
@@ -88,7 +110,7 @@ class GroupDirectoryRoutes:
             raise ValueError("手动登记记录格式异常，请检查插件数据")
         return dict(raw)
 
-    async def _history(self, row: DirectoryEntry, midnight: float) -> None:
+    async def _history(self, row: HistorySummary, midnight: float) -> None:
         """仅取最近 201 条记录判断今日数量下限和最近缓存时间。
 
         Args:
@@ -99,10 +121,10 @@ class GroupDirectoryRoutes:
             无。就地更新目录行，读取失败时保留未知状态。
 
         Raises:
-            无。单群读取异常只记录调试日志。
+            无。读取失败时记录状态并按实例限频告警。
         """
         try:
-            async with asyncio.timeout(6), self._reads:
+            async with self._reads, asyncio.timeout(6):
                 records = await self.context.message_history_manager.get(
                     platform_id=row["platform"],
                     user_id=row["group_id"],
@@ -116,12 +138,67 @@ class GroupDirectoryRoutes:
             ]
             row["today"] = sum(ts >= midnight for ts in times)
             row["last_at"] = max(times, default=None)
+            row["history_status"] = "ok"
         except Exception as exc:
-            logger.debug(
-                "读取群缓存概况失败：平台=%s，原因=%s",
-                row["platform"],
-                type(exc).__name__,
+            row["history_status"] = (
+                "timeout" if isinstance(exc, TimeoutError) else "failed"
             )
+            pid = row["platform"]
+            now = time.monotonic()
+            if now - self._last_warning.get(pid, -60) >= 60:
+                self._last_warning[pid] = now
+                logger.warning(
+                    "读取群缓存统计失败：实例=%s，原因=%s。请检查宿主消息存储，同实例一分钟内不重复提醒。",
+                    pid,
+                    type(exc).__name__,
+                )
+
+    async def history(self) -> WebApiResponse:
+        """按页补查缓存数据，逐项验证发现记录与当前授权。
+
+        Returns:
+            各会话的统计或失败状态，未授权的目标不查询历史。
+        """
+        service = self.tasks.analysis_service
+        if not service:
+            return error_response("分析服务尚未就绪", status_code=503)
+        try:
+            batch = HistoryBatch.model_validate(await request.json())
+        except (ValueError, TypeError):
+            return error_response("请选择一至四个会话", status_code=400)
+        adapters = service.bot_manager.get_all_adapters()
+        rows: list[HistorySummary] = []
+        midnight = (
+            datetime.now()
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+            .timestamp()
+        )
+        for target in batch.targets:
+            pid, gid = target.platform, target.group_id
+            adapter = adapters.get(pid)
+            allowed = (
+                adapter is not None
+                and adapter.get_platform_name() in _LOCAL_HISTORY
+                and gid in self._targets.get(pid, set())
+                and service.is_target_allowed(gid, pid)
+            )
+            rows.append(
+                HistorySummary(
+                    platform=pid,
+                    group_id=gid,
+                    today=None,
+                    last_at=None,
+                    history_status="pending" if allowed else "unavailable",
+                )
+            )
+        await asyncio.gather(
+            *(
+                self._history(row, midnight)
+                for row in rows
+                if row["history_status"] == "pending"
+            )
+        )
+        return json_response({"status": "ok", "data": {"groups": rows}})
 
     async def list_groups(self) -> WebApiResponse:
         """列出已发现的群及手动登记，分别标明分析许可、计划和消息缓存。
@@ -141,6 +218,12 @@ class GroupDirectoryRoutes:
         try:
             manager = service.bot_manager
             adapters = manager.get_all_adapters()
+            compact = request.query.get("view") == "compact"
+            platform = request.query.get("platform") if compact else None
+            if platform:
+                if platform not in adapters:
+                    return error_response("实例已断开，请刷新目录", status_code=400)
+                adapters = {platform: adapters[platform]}
             discovered: set[tuple[str, str]] = set()
             warnings: list[str] = []
             manual: dict[str, object] = {}
@@ -154,6 +237,7 @@ class GroupDirectoryRoutes:
                     logger.warning("读取手动登记失败：%s", type(exc).__name__)
 
             failures: list[str] = []
+            issues: list[dict[str, str]] = []
             if not adapters:
                 warnings.append("未找到可用的机器人实例，请检查平台连接并刷新。")
 
@@ -176,7 +260,18 @@ class GroupDirectoryRoutes:
                         if kind in _LOCAL_HISTORY
                         else "请检查平台连接。",
                     )
-                    warnings.append(f"{pid} 的群列表读取{reason}。{hint}")
+                    if compact:
+                        issues.append(
+                            {
+                                "platform": pid,
+                                "code": "timeout"
+                                if isinstance(exc, TimeoutError)
+                                else "failed",
+                                "hint": hint,
+                            }
+                        )
+                    else:
+                        warnings.append(f"{pid} 的群列表读取{reason}。{hint}")
                     logger.warning(
                         "群列表读取%s：实例=%s，平台=%s，原因=%s。%s",
                         reason,
@@ -243,6 +338,7 @@ class GroupDirectoryRoutes:
                         and service.config_manager.should_save_group_history(sid, gid),
                         today=None,
                         last_at=None,
+                        history_status=None,
                     )
                 )
             local = [
@@ -252,9 +348,18 @@ class GroupDirectoryRoutes:
                 and row["discovered"]
                 and row["allowed"]
             ]
-            await asyncio.gather(*(self._history(row, midnight) for row in local))
-            if any(row["today"] is None for row in local):
-                warnings.append("部分群的缓存统计暂时不可用，请刷新重试。")
+            if compact:
+                if not platform:
+                    self._targets.clear()
+                for pid in adapters:
+                    self._targets[pid] = set()
+                for row in local:
+                    self._targets[row["platform"]].add(row["group_id"])
+                    row["history_status"] = "pending"
+            else:
+                await asyncio.gather(*(self._history(row, midnight) for row in local))
+                if any(row["today"] is None for row in local):
+                    warnings.append("部分群的缓存统计暂时不可用，请刷新重试。")
             return json_response(
                 {
                     "status": "ok",
@@ -266,6 +371,7 @@ class GroupDirectoryRoutes:
                             if isinstance(adapter, QQOfficialAdapter)
                         ],
                         "warnings": warnings,
+                        "issues": issues,
                         "failed_platforms": sorted(failures),
                     },
                 }

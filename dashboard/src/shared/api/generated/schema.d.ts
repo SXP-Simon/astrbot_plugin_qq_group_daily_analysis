@@ -759,6 +759,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/group-directory/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补查已发现且有授权的会话缓存 */
+        post: operations["getGroupDirectoryHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/group-directory/manage": {
         parameters: {
             query?: never;
@@ -1343,6 +1360,15 @@ export interface components {
             fallback_ids: string[];
             providers: components["schemas"]["HostLlmProvider"][];
         };
+        /** @enum {string|null} */
+        GroupHistoryStatus: "pending" | "ok" | "timeout" | "failed" | "unavailable" | null;
+        GroupHistorySummary: {
+            platform: string;
+            group_id: string;
+            today: number | null;
+            last_at: number | null;
+            history_status: components["schemas"]["GroupHistoryStatus"];
+        };
         GroupDirectoryItem: {
             platform: string;
             platform_type: string;
@@ -1350,6 +1376,7 @@ export interface components {
             group_name: string;
             manual: boolean;
             discovered: boolean;
+            history_status?: components["schemas"]["GroupHistoryStatus"];
             /** @description 宿主是否为该会话启用插件，旧版响应可能省略 */
             plugin_enabled?: boolean;
             allowed: boolean;
@@ -1361,6 +1388,12 @@ export interface components {
         };
         GroupDirectory: {
             groups: components["schemas"]["GroupDirectoryItem"][];
+            issues?: {
+                platform: string;
+                /** @enum {string} */
+                code: "timeout" | "failed";
+                hint: string;
+            }[];
             failed_platforms?: string[];
             qq_platforms: string[];
             warnings: string[];
@@ -3498,7 +3531,12 @@ export interface operations {
     };
     getGroupDirectory: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 先返回目录，按页补查缓存 */
+                view?: "compact";
+                /** @description 仅重试指定实例的轻量目录 */
+                platform?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3514,6 +3552,40 @@ export interface operations {
                     "application/json": {
                         status: string;
                         data: components["schemas"]["GroupDirectory"];
+                    };
+                };
+            };
+        };
+    };
+    getGroupDirectoryHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    targets: {
+                        platform: string;
+                        group_id: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description 各会话统计结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                        data: {
+                            groups: components["schemas"]["GroupHistorySummary"][];
+                        };
                     };
                 };
             };
