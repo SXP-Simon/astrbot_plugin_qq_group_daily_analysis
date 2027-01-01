@@ -7,6 +7,7 @@ import {
   IconSearch,
   IconInfoCircle,
 } from "@tabler/icons-react";
+import { DirectoryIssues } from "./DirectoryIssues";
 import { PlatformIcon } from "@/entities/group/ui/PlatformIcon";
 import type { GroupItem } from "@/entities/group/model/types";
 import { Button } from "@/shared/ui/button";
@@ -113,6 +114,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
     offset,
     total,
     issueGroups,
+    retryCount,
     attention,
     restricted,
     failedChecks,
@@ -203,64 +205,25 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
           )}
         </div>
       </details>
-      {data && (attention > 0 || data.warnings.length > 0 || incomplete) && (
-        <details className="rounded-xl border border-solid border-amber-500/35 bg-amber-500/5 px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-medium">
-            {incomplete && <span>{data.failed_platforms?.length} 个实例未加载 · </span>}
-            {attention ? `${attention} 个会话需关注` : "部分数据暂不可用"}
-            <span className="ml-2 text-xs text-muted-foreground">查看详情</span>
-          </summary>
-          <div className="mt-2 grid max-h-60 gap-2 overflow-auto">
-            {data.warnings.map((warning) => (
-              <div key={warning} className="break-all">
-                {warning}
-              </div>
-            ))}
-            {issueGroups.map(([hint, ids]) => (
-              <div key={hint} className="grid gap-1">
-                <div>
-                  {hint} 涉及 {ids.length} 个实例，影响群数未知。
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {ids.map((pid) => (
-                    <Button
-                      className="h-auto max-w-full whitespace-normal break-all"
-                      key={pid}
-                      variant="outline"
-                      size="sm"
-                      disabled={!!retrying || loading}
-                      onClick={() => void retryInstance(pid)}
-                    >
-                      {pid} · {retrying === pid ? "重试中…" : "重试该实例"}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <div className="flex flex-wrap gap-2">
-              {cacheErrors > 0 && (
-                <>
-                  <Button variant="outline" size="sm" onClick={() => reset("缓存异常")}>
-                    缓存异常 {cacheErrors}
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={retryHistory}>
-                    仅重试失败的缓存
-                  </Button>
-                </>
-              )}
-              {restricted > 0 && (
-                <Button variant="outline" size="sm" onClick={() => reset("权限受限")}>
-                  权限受限 {restricted}
-                </Button>
-              )}
-              {failedChecks > 0 && (
-                <Button variant="outline" size="sm" onClick={() => reset("检测失败")}>
-                  检测失败 {failedChecks}
-                </Button>
-              )}
-            </div>
-          </div>
-        </details>
+      {data && (attention > 0 || data.warnings.length > 0 || incomplete || retryCount > 0) && (
+        <DirectoryIssues
+          {...{
+            issueGroups,
+            attention,
+            restricted,
+            failedChecks,
+            cacheErrors,
+            retryCount,
+            retryHistory,
+            retryInstance,
+            retrying,
+            loading,
+            reset,
+            status,
+          }}
+          failedInstances={data.failed_platforms?.length ?? 0}
+          warnings={data.warnings}
+        />
       )}
       <div
         ref={anchor}
@@ -520,13 +483,27 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                       <div
                         role="status"
                         className={
-                          hint &&
-                          typeof result === "object" &&
-                          ["denied", "not_member", "auth_failed", "not_found"].includes(
-                            result.setting,
-                          )
-                            ? "text-destructive"
-                            : ""
+                          typeof result === "object"
+                            ? ["denied", "not_member", "auth_failed", "not_found"].includes(
+                                result.setting,
+                              )
+                              ? "text-destructive"
+                              : [
+                                    "privacy_on",
+                                    "only_mention",
+                                    "mention_and_context",
+                                    "timeout",
+                                    "rate_limited",
+                                    "history_empty",
+                                    "unknown",
+                                  ].includes(result.setting)
+                                ? "text-warning"
+                                : result.setting === "unsupported"
+                                  ? "text-muted-foreground"
+                                  : "text-success"
+                            : result && result !== "pending"
+                              ? "text-destructive"
+                              : "text-muted-foreground"
                         }
                       >
                         {typeof result === "object"
@@ -566,7 +543,7 @@ export function GroupDirectoryPage({ active, revision, analyzed, onAnalyze }: Pr
                     <>
                       <strong className="tabular-nums">
                         {cacheFailed(row) ? (
-                          <span className="text-amber-700 dark:text-amber-400">
+                          <span className="text-destructive">
                             {row.history_status === "timeout"
                               ? "查询超时"
                               : row.history_status === "unavailable"

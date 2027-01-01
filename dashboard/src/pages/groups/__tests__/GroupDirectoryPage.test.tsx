@@ -176,8 +176,12 @@ it("失败摘要按会话去重，实例重试保留健康群的检测结果", a
         groups: [good],
         qq_platforms: [],
         warnings: [],
-        failed_platforms: ["ob"],
-        issues: [{ platform: "ob", code: "timeout", hint: "请检查连接" }],
+        failed_platforms: ["ob-2", "ob"],
+        issues: ["ob-2", "ob"].map((platform) => ({
+          platform,
+          code: "timeout",
+          hint: "请检查连接",
+        })),
       },
     })
     .mockResolvedValue({
@@ -205,7 +209,12 @@ it("失败摘要按会话去重，实例重试保留健康群的检测结果", a
   expect(await screen.findByText("隐私模式开启")).toBeInTheDocument();
   fireEvent.click(screen.getByText("查看详情"));
   expect(screen.getByText(/1 个会话需关注/)).toBeInTheDocument();
-  fireEvent.click(screen.getByText(/重试该实例/));
+  expect(screen.getByText("2 个实例")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "筛选缓存异常会话" }));
+  expect(screen.getByLabelText("筛选会话状态")).toHaveValue("缓存异常");
+  fireEvent.click(screen.getByRole("button", { name: "清除缓存异常筛选" }));
+  fireEvent.change(screen.getByLabelText(/选择重试实例/), { target: { value: "ob" } });
+  fireEvent.click(screen.getByRole("button", { name: "重试实例 ob" }));
   expect(await screen.findByText("恢复群")).toBeInTheDocument();
   expect(apiGet).toHaveBeenLastCalledWith("group-directory", { view: "compact", platform: "ob" });
   expect(screen.getByText("隐私模式开启")).toBeInTheDocument();

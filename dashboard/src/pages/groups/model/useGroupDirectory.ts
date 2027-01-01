@@ -205,13 +205,13 @@ export function useGroupDirectory(active: boolean, revision: number, analyzed?: 
   const attention = entries.filter((item) => item.attention).length;
   const restricted = entries.filter((item) => item.state === "权限受限").length;
   const failedChecks = entries.filter((item) => item.state === "检测失败").length;
-  const groupedIssues = new Map<string, string[]>();
+  const groupedIssues = new Map<string, { title: string; hint: string; ids: string[] }>();
   for (const issue of data?.issues ?? []) {
-    const title =
-      (issue.code === "timeout" ? "群列表读取超时" : "群列表读取失败") + "。" + issue.hint;
-    const group = groupedIssues.get(title) ?? [];
-    group.push(issue.platform);
-    groupedIssues.set(title, group);
+    const title = issue.code === "timeout" ? "群列表读取超时" : "群列表读取失败";
+    const key = title + issue.hint;
+    const group = groupedIssues.get(key) ?? { title, hint: issue.hint, ids: [] };
+    group.ids.push(issue.platform);
+    groupedIssues.set(key, group);
   }
   const incomplete = Boolean(data?.failed_platforms?.length);
   useEffect(() => {
@@ -406,7 +406,8 @@ export function useGroupDirectory(active: boolean, revision: number, analyzed?: 
     goPage,
     offset,
     total,
-    issueGroups: Array.from(groupedIssues),
+    issueGroups: Array.from(groupedIssues.values()),
+    retryCount: retryKeys.size,
     attention,
     restricted,
     failedChecks,
