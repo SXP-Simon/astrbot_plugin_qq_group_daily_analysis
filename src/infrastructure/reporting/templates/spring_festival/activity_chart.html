@@ -31,7 +31,7 @@
             transform: rotate(-45deg);
             font-weight: bold;
         ">
-            {{ "%02d"|format(item.hour) }}:00
+            {{ item.period[:5] if item.period else '%02d:00' | format(item.hour) }}
         </div>
     </div>
     {% endfor %}

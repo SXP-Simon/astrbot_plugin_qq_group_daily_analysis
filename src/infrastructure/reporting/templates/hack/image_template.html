@@ -82,9 +82,8 @@
                         </div>
                         <div class="window-title">trend-analytics.tsx</div>
                     </div>
-                    <div class="chart-container">
-                        {{hourly_chart_html | safe}}
-                    </div>
+                    {% if activity_period %}<div class="comment">// {{ activity_period }}</div>{% endif %}
+                    {{hourly_chart_html | safe}}
                 </div>
  
                 <!-- User Titles grouped here -->
@@ -114,7 +113,7 @@
         </div>
 
         <footer>
-            <div>SYSTEM_REPORT // {{current_datetime}}</div>
+            <div>GENERATED_AT // {{current_datetime}}</div>
             <div>
                 TOKENS: <span class="footer-token">{{total_tokens}}</span>
                 [P: {{prompt_tokens}} | C: {{completion_tokens}}]

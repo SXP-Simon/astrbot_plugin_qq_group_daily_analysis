@@ -103,7 +103,7 @@ async def compiler(managed_fonts, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("theme", ["HatsuneMiku", "simple", "hack", "maria", "ATRI", "deepseek_maid", "art_nouveau", "scrapbook", "format", "spring_festival", "retro_futurism", "BlueArchive"])
-@pytest.mark.parametrize("case", ["complete", "empty", "summary_only", "plain_markup", "long_text", "anonymous"])
+@pytest.mark.parametrize("case", ["complete", "empty", "summary_only", "plain_markup", "long_text", "anonymous", "rolling_day"])
 async def test_real_compilation_accepts_report_content(compiler, monkeypatch, theme, case):
     _, generator, _ = compiler
     worker = AsyncMock(wraps=typst_renderer.run_typst_worker)
@@ -112,6 +112,17 @@ async def test_real_compilation_accepts_report_content(compiler, monkeypatch, th
     data["statistics"].activity_visualization.hourly_activity = {
         hour: 0 if case == "empty" else hour % 5 for hour in range(24)
     }
+    if case == "rolling_day":
+        # 非整点触发的日报横跨 25 个自然小时，验证实际主题而非恢复版能完成编译。
+        from datetime import datetime, timedelta
+
+        from test_manual_activity_window import window_stats
+
+        end = datetime(2026, 12, 19, 14, 12)
+        start = end - timedelta(days=1)
+        stats = window_stats(start, end, [start, end - timedelta(minutes=1), end])
+        data["statistics"].activity_visualization = stats.activity_visualization
+        data["statistics"].message_count = stats.message_count
     if case != "empty":
         data["user_titles"].append(UserTitle(
             user_id="234567", name="李四", title="技术观察员", mbti="INTJ", reason="耐心解释问题，也会整理讨论结论。",

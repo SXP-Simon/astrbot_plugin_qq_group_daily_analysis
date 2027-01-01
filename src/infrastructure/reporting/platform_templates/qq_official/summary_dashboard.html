@@ -100,7 +100,7 @@
 
         .histogram {
             display: grid;
-            grid-template-columns: repeat(24, minmax(0, 1fr));
+            grid-template-columns: repeat({{ chart_data | length }}, minmax(0, 1fr));
             column-gap: 5px;
             align-items: stretch;
         }
@@ -149,7 +149,7 @@
         <div class="metrics">
             {% for metric in metrics %}
             <div class="metric">
-                <div class="metric-value">{{ metric.value }}</div>
+                <div class="metric-value"{% if metric.value | length > 8 %} style="font-size: 16px"{% endif %}>{{ metric.value }}</div>
                 <div class="metric-label">{{ metric.label }}</div>
             </div>
             {% endfor %}

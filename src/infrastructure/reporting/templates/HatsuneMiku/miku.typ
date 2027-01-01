@@ -1,5 +1,5 @@
 // Miku 长图的独立布局：逐项保留原版的尺寸、层级、图标、底纹和气泡关系。
-#import "common.typ": words, shadow
+#import "common.typ": words, shadow, activity-rows, peak-label
 #let base = rgb("39c5bb")
 #let dark = rgb("2a9d95")
 #let light = rgb("a7e7e3")
@@ -94,33 +94,35 @@
   shadow(t,dy:6,blur:15,color:base.transparentize(85%),block(width:100%,height:120*t.u,fill:gradient.linear(base,light,angle:45deg),radius:12*t.u,inset:(x:35*t.u),clip:true)[
     #place(right+horizon,dx:20*t.u,dy:-6*t.u,skew(ax:-12deg,copy(t,text(tracking:-3*t.u)[MIKU],size:160,weight:900,fill:white.transparentize(80%),font:"Share Tech Mono",lh:0.73)))
     #grid(columns:(1fr,150*t.u),rows:120*t.u,align:horizon,
-      [#grid(columns:(auto,1fr),gutter:8*t.u,align:horizon,icon(t,"trending-up",size:20,color:white),fitted(t,text(tracking:if t.english {0.045em}else{0pt},if t.english {upper(words(d).peak)}else{words(d).peak}),570,size:16,weight:700,fill:white))#v(4*t.u)#copy(t,text(tracking:1*t.u,d.peak),size:44.8,weight:800,fill:white,font:"Outfit",lh:1.27)],
+      [#grid(columns:(auto,1fr),gutter:8*t.u,align:horizon,icon(t,"trending-up",size:20,color:white),fitted(t,text(tracking:if t.english {0.045em}else{0pt},peak-label(d,if t.english {upper(words(d).peak)}else{words(d).peak})),570,size:16,weight:700,fill:white))#v(4*t.u)#copy(t,text(tracking:1*t.u,d.peak),size:44.8,weight:800,fill:white,font:"Outfit",lh:1.27)],
       box(width:150*t.u,height:120*t.u,clip:true)[#if d.decorations.at(0,default:"")!="" {image(d.decorations.first(),width:100%,height:100%,fit:"cover")}])
   ])
   v(30*t.u)
 }
 #let activity(t,d) = {
   section(t,words(d).activity,"line-chart")
-  frame(t,height:262*t.u,inset:0,[
-    #block(inset:(x:11*t.u,top:45*t.u,bottom:20*t.u))[
-      #place(top,dy:158*t.u,line(length:100%,stroke:2*t.u+base.transparentize(90%)))
-      #let highest=calc.max(1,..d.hours)
-      #let colors=("66d1c7","6fd3c6","79d5c4","85d8c3","93dac1","a3ddbf","b4e0bd","c7e2ba","dbe5b8","efe8b5","ffeab3","ffdf9e","ffd38b","ffc67a","ffb96d","ffac62","ffa059","ff9552","ff8b4d","ff834b","ff7d4d","ff7752","ff745a","ff7365")
-      #grid(columns:(1fr,)*24,column-gutter:4*t.u,align:bottom,..d.hours.enumerate().map(((hour,n))=>[
-        #align(center)[
-          #box(width:100%,height:160*t.u)[#align(bottom)[
-            #if n>0 {copy(t,str(n),size:12,weight:800,fill:rgb(colors.at(hour)),font:"Outfit",lh:1.25);v(4*t.u)}
-            #let raw=if n==0 {153*0.04}else{153*n/highest}
-            #let bar-height=if n>0 and raw+19>153 {153*raw/(raw+19)}else{raw}
-            #rect(width:100%,height:bar-height*t.u,radius:(top:4*t.u,bottom:1*t.u),fill:if n==0 {rgb("e0f2f1").transparentize(70%)} else {rgb(colors.at(hour))},stroke:none)
-            #v(7*t.u)
-          ]]
-          #v(12*t.u)
-          #copy(t,[#((if hour < 10 {"0"}else{""})+str(hour))#if calc.rem(hour,4)==0 or hour==23 {text(font:t.fonts)[#("zh-Hans":"时","zh-Hant":"時","en":"h","ja":"時").at(d.language)]}],size:11.2,weight:700,fill:muted,font:"Outfit",lh:24/11.2)
-        ]
-      ]))
-    ]
-  ])
+  activity-rows(t,d,fill:dark,(row,highest)=>{
+    frame(t,height:262*t.u,inset:0,[
+      #block(inset:(x:11*t.u,top:45*t.u,bottom:20*t.u))[
+        #place(top,dy:158*t.u,line(length:100%,stroke:2*t.u+base.transparentize(90%)))
+        #let colors=("66d1c7","6fd3c6","79d5c4","85d8c3","93dac1","a3ddbf","b4e0bd","c7e2ba","dbe5b8","efe8b5","ffeab3","ffdf9e","ffd38b","ffc67a","ffb96d","ffac62","ffa059","ff9552","ff8b4d","ff834b","ff7d4d","ff7752","ff745a","ff7365")
+        #grid(columns:(1fr,)*row.counts.len(),column-gutter:4*t.u,align:bottom,..row.counts.enumerate().map(((i,n))=>[
+          #let color=rgb(colors.at(int(row.labels.at(i))))
+          #align(center)[
+            #box(width:100%,height:160*t.u)[#align(bottom)[
+              #if n>0 {copy(t,str(n),size:12,weight:800,fill:color,font:"Outfit",lh:1.25);v(4*t.u)}
+              #let raw=if n==0 {153*0.04}else{153*n/highest}
+              #let bar-height=if n>0 and raw+19>153 {153*raw/(raw+19)}else{raw}
+              #rect(width:100%,height:bar-height*t.u,radius:(top:4*t.u,bottom:1*t.u),fill:if n==0 {rgb("e0f2f1").transparentize(70%)} else {color},stroke:none)
+              #v(7*t.u)
+            ]]
+            #v(12*t.u)
+            #copy(t,[#row.labels.at(i)#if calc.rem(int(row.labels.at(i)),4)==0 or i==row.labels.len() - 1 {text(font:t.fonts)[#("zh-Hans":"时","zh-Hant":"時","en":"h","ja":"時").at(d.language)]}],size:11.2,weight:700,fill:muted,font:"Outfit",lh:24/11.2)
+          ]
+        ]))
+      ]
+    ])
+  })
   v(50*t.u)
 }
 #let topics(t,d) = {

@@ -109,15 +109,17 @@ Linux/macOS 可使用 `TYPST_TEST_FONTS="<插件数据目录>/typst/fonts" uv ru
 | `topics_html` | str | 话题列表 HTML 片段（由 `topic_item.html` 渲染） |
 | `titles_html` | str | 群友称号/画像 HTML 片段 |
 | `quotes_html` | str | 金句锐评 HTML 片段 |
-| `hourly_chart_html` | str | 24h 活跃图表 HTML 片段 |
+| `hourly_chart_html` | str | 按统计范围和时间顺序生成的活跃图表 HTML 片段 |
+| `activity_period` | str | 统计窗口或实际消息范围；旧快照标为「按钟点汇总」 |
+| `peak_date` / `peak_period` | str | 峰值所属日期和时段，旧快照不推断峰值日期 |
 | `chat_quality_html` | str | 聊天质量锐评 HTML 片段（无数据时为空串） |
 | `message_count` | int | 消息总数 |
 | `participant_count` | int | 参与人数 |
 | `total_characters` | int | 总字符数 |
 | `emoji_count` | int | 表情数 |
-| `most_active_period` | str | 最活跃时段描述 |
-| `current_date` | str | 报告日期（`2026年08月01日` 格式） |
-| `current_datetime` | str | 精确时间戳 |
+| `most_active_period` | str | 最活跃时段，有日期时包含日期 |
+| `current_date` | str | 统计覆盖的最后一天（无查询窗口时取末条消息日期，旧快照沿用生成日期） |
+| `current_datetime` | str | 本次生成或重绘时间，不是统计截止时间 |
 | `total_tokens` / `prompt_tokens` / `completion_tokens` | int | Token 消耗统计（未消耗为 0） |
 | `hide_user_names` | bool | 是否隐藏真实昵称（隐私模式） |
 | `t2i_font_source` / `t2i_google_fonts_mirror` / `t2i_gstatic_mirror` / `t2i_atri_font_mirror` | str | 当前方案的资源环境与字体镜像，模板内引字体时应使用 |
@@ -132,10 +134,13 @@ Linux/macOS 可使用 `TYPST_TEST_FONTS="<插件数据目录>/typst/fonts" uv ru
 | `topic_item.html` | `topics` | `[{index, topic: {topic}, contributors, detail}]`；`detail` 内联了头像与系统自动加的可见用户 @ 引用 |
 | `user_title_item.html` | `titles` | `[{name, title, mbti, reason, avatar_data, ...profile_info}]`（profile 随显示模式附加字段） |
 | `quote_item.html` | `quotes` | `[{content, sender, reason, avatar_url}]` |
-| `activity_chart.html` | `chart_data` | `[{hour: 0-23, count, percentage}]`（percentage 为相对峰值的百分比，保留 1 位小数） |
+| `activity_chart.html` | `chart_data` | 按时间排列的 `[{hour: 0-23, count, percentage, date?, period?}]`，百分比按整份报告的峰值计算，保留 1 位小数 |
+| `activity_chart.html` | `chart_period` | 本行覆盖的日期与时段或整份报告的统计范围 |
 | `chat_quality_item.html` | 直接展开 | `title`、`subtitle`、`summary`、`dimensions: [{name, percentage, comment, color}]` |
 
 所有子模块还会收到 `hide_user_names` 与 `t2i_*` 字体配置（同 3.1 表）。
+
+活跃图按实际时间顺序绘制，不要用 `hour` 去重或写死列数。比如昨天 14:12 到今天 14:12，首尾两柱分别为昨天的 `14:12-15:00` 和今天的 `14:00-14:12`，共 25 个自然小时片段。通常一天以内用单行，更长的报告按日期分行；发生时区偏移变化时只展示已知的小时并标明偏移。旧快照缺少日期时保留 24 个钟点合计。Typst 使用同一顺序的 `activity_rows` 和全局峰值 `activity_max`，原 `hours` 仍提供钟点合计。
 
 ### 3.3 通用约定
 

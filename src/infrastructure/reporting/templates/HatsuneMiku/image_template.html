@@ -10,12 +10,12 @@
 {% set T = {
     'title': {'zh-Hans': '群聊日常分析看板', 'zh-Hant': '群聊日常分析看板', 'en': 'Group Chat Daily Report', 'ja': 'グループチャット日報'},
     'log': {'zh-Hans': '分析日志', 'zh-Hant': '分析日誌', 'en': 'Analysis Log', 'ja': '分析ログ'},
-    'k_msgs': {'zh-Hans': '今日消息数', 'zh-Hant': '今日訊息數', 'en': 'Messages Today', 'ja': '今日のメッセージ数'},
+    'k_msgs': {'zh-Hans': '消息总数', 'zh-Hant': '訊息總數', 'en': 'Messages', 'ja': 'メッセージ数'},
     'k_members': {'zh-Hans': '活跃成员数', 'zh-Hant': '活躍成員數', 'en': 'Active Members', 'ja': 'アクティブメンバー数'},
     'k_emoji': {'zh-Hans': '表情互动', 'zh-Hant': '表情互動', 'en': 'Emoji Reactions', 'ja': '絵文字リアクション'},
-    'k_chars': {'zh-Hans': '今日字数累计', 'zh-Hant': '今日字數累計', 'en': 'Characters Today', 'ja': '今日の累計文字数'},
+    'k_chars': {'zh-Hans': '累计字数', 'zh-Hant': '累計字數', 'en': 'Characters', 'ja': '累計文字数'},
     'k_peak': {'zh-Hans': '峰值活跃时间段', 'zh-Hant': '峰值活躍時段', 'en': 'Peak Activity Window', 'ja': 'ピーク時間帯'},
-    's_24h': {'zh-Hans': '24小时活动', 'zh-Hant': '24 小時活動', 'en': '24-Hour Activity', 'ja': '24時間のアクティビティ'},
+    's_24h': {'zh-Hans': '分时活跃度', 'zh-Hant': '分時活躍度', 'en': 'Hourly Activity', 'ja': '時間帯別のアクティビティ'},
     's_topics': {'zh-Hans': '话题总结', 'zh-Hant': '話題總結', 'en': 'Topics', 'ja': 'トピックまとめ'},
     's_users': {'zh-Hans': '群友画像', 'zh-Hant': '群友畫像', 'en': 'Member Portraits', 'ja': 'メンバープロフィール'},
     's_bible': {'zh-Hans': '今日圣经', 'zh-Hant': '今日聖經', 'en': 'Quote of the Day', 'ja': '今日の聖書'},
@@ -1560,7 +1560,8 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="trending-up" aria-hidden="true" class="lucide lucide-trending-up" style="width: 20px; height: 20px;"><path d="M16 7h6v6"></path><path d="m22 7-8.5 8.5-5-5L2 17"></path></svg>
                     {{ T.k_peak[REPORT_LANG] }}
                 </div>
-                <div class="peak-time-text">{{most_active_period}}</div>
+                {% if peak_date %}<div class="peak-label">{{ peak_date }}</div>{% endif %}
+                <div class="peak-time-text">{{ peak_period | default(most_active_period) }}</div>
             </div>
 
             <div class="peak-image-container">
@@ -1578,6 +1579,7 @@
                     {{ T.s_24h[REPORT_LANG] }}
                 </div>
             </div>
+            {% if activity_period %}<div class="activity-period" style="margin-bottom: 12px;">{{ activity_period }}</div>{% endif %}
             <div class="card-common" style="padding: 20px 10px;">
                 {{hourly_chart_html | safe}}
             </div>
@@ -1736,7 +1738,7 @@
 <script id="miku-fit-oneline">
     /* ---------- 标题/标签尽量不折成两行：只有确实折了才逐档缩字号 ----------
        同一套模板要服务简体/繁体/英文，英文串普遍更长（Group Chat Daily Report、
-       CHARACTERS TODAY 这类），按中文调好的字号会折成两行。
+       ACTIVE MEMBERS 这类），按中文调好的字号会折成两行。
        判据是"实际渲染行数"（Range 量文本节点，忽略装饰图标），不是宽度——
        这些元素宽度会随内容自适应，比宽度会误判。
        本来就一行 → 完全不介入（中文/繁体因此零影响，长图产物与改造前逐字节一致）；

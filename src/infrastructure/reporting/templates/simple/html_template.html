@@ -33,6 +33,7 @@
 
     <div class="section">
         <h2>基础统计</h2>
+        {% if activity_period %}<p>{{ activity_period }}</p>{% endif %}
         <p>消息数: {{message_count}}</p>
         <p>参与人数: {{participant_count}}</p>
         <p>总字符数: {{total_characters}}</p>

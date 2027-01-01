@@ -1,4 +1,4 @@
-<div class="maria-chart-container">
+<div class="maria-chart-container" style="grid-template-columns: repeat({{ chart_data | length }}, minmax(0, 1fr))">
     {% for item in chart_data %}
     {% set bar_percentage = item.percentage | float %}
     {% if bar_percentage < 0 %}

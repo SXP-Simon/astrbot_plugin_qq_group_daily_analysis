@@ -492,7 +492,7 @@
             border-bottom-right-radius: 6px;
         }
 
-        /* ==================== 4. 24H Activity Chart ==================== */
+        /* ==================== 4. Hourly Activity Chart ==================== */
         .an-chart-container {
             display: flex;
             align-items: flex-end;
@@ -1407,7 +1407,7 @@
                             <circle cx="12" cy="12" r="10"></circle>
                             <polyline points="12 6 12 12 16 14"></polyline>
                         </svg>
-                        记录时间: {{ current_datetime }}
+                        生成时间: {{ current_datetime }}
                     </div>
                 </div>
             </div>
@@ -1424,7 +1424,7 @@
                 </div>
                 <div class="an-stat-label">消息总数</div>
                 <div class="an-stat-number">{{ message_count }}</div>
-                <div class="an-stat-desc">全天交流互动频次</div>
+                <div class="an-stat-desc">本期交流互动频次</div>
             </div>
 
             <!-- 参与人数 -->
@@ -1439,7 +1439,7 @@
                 </div>
                 <div class="an-stat-label">参与人数</div>
                 <div class="an-stat-number">{{ participant_count }}</div>
-                <div class="an-stat-desc">今日发言群友规模</div>
+                <div class="an-stat-desc">本期发言群友规模</div>
             </div>
 
             <!-- 表情统计 -->
@@ -1487,7 +1487,7 @@
                     </svg>
                 </div>
                 <div>
-                    <div class="an-peak-title">今日高光时段 · Peak Moments</div>
+                    <div class="an-peak-title">高光时段 · Peak Moments</div>
                     <div class="an-peak-subtitle">思维碰撞与欢声笑语最密集的时刻</div>
                 </div>
             </div>
@@ -1495,7 +1495,7 @@
         </div>
         {% endif %}
 
-        <!-- 4. 24小时自然律动图表 -->
+        <!-- 4. 分时自然律动图表 -->
         <section class="an-section avoid-break">
             <div class="an-card-corner an-corner-tl"></div>
             <div class="an-card-corner an-corner-tr"></div>
@@ -1511,7 +1511,7 @@
                     </svg>
                 </div>
                 <div class="an-section-title-wrap">
-                    <h2 class="an-section-title">廿四小时走势 · 24-Hour Rhythm</h2>
+                    <h2 class="an-section-title">分时走势 · Hourly Rhythm</h2>
                     <span class="an-section-subtitle">THE BOTANICAL TIMELINE OF ACTIVITY</span>
                 </div>
                 <div class="an-header-flourish-right">
@@ -1524,6 +1524,7 @@
             </div>
 
             <div>
+                {% if activity_period %}<div class="an-peak-subtitle">{{ activity_period }}</div>{% endif %}
                 {{ hourly_chart_html | safe }}
             </div>
         </section>

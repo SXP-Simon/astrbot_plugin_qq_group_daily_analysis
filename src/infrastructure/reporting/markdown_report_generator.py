@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import re
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ...shared.trace_context import TraceContext
 from ...shared.type_guards import is_object_mapping, is_string_mapping
 from ...utils.logger import logger
+from .activity_report import ActivityReport
 from .render_trace import render_span
 from .summary_dashboard import SummaryBar, SummaryMetric, render_native_summary
 
@@ -111,11 +111,20 @@ class MarkdownReportGenerator:
             HTML 服务的图片 URL 或 QQ 素材引用，失败返回 None。
         """
         stats = analysis_result["statistics"]
-        hourly_counts = self.get_hourly_counts(stats)
+        activity = ActivityReport.from_stats(stats, self.get_hourly_counts(stats))
+        # 日报整段显示，只有多日长报告的固定尺寸概览才单独选取高峰所在行。
+        row = next(
+            (r for r in activity.rows if activity.peak_date in r["dates"]),
+            activity.rows[0],
+        )
+        chart_caption = (
+            f"活跃图 · {row['caption']}" if row["caption"] else activity.period
+        )
+        hourly_counts = row["counts"]
         max_count = max(hourly_counts, default=0)
         chart_data: list[SummaryBar] = [
             {
-                "hour": f"{hour:02d}",
+                "hour": row["labels"][hour],
                 "count": count,
                 "height": (
                     max(2, round(count / max_count * 100))
@@ -131,7 +140,7 @@ class MarkdownReportGenerator:
             {"value": self.format_metric(stats.total_characters), "label": "字符"},
             {"value": self.format_metric(stats.emoji_count), "label": "表情"},
             {
-                "value": self.format_peak_period(stats.most_active_period),
+                "value": self.format_peak_period(activity.peak_period),
                 "label": "高峰",
             },
         ]
@@ -141,7 +150,7 @@ class MarkdownReportGenerator:
                 if summary_image_uploader is None:
                     return None
                 return await self._upload_native_summary(
-                    metrics, chart_data, strategy, summary_image_uploader
+                    metrics, chart_data, strategy, summary_image_uploader, chart_caption
                 )
 
         if not callable(html_render_func) or self.html_templates is None:
@@ -150,7 +159,7 @@ class MarkdownReportGenerator:
             "qq_official",
             "summary_dashboard.html",
             report_title="群聊日常分析",
-            report_date=datetime.now().strftime("%Y.%m.%d"),
+            report_date=chart_caption,
             metrics=metrics,
             chart_data=chart_data,
         )
@@ -192,13 +201,15 @@ class MarkdownReportGenerator:
         chart: list[SummaryBar],
         strategy: RenderingStrategyOptions,
         uploader: Callable[[bytes], Awaitable[str | None]],
+        chart_caption: str,
     ) -> str | None:
         """生成原生概览图并上传为同条 Markdown 可引用的素材。
 
         Args:
             metrics: 五项格式化统计指标。
-            chart: 二十四小时的直方图数据。
+            chart: 当前统计窗口或高峰所在日的直方图数据。
             strategy: 优先级最高的原生渲染方案。
+            chart_caption: 活跃图对应的日期或汇总说明。
             uploader: 平台素材上传回调，未返回引用时保留完整报告。
 
         Returns:
@@ -213,7 +224,7 @@ class MarkdownReportGenerator:
                 async with self.render_semaphore or asyncio.Semaphore(1):
                     image = await render_native_summary(
                         data_dir,
-                        datetime.now().strftime("%Y.%m.%d"),
+                        chart_caption,
                         metrics,
                         chart,
                         strategy.get("timeout", 30000) / 1000,
@@ -338,6 +349,7 @@ class MarkdownReportGenerator:
                 return self.render_identity_text(text or "", analysis_result)
             return self._render_identity_names(text, identity_names)
 
+        activity = ActivityReport.from_stats(stats, self.get_hourly_counts(stats))
         if summary_dashboard_url:
             width, height = (
                 (940, 423)
@@ -346,19 +358,20 @@ class MarkdownReportGenerator:
             )
             lines = [
                 f"![群聊分析概览 #{width}px #{height}px]({summary_dashboard_url})",
+                activity.period,
                 "",
             ]
         else:
             lines = [
                 "# 🎯 群聊日常分析报告",
-                f"📅 {datetime.now().strftime('%Y年%m月%d日')}",
+                f"📅 {activity.period}",
                 "",
                 "## 📊 基础统计",
                 f"- **消息总数**：{stats.message_count}",
                 f"- **参与人数**：{stats.participant_count}",
                 f"- **总字符数**：{stats.total_characters}",
                 f"- **表情数量**：{stats.emoji_count}",
-                f"- **最活跃时段**：{stats.most_active_period}",
+                f"- **最活跃时段**：{activity.peak}",
                 "",
             ]
             activity_chart = self.build_activity_chart(stats)
@@ -433,7 +446,7 @@ class MarkdownReportGenerator:
     def format_peak_period(value: str | None) -> str:
         """格式化高峰时间段。"""
         text = str(value or "").strip()
-        match = re.search(r"(\d{1,2}):\d{2}\s*[-~—至]\s*(\d{1,2}):\d{2}", text)
+        match = re.fullmatch(r"(\d{1,2}):00\s*[-~—至]\s*(\d{1,2}):00", text)
         if match:
             return f"{int(match.group(1)):02d}–{int(match.group(2)):02d}"
         return text or "—"
@@ -442,24 +455,30 @@ class MarkdownReportGenerator:
     def build_activity_chart(
         cls, stats: GroupStatistics | None, bar_width: int = 12
     ) -> list[str]:
-        """构建 24 小时活跃度字符柱状图。"""
-        hourly_counts = cls.get_hourly_counts(stats)
-        max_count = max(hourly_counts, default=0)
-        if max_count <= 0:
+        """按每行实际钟点构建字符柱状图。"""
+        if stats is None:
+            return []
+        activity = ActivityReport.from_stats(stats, cls.get_hourly_counts(stats))
+        max_count = activity.maximum
+        if not any(any(row["counts"]) for row in activity.rows):
             return []
 
         effective_width = max(1, int(bar_width))
         lines = ["## ⏰ 活跃时间分布"]
-        for hour, count in enumerate(hourly_counts):
-            if count > 0:
-                blocks = max(
-                    1,
-                    (count * effective_width + max_count - 1) // max_count,
-                )
-                bar = "█" * blocks
-            else:
-                bar = "—"
-            lines.append(f"- {hour:02d}:00　{bar}　{count}")
+        for row in activity.rows:
+            if row["caption"]:
+                lines.extend(("", row["caption"], ""))
+            for hour, count in enumerate(row["counts"]):
+                if (
+                    not row["caption"]
+                    and row["dates"][hour]
+                    and (hour == 0 or row["dates"][hour] != row["dates"][hour - 1])
+                ):
+                    lines.extend(("", row["dates"][hour], ""))
+                blocks = (count * effective_width + max_count - 1) // max_count
+                bar = "█" * blocks if count else "—"
+                start = row["periods"][hour].split("-")[0]
+                lines.append(f"- {start}　{bar}　{count}")
         return lines
 
     @staticmethod

@@ -41,7 +41,7 @@ async def render_native_summary(
         data_dir: 插件数据目录，包含已下载的受管理字体。
         date: 以 JSON 文本传入的展示日期。
         metrics: 五项格式化统计指标。
-        chart: 二十四小时的直方图数据。
+        chart: 当前统计窗口或高峰所在日的直方图数据。
         timeout_seconds: 独立编译允许的最长秒数。
 
     Returns:

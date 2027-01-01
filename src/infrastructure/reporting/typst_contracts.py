@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from .activity_report import ActivityRow
+
 
 class TextRun(TypedDict):
     """普通文本或带本地头像的用户引用。"""
@@ -68,6 +70,10 @@ class TypstReportData(TypedDict):
     emoji_count: int
     peak: str
     hours: list[int]
+    period: str
+    peak_date: str
+    activity_rows: list[ActivityRow]
+    activity_max: int
     topics: list[TypstTopic]
     portraits: list[TypstPortrait]
     quotes: list[TypstQuote]

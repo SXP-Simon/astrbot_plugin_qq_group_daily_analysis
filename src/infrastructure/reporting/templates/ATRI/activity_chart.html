@@ -44,7 +44,7 @@
                     min-height: 5px;
                     box-shadow: 0 6px 14px rgba({{ bottom_red }}, {{ bottom_green }}, {{ bottom_blue }}, 0.14);
                     border: none;
-                " title="{{hour_data.hour}}时 - {{hour_data.count}}条消息"></div>
+                " title="{% if chart_date %}{{ hour_data.date | default(chart_date) }} {% endif %}{{ hour_data.period | default(hour_data.hour ~ '时') }} - {{hour_data.count}}条消息"></div>
             </div>
             <span style="font-size: 10px; color: #9a8aa3; margin-top: 8px; line-height: 1;">{{hour_data.hour}}</span>
     </div>

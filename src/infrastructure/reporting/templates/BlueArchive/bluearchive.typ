@@ -1,5 +1,5 @@
 // 阿洛娜作战报告保留独立信息卡、双色对话气泡和原版图表配色。
-#import "common.typ":shadow
+#import "common.typ":shadow, activity-rows, peak-label
 #let blue=rgb("3593f3")
 #let cyan=rgb("58c3e5")
 #let pale=rgb("b3e5fc")
@@ -42,7 +42,7 @@
   ]
 ]
 #let header(t,d)=context {
-  let speech=box(inset:(x:20*t.u,y:14*t.u),radius:16*t.u,fill:white,stroke:2*t.u+pale,outset:-1*t.u)[#copy(t,"老师，这是今天的作战报告！",size:15.2)]
+  let speech=box(inset:(x:20*t.u,y:14*t.u),radius:16*t.u,fill:white,stroke:2*t.u+pale,outset:-1*t.u)[#copy(t,"老师，这是本期的作战报告！",size:15.2)]
   let speech-width=measure(speech).width/t.u
   grid(columns:((128+speech-width)*t.u,1fr),gutter:24*t.u,align:horizon,[
     #grid(columns:(128*t.u,speech-width*t.u),align:top,
@@ -61,7 +61,7 @@
       ])))
   ],[
     #rect(width:80*t.u,height:4*t.u,radius:2*t.u,fill:gradient.linear(blue,cyan),stroke:none)#v(8*t.u)
-    #copy(t,"阿洛娜的今日群聊速报！",size:35.2,weight:700,fill:blue,tracking:.5)#v(8*t.u)
+    #copy(t,"阿洛娜的群聊速报！",size:35.2,weight:700,fill:blue,tracking:.5)#v(8*t.u)
     #box(inset:(x:25*t.u,y:7*t.u),radius:20*t.u,fill:blend(a:rgb("d5eefc"),b:rgb("dbedfd")),stroke:1*t.u+pale,outset:-.5*t.u)[#copy(t,d.date,size:15.2,fill:rgb("2b6cc4"))]
   ])
   v(48*t.u)
@@ -85,24 +85,25 @@
         #align(center+horizon)[
           #copy(t,"⚡ HIGHLIGHT TIME",size:14.4,fill:secondary,tracking:.5)#v(14*t.u)
           #copy(t,d.peak,size:35.2,weight:700,fill:blue)#v(6*t.u)
-          #copy(t,"最活跃的时刻",size:14.4,fill:muted)
+          #copy(t,peak-label(d,"最活跃的时刻"),size:14.4,fill:muted)
         ]
       ])
     }))
   v(40*t.u)
 }
 #let chart(t,d)=panel(t,[
-  #heading(t,"chart","24H 活跃轨迹")#v(12*t.u)
-  #block(width:100%,height:220*t.u,inset:(x:10*t.u,top:20*t.u,bottom:7*t.u),stroke:(bottom:2*t.u+border),outset:(bottom:-1*t.u))[
-    #let highest=calc.max(1,..d.hours)
-    #grid(columns:(1fr,)*24,gutter:4*t.u,align:bottom,..d.hours.enumerate().map(((i,n))=>block(width:100%,height:193*t.u)[
-      #if n > 0 {place(top+left,dy:-20*t.u,align(center,copy(t,str(n),size:11.2,weight:700,fill:secondary)))}
-      #place(bottom+left,align(center)[
-        #rect(width:100%,height:calc.min(165.8,calc.max(4,n/highest*193))*t.u,radius:(top:6*t.u),stroke:none,fill:if n==0 {muted.transparentize(85%)}else if n/highest>=.7 {orange}else if n/highest>=.3 {green}else{blue})
-        #v(8*t.u)#copy(t,(if i < 10 {"0"}else{""})+str(i),size:12,fill:muted)
-      ])
-    ]))
-  ]
+  #heading(t,"chart","分时活跃轨迹")#v(12*t.u)
+  #activity-rows(t,d,fill:secondary,(row,highest)=>[
+    #block(width:100%,height:220*t.u,inset:(x:10*t.u,top:20*t.u,bottom:7*t.u),stroke:(bottom:2*t.u+border),outset:(bottom:-1*t.u))[
+      #grid(columns:(1fr,)*row.counts.len(),gutter:4*t.u,align:bottom,..row.counts.enumerate().map(((i,n))=>block(width:100%,height:193*t.u)[
+        #if n > 0 {place(top+left,dy:-20*t.u,align(center,copy(t,str(n),size:11.2,weight:700,fill:secondary)))}
+        #place(bottom+left,align(center)[
+          #rect(width:100%,height:calc.min(165.8,calc.max(4,n/highest*193))*t.u,radius:(top:6*t.u),stroke:none,fill:if n==0 {muted.transparentize(85%)}else if n/highest>=.7 {orange}else if n/highest>=.3 {green}else{blue})
+          #v(8*t.u)#copy(t,row.labels.at(i),size:12,fill:muted)
+        ])
+      ]))
+    ]
+  ])
 ])
 #let topics(t,d)={
   panel(t,[
@@ -258,7 +259,7 @@
         #let title=if kind=="info" {("📋","Sensei Report")}else if kind=="repo" {("🏫","Schale Office")}else{("⚙️","Token 消耗")}
         #align(center,grid(columns:(auto,auto),gutter:6*t.u,align:horizon,copy(t,title.at(0),size:19.2,fill:muted.transparentize(30%)),copy(t,title.at(1),weight:700)))#v(4*t.u)
         #if kind=="info" {
-          block[#copy(t,d.generated_at,size:13.6,fill:muted,lh:1.4)]
+          block[#copy(t,[生成于 #d.generated_at],size:13.6,fill:muted,lh:1.4)]
           block[#copy(t,[AstrBot 群分析总结插件#linebreak()主题设计：香草味的纳西妲喵（VanillaNahida）],size:10.88,fill:muted.transparentize(30%),lh:1.4)]
         }else if kind=="repo" {
           copy(t,"SXP-Simon/astrbot_plugin_qq_group_daily_analysis".clusters().join(sym.zws),size:12.8,fill:muted,lh:1.4)

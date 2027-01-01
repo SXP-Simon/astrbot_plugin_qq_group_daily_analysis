@@ -5,11 +5,10 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ..value_objects import EmojiStatistics, GroupStatistics, TokenUsage
+from ..value_objects.activity_timeline import ActivityTimeline
 from ..value_objects.unified_message import (
     MessageContentType,
     UnifiedMessage,
@@ -47,15 +46,10 @@ class StatisticsService:
         """
         total_chars = 0
         participants: set[str] = set()
-        hour_counts: dict[int, int] = defaultdict(int)
         emoji_statistics = EmojiStatistics()
 
         for msg in messages:
             participants.add(msg.sender_id)
-
-            # 统计时间分布
-            msg_time = datetime.fromtimestamp(msg.timestamp)
-            hour_counts[msg_time.hour] += 1
 
             # 处理消息内容
             for content in msg.contents:
@@ -79,18 +73,14 @@ class StatisticsService:
                     # 其他非文本类型统计（可选）
                     pass
 
-        # 找出最活跃时段
-        most_active_hour = (
-            max(hour_counts.items(), key=lambda x: x[1])[0] if hour_counts else 0
-        )
-        most_active_period = (
-            f"{most_active_hour:02d}:00-{(most_active_hour + 1) % 24:02d}:00"
-        )
-
-        # 图表直接使用统一消息，保留表情等结构化信息。
         activity_visualization = (
             self.activity_visualizer.generate_activity_visualization(messages)
         )
+        timeline = activity_visualization.timeline or ActivityTimeline.from_messages(
+            messages
+        )
+        activity_visualization.timeline = timeline
+        most_active_period = timeline.peak_period if timeline else "—"
 
         return GroupStatistics(
             message_count=len(messages),

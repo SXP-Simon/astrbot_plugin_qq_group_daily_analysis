@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from ...shared.report_language import format_report_date, resolve_report_language
 from ...shared.type_guards import is_string_mapping
+from .activity_report import ActivityReport
 from .display_names import normalize_display_name
 from .profile_mappings import resolve_profile_info
 from .typst_identity import TypstIdentityResolver
@@ -121,16 +122,21 @@ class TypstDataPreparer:
         explicit_language = resolve_report_language(config)
         language = explicit_language or "zh-Hans"
         hourly = stats.activity_visualization.hourly_activity
+        activity = ActivityReport.from_stats(stats, language=explicit_language)
         return {
             "language": language,
             "font_language": language,
-            "date": format_report_date(explicit_language, datetime.now()),
+            "date": format_report_date(explicit_language, activity.date),
+            "period": activity.period,
+            "peak_date": activity.peak_date,
+            "activity_rows": activity.rows,
+            "activity_max": activity.maximum,
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "message_count": stats.message_count,
             "participant_count": stats.participant_count,
             "characters": stats.total_characters,
             "emoji_count": stats.emoji_count,
-            "peak": self.identity.plain(stats.most_active_period),
+            "peak": self.identity.plain(activity.peak_period),
             "hours": [max(0, int(hourly.get(hour, 0))) for hour in range(24)],
             "topics": topics,
             "portraits": portraits,

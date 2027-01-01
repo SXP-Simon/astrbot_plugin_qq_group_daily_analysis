@@ -191,8 +191,7 @@
         }
 
         .sf-peak-badge::after {
-            content: 'YEAR OF THE HORSE';
-            /* Based on user current date 2026 */
+            content: 'SPRING FESTIVAL';
             position: absolute;
             bottom: 10px;
             font-size: 0.7rem;
@@ -597,7 +596,7 @@
             <div class="sf-title-wrap">
                 <h1>🧧 春节特供日报 🧧</h1>
             </div>
-            <div class="sf-date">—— {{current_date}} · 岁在丙午 ——</div>
+            <div class="sf-date">—— {{current_date}} ——</div>
         </div>
 
         <div class="sf-stats-wrapper">
@@ -627,7 +626,8 @@
                 </div>
                 <div
                     style="font-family: var(--font-heading); font-size: 3.2rem; color: var(--wood-dark); font-weight: 800; line-height: 1;">
-                    {{most_active_period}}
+                    {% if peak_date %}<div style="font-size: 1.1rem; margin-bottom: 6px;">{{ peak_date }}</div>{% endif %}
+                    {{ peak_period | default(most_active_period) }}
                 </div>
                 <div style="font-size: 0.9rem; margin-top: 12px; font-weight: bold; color: var(--red-festive);">🏮 鸿运齐天
                     · 众友云集 🏮</div>
@@ -658,6 +658,7 @@
                 <div class="sf-section-title"><span>📈</span> 活跃时序图</div>
                 <div class="sf-window">
                     <div class="sf-window-title">ACTIVITY CHRONICLE</div>
+                    {% if activity_period %}<div>{{ activity_period }}</div>{% endif %}
                     {{hourly_chart_html | safe}}
                 </div>
             </div>
@@ -682,7 +683,7 @@
         </div>
 
         <footer>
-            <div>宜 · 总结分析 // {{current_datetime}}</div>
+            <div>宜 · 总结分析 // 生成于 {{current_datetime}}</div>
             <div style="font-size: 0.85rem; margin-top: 8px; opacity: 0.7;">Token 消耗：{{total_tokens}} (Prompt: {{prompt_tokens}}, Completion: {{completion_tokens}})</div>
             <div class="sf-footer-tag">SXP-Simon / astrbot_plugin_qq_group_daily_analysis</div>
         </footer>

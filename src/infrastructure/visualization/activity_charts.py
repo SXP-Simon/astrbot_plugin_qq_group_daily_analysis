@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, TypedDict
 
 from ...domain.repositories.visualization_repository import IActivityVisualizer
-from ...domain.value_objects import ActivityVisualization
+from ...domain.value_objects import ActivityTimeline, ActivityVisualization
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -77,15 +77,14 @@ class ActivityVisualizer(IActivityVisualizer):
             )
         user_ranking.sort(key=lambda x: x["message_count"], reverse=True)
 
-        # 找出高峰时段（活跃度最高的3个小时）
-        peak_entries = sorted(
-            hourly_activity.items(), key=lambda x: x[1], reverse=True
-        )[:3]
+        timeline = ActivityTimeline.from_messages(messages)
         peak_hours: list[PeakHourPayload | int] = [
-            {"hour": hour, "count": count} for hour, count in peak_entries
+            {"hour": moment.hour, "count": count}
+            for moment, count in (timeline.ranked_hours() if timeline else [])
         ]
 
         return ActivityVisualization(
+            timeline=timeline,
             hourly_activity=dict(hourly_activity),
             daily_activity={},  # 不使用日期分析
             user_activity_ranking=user_ranking[:10],  # 前10名
